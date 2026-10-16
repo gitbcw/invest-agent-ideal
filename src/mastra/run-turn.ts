@@ -21,6 +21,7 @@ export type MastraTurnErrorCode =
   | "MASTRA_FIRST_TOKEN_TIMEOUT"
   | "TASK_CANCELLED"
   | "MASTRA_EMPTY_RESPONSE"
+  | "MASTRA_STEP_BUDGET_FORCE_FINAL"
   | "MASTRA_TURN_ERROR";
 
 export class MastraTurnError extends Error {
@@ -68,6 +69,27 @@ export class MastraTurnTimeoutError extends MastraTurnError {
   }
 }
 
+/** T-595 根因（2026-10-16取证）：数据层失败诱发重试螺旋 → 步数预算（maxSteps）
+ * 在工具步被耗尽 → 循环终止于无最终文本 → 被判 MASTRA_EMPTY_RESPONSE。本错误
+ * 是预防性强制收尾：观测到的工具调用达到 forceFinalToolCalls 阈值时中止取数，
+ * 让调用方（generic runner 的 -empty-repair 补交轮）基于已保留的工作记录完成
+ * 最终提交，而不是等循环撞顶空转 5-9 分钟。 */
+export class MastraBudgetForceFinalError extends MastraTurnError {
+  readonly observedToolCalls: number;
+  readonly forceFinalThreshold: number;
+
+  constructor(conversationId: string, observedToolCalls: number, threshold: number) {
+    super(
+      `MASTRA_STEP_BUDGET_FORCE_FINAL: 工具调用达 ${observedToolCalls} 次（收尾阈值 ${threshold}），服务端中止取数转入强制收尾：conversationId=${conversationId}`,
+      "MASTRA_STEP_BUDGET_FORCE_FINAL",
+      conversationId,
+    );
+    this.name = "MastraBudgetForceFinalError";
+    this.observedToolCalls = observedToolCalls;
+    this.forceFinalThreshold = threshold;
+  }
+}
+
 export class MastraEmptyResponseError extends MastraTurnError {
   constructor(conversationId: string) {
     super(
@@ -101,6 +123,10 @@ export interface MastraTurnParams {
   requestContext?: Record<string, unknown>;
   /** Server-owned upper bound; callers cannot exceed the runtime ceiling. */
   maxSteps?: number;
+  /** T-595 强制收尾守卫：观测到的去重工具调用达到该阈值时中止取数并抛
+   * MastraBudgetForceFinalError，由调用方基于已保留工作记录补交最终回复。
+   * 仅 automation 预算轮由 agent.ts 传入；缺省不设防。 */
+  forceFinalToolCalls?: number;
   /**
    * Inline images attached to this user turn. Mastra converts AI-SDK file
    * parts into OpenAI image_url data URLs, so vision-capable models actually
@@ -459,12 +485,14 @@ function textFromChunk(chunk: unknown): string {
   return candidates.find((candidate): candidate is string => typeof candidate === "string") ?? "";
 }
 
-async function collectStream(value: unknown, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void): Promise<{ text: string; usage?: unknown; toolCalls: unknown[]; firstTextAtMs?: number }> {
+async function collectStream(value: unknown, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void, budgetGuard?: BudgetForceFinalGuard): Promise<{ text: string; usage?: unknown; toolCalls: unknown[]; firstTextAtMs?: number }> {
   const iterable = asAsyncIterable(value);
   if (!iterable) return { text: "", toolCalls: [] };
   const chunks: string[] = [];
   const toolCalls: unknown[] = [];
   const emittedToolCalls = new Set<string>();
+  // T-595 守卫按去重 toolCallId 计数（参数流式分片与 result 事件不重复计）。
+  const observedCallIds = new Set<string>();
   let usage: unknown;
   let firstTextAtMs: number | undefined;
   for await (const chunk of iterable) {
@@ -499,6 +527,17 @@ async function collectStream(value: unknown, onFirstText?: () => void, onChunk?:
         toolCalls.push(observed);
         // T-327 取证 sink：流中途抛错时局部数组会丢，sink 让失败轮次也能留下已发生的调用。
         toolCallsSink?.push(observed);
+        // T-595 强制收尾守卫：先记账（触发调用本身也在取证里），再看是否触顶。
+        const callId = typeof payload.toolCallId === "string" && payload.toolCallId
+          ? payload.toolCallId
+          : `#pos${toolCalls.length}`;
+        if (!observedCallIds.has(callId)) {
+          observedCallIds.add(callId);
+          if (budgetGuard && observedCallIds.size >= budgetGuard.threshold) {
+            budgetGuard.abort();
+            throw new MastraBudgetForceFinalError(budgetGuard.conversationId, observedCallIds.size, budgetGuard.threshold);
+          }
+        }
         if (onChunk) {
           const summary = mapOneToolCall({
             ...observed,
@@ -530,7 +569,14 @@ async function collectStream(value: unknown, onFirstText?: () => void, onChunk?:
   return { text: chunks.join(""), usage, toolCalls, ...(firstTextAtMs !== undefined ? { firstTextAtMs } : {}) };
 }
 
-async function resolveOutput(outputValue: unknown, promptText: string, startedAt: string, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void): Promise<{
+/** T-595 强制收尾守卫上下文：collectStream 观测到阈值个去重工具调用时触发。 */
+interface BudgetForceFinalGuard {
+  threshold: number;
+  conversationId: string;
+  abort: () => void;
+}
+
+async function resolveOutput(outputValue: unknown, promptText: string, startedAt: string, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void, budgetGuard?: BudgetForceFinalGuard): Promise<{
   text: string;
   usage?: unknown;
   toolCalls?: unknown;
@@ -544,7 +590,7 @@ async function resolveOutput(outputValue: unknown, promptText: string, startedAt
   // fullStream 优先：它携带 tool-call/tool-result/usage 事件，textStream 只有文本增量
   // （T-199 实时过程事件依赖 fullStream；聚合 toolCalls 字段要等轮结束才可用）。
   const stream = directRecord?.fullStream ?? directRecord?.textStream;
-  const collected = stream === undefined ? { text: "", toolCalls: [] as unknown[] } : await collectStream(stream, onFirstText, onChunk, toolCallsSink, onText);
+  const collected = stream === undefined ? { text: "", toolCalls: [] as unknown[] } : await collectStream(stream, onFirstText, onChunk, toolCallsSink, onText, budgetGuard);
   const directText = directRecord ? await awaitValue(directRecord.text as string | PromiseLike<string> | undefined) : undefined;
   const text = typeof directText === "string" ? directText : collected.text;
   const usage = directRecord ? await awaitValue(directRecord.usage) : undefined;
@@ -743,6 +789,14 @@ export async function runMastraTurn(
       }, timeoutMs);
     });
     const output = await Promise.race([streamPromise, timeoutPromise]);
+    // T-595 强制收尾守卫：只按调用方显式传入的阈值设防（automation 预算轮）。
+    const budgetGuard = typeof params.forceFinalToolCalls === "number" && params.forceFinalToolCalls > 0
+      ? {
+          threshold: Math.floor(params.forceFinalToolCalls),
+          conversationId,
+          abort: () => abortController.abort(),
+        }
+      : undefined;
     const outputStartedAtMs = Date.now();
     const mapped = await Promise.race([
       resolveOutput(output, params.text, startedAt,
@@ -757,7 +811,8 @@ export async function runMastraTurn(
             }
           : undefined,
         observedToolCalls,
-        (text) => { partialText.value = text; }),
+        (text) => { partialText.value = text; },
+        budgetGuard),
       timeoutPromise,
     ]);
     outputCollectMs = Math.max(0, Date.now() - outputStartedAtMs);

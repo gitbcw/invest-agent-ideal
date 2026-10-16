@@ -555,3 +555,40 @@ test("internal tool-planning partial text is not customer-facing", () => {
   ), true);
   assert.equal(isLikelyInternalAgentDraft("已确认：当前标的维持观察。"), false);
 });
+
+test("force-final guard aborts the tool spiral at the threshold and carries evidence (T-595 O2)", async () => {
+  // 生产形态（10-12~15 取证）：数据层失败诱发重试螺旋，步数在工具步耗尽后
+  // 循环终止于无最终文本。守卫应在阈值个去重工具调用时提前中止并抛专用码。
+  const never = new Promise<never>(() => {});
+  async function* fakeSpiralStream() {
+    yield { type: "tool-call", payload: { toolCallId: "tc1", toolName: "mdt_call" } };
+    yield { type: "tool-call", payload: { toolCallId: "tc2", toolName: "mdt_call" } };
+    yield { type: "tool-call", payload: { toolCallId: "tc3", toolName: "mdt_call" } };
+    yield { type: "tool-call", payload: { toolCallId: "tc4", toolName: "mdt_call" } };
+    await never;
+  }
+  const agent: MastraAgentLike = { stream: () => ({ fullStream: fakeSpiralStream() }) };
+  const error = await runMastraTurn(
+    { conversationId: "force-final-spiral", text: "test", timeoutMs: 30_000, forceFinalToolCalls: 3 },
+    { agent },
+  ).then(() => null, (e: unknown) => e);
+  assert.ok(error instanceof Error, `expected guard error, got ${String(error)}`);
+  assert.match((error as Error).message, /MASTRA_STEP_BUDGET_FORCE_FINAL/);
+  assert.equal((error as { observedToolCalls?: number }).observedToolCalls, 3);
+  // 触发那次调用本身也必须留在取证里（sink 随错误带出，供补交轮回喂）。
+  const evidence = (error as { toolCalls?: unknown[] }).toolCalls;
+  assert.ok(Array.isArray(evidence) && evidence.length >= 3, `expected tool-call evidence, got ${JSON.stringify(evidence)}`);
+});
+
+test("force-final guard stays inert below the threshold and for unguarded turns", async () => {
+  async function* calmStream() {
+    yield { type: "tool-call", payload: { toolCallId: "tc1", toolName: "mdt_call" } };
+    yield { type: "text-delta", text: "已确认：当前标的维持观察。" };
+  }
+  const agent: MastraAgentLike = { stream: () => ({ fullStream: calmStream() }) };
+  const result = await runMastraTurn(
+    { conversationId: "force-final-calm", text: "test", timeoutMs: 5_000, forceFinalToolCalls: 3 },
+    { agent },
+  );
+  assert.equal(result.text, "已确认：当前标的维持观察。");
+});

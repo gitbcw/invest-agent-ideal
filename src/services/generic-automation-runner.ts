@@ -415,7 +415,11 @@ export async function runGenericAutomationTaskNow(input: {
         // 工具调用的轮次有意不换模型重试，防复制整套调用放大 MCP 压力），而是
         // 把失败轮的工具工作记录回喂，让模型只补最终提交；服务轨工具清空，
         // 外部数据工具靠提示词禁用。无工作记录或预算不足则维持原失败。
-        if (!(error instanceof AutomationExecutionFailure) || !error.message.includes("MASTRA_EMPTY_RESPONSE")) throw error;
+        // O2（2026-10-16）：MASTRA_STEP_BUDGET_FORCE_FINAL 是同机制的前置形态
+        //（工具调用触顶被服务端提前中止，取证/回喂/补交路径与空响应一致）。
+        const repairable = error instanceof AutomationExecutionFailure
+          && (error.message.includes("MASTRA_EMPTY_RESPONSE") || error.message.includes("MASTRA_STEP_BUDGET_FORCE_FINAL"));
+        if (!repairable) throw error;
         const toolWorkLog = await readAutomationToolWorkLog(input.scope, run.runId);
         const remainingMs = executionDeadlineAt ? Date.parse(executionDeadlineAt) - Date.now() : Number.POSITIVE_INFINITY;
         if (!toolWorkLog || Number.isNaN(remainingMs) || remainingMs < GENERIC_AUTOMATION_REPAIR_MIN_REMAINING_MS) throw error;
@@ -435,7 +439,9 @@ export async function runGenericAutomationTaskNow(input: {
           signal: deadlineController.signal,
           repairContext: {
             previousReply: "",
-            validationError: "MASTRA_EMPTY_RESPONSE: 上一轮模型已完成工具调用但未生成最终回复",
+            validationError: error.message.includes("MASTRA_STEP_BUDGET_FORCE_FINAL")
+              ? "MASTRA_STEP_BUDGET_FORCE_FINAL: 工具调用预算触顶，服务端已提前中止取数（防止步数耗尽后无最终回复）；请基于工作记录补交最终回复"
+              : "MASTRA_EMPTY_RESPONSE: 上一轮模型已完成工具调用但未生成最终回复",
             toolWorkLog,
           },
         });

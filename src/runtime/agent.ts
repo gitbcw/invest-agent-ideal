@@ -149,6 +149,10 @@ function resolvePositiveTimeoutMs(name: string, fallback: number): number {
 // 与 generic-automation-runner 的 GENERIC_AUTOMATION_MAX_TOOL_CALLS 同步调整
 //（2026-08-26：10 -> 30）。此处是硬顶：低于 runner 值会把任务预算压回去。
 const INTERNAL_AUTOMATION_MAX_STEPS = 30;
+// T-595 O2 强制收尾：观测到的去重工具调用达到 maxSteps−3（=27）即中止取数。
+// 生产实证（2026-10-12~15）：EMPTY 主轮载荷全部 ≥30、成功主轮 ≤14，步数在
+// 工具步耗尽后循环终止于无最终文本；提前 3 步收口由补交轮兜住（100% 能产出）。
+const FORCE_FINAL_TOOL_CALL_RESERVE = 3;
 // 2026-10-09：重交互轮（思考深度路由 depth=high）的步数上限。默认 20 会让
 // 策略模拟/多标的报告类轮次撞顶空响应（web_hjtN… 217s 实证）。
 const INTERACTIVE_HEAVY_MAX_STEPS = 32;
@@ -527,6 +531,11 @@ export function createRuntimeAgent(): RuntimeAgent {
             toolsets: publicToolsets,
             signal: cancelSignal,
             maxSteps,
+            // T-595 根因修复（O2，owner 2026-10-16 批准）：automation 预算轮在
+            // 工具调用逼近步数预算时强制收尾（maxSteps−3），杜绝「数据层失败→
+            // 重试螺旋→步数在工具步耗尽→无最终文本→EMPTY」。收集到的调用含
+            // 触发那次本身，取证随错误带出，由 runner 的 -empty-repair 补交。
+            ...(genericAutomationExecution ? { forceFinalToolCalls: Math.max(1, maxSteps - FORCE_FINAL_TOOL_CALL_RESERVE) } : {}),
             ...(message.context?._onProgress ? { onProgress: message.context._onProgress as import("./protocol.js").AgentTurnProgressCallback } : {}),
           } as Parameters<typeof runMastraTurn>[0];
           // W4-R1：Agent Space 装配模式（默认关闭，按 scope 显式启用）。
@@ -673,15 +682,19 @@ export function createRuntimeAgent(): RuntimeAgent {
         const isBusy = errorMessage.includes("MASTRA_TURN_BUSY");
         // T-506 P1（BC-20260913-001）：空响应保留原始错误码而非归入
         // TASK_UNKNOWN_FAILURE——conversation 层据此生成专用降级回复，巡查/审计
-        // 也能按 MASTRA_EMPTY_RESPONSE 直数（与 trace 签名对齐）。
+        // 也能按 MASTRA_EMPTY_RESPONSE 直数（与 trace 签名对齐）。T-595 O2：
+        // 强制收尾同样保留专用码，runner 据此路由进 -empty-repair 补交轮。
         const isEmptyResponse = errorMessage.includes("MASTRA_EMPTY_RESPONSE");
+        const isForceFinal = errorMessage.includes("MASTRA_STEP_BUDGET_FORCE_FINAL");
         const executionErrorCode = isBusy
           ? "MASTRA_TURN_BUSY"
-          : isEmptyResponse
-            ? "MASTRA_EMPTY_RESPONSE"
-            : taskError.code === "TASK_TIMEOUT"
-              ? "MASTRA_TURN_TIMEOUT"
-              : taskError.code;
+          : isForceFinal
+            ? "MASTRA_STEP_BUDGET_FORCE_FINAL"
+            : isEmptyResponse
+              ? "MASTRA_EMPTY_RESPONSE"
+              : taskError.code === "TASK_TIMEOUT"
+                ? "MASTRA_TURN_TIMEOUT"
+                : taskError.code;
         await recordAgentTrace({
           traceId: message.id,
           runId: typeof message.context?.runId === "string" ? message.context.runId : undefined,

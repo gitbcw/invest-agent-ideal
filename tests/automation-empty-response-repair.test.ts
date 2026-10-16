@@ -264,6 +264,54 @@ test("automation runs must surface EMPTY to the repair chain: partial narration 
   assert.equal(__test__.isPartialTextUsableReply("web", "Need top 10 industry gainers. Use mdt catalog."), false);
 });
 
+test("step-budget force-final runs get the same repair turn with budget context (T-595 O2)", async () => {
+  const { automation, sqlite } = await fixture;
+  const runner = await import("../src/services/generic-automation-runner.js");
+  const task = await automation.createAutomationTask({
+    ...scope,
+    taskId: "force-final-repair",
+    name: "强制收尾补交",
+    instruction: "整理结果。",
+    schedule: schedule(),
+    output: { mode: "none" },
+  });
+  await automation.activateAutomationTask({ ...scope, taskId: task.taskId, expectedRevision: 1 });
+
+  const calls: Array<{ validationError?: string; toolWorkLog?: string }> = [];
+  const result = await runner.runGenericAutomationTaskNow({
+    scope,
+    taskId: task.taskId,
+    origin: "scheduled",
+    idempotencyKey: "force-final-repair-once",
+    executor: async (input) => {
+      if (input.repairContext?.toolWorkLog) {
+        calls.push({ validationError: input.repairContext.validationError, toolWorkLog: input.repairContext.toolWorkLog });
+        return {
+          content: { type: "text" as const, text: "done" },
+          finished: true,
+          data: { summary: "预算触顶后基于工作记录补交的最终摘要。" },
+        };
+      }
+      seedToolPayload(sqlite, input.run.runId, "{\"close\":1520.5}");
+      return {
+        content: { type: "text" as const, text: "" },
+        finished: true,
+        data: {
+          executionStatus: "failed",
+          executionErrorCode: "MASTRA_STEP_BUDGET_FORCE_FINAL",
+          executionErrorCategory: "unknown",
+        },
+      };
+    },
+  });
+
+  assert.equal(result.run.status, "succeeded", "the force-final repair turn must complete the run");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].validationError || "", /MASTRA_STEP_BUDGET_FORCE_FINAL/);
+  assert.match(calls[0].validationError || "", /预算触顶/);
+  assert.ok(calls[0].toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
+});
+
 test("the empty-response repair prompt keeps tools forbidden and feeds the work log", async () => {
   const source = await import("node:fs/promises");
   const runnerSource = await source.readFile(new URL("../src/services/generic-automation-runner.ts", import.meta.url), "utf8");
