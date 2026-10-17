@@ -10,6 +10,8 @@
  * DeepSeek 4.1 统一合并（owner 2026-09-10，同日二次裁决）：全系统只保留
  * deepseek-flash（V4.1-Flash）一个 DeepSeek 模型；旧 v4-pro / v4-flash /
  * vision-exp 全部出册（历史用量行的显示名仅在 UsageShell 维护）。
+ * 国产链首选换挡（owner 2026-10-17）：V4.1-Flash-1017 快照上线，自动路由
+ * 国产首选由 glm-5.3-flash 换为 deepseek-flash，glm 降为次选。
  */
 export interface ModelOption {
   /** 网关上的模型 id，传给 conversation.chat payload 的 model 字段 */
@@ -31,8 +33,8 @@ export const DEFAULT_MODEL_VALUE = AUTO_MODEL_VALUE;
 
 /** 兜底快照（与 runtime 注册表同步维护，峰谷按峰值）。 */
 export const FALLBACK_MODEL_OPTIONS: ModelOption[] = [
-  { value: "deepseek-flash", label: "DeepSeek V4.1 Flash", description: "全模态档，支持图片理解与工具调用，国产次选", inputPrice: 2.0, outputPrice: 8.0 },
-  { value: "glm-5.3-flash", label: "GLM-5.3 Flash", description: "智谱全模态轻量档，国产链兜底", inputPrice: 0.8, outputPrice: 2.8 },
+  { value: "deepseek-flash", label: "DeepSeek V4.1 Flash", description: "全模态档，支持图片理解与工具调用，国产首选", inputPrice: 2.0, outputPrice: 8.0 },
+  { value: "glm-5.3-flash", label: "GLM-5.3 Flash", description: "智谱全模态轻量档，国产链次选", inputPrice: 0.8, outputPrice: 2.8 },
   // qwen3.7-flash 下线、qwen3.8-flash 顶替（owner 2026-09-11）；官方牌价
   // （百炼北京区域 8-27 降价后）：0.8 / 2.7 元每百万 tokens。
   { value: "qwen3.8-flash", label: "Qwen3.8 Flash", description: "极速多模态档，支持图片理解，图片轮兜底", inputPrice: 0.8, outputPrice: 2.7 },

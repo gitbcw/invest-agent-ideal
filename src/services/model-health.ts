@@ -43,6 +43,10 @@ import { logger } from "../lib/logger.js";
  *   ——坏证据阈值放宽到 3，其余模型维持 2。
  * - GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04）：文本/图片双链移除、
  *   选择器出册，并在运行时拒绝客户端显式选择。计价表保留条目供历史 trace 计价。
+ * - 国产链首选换挡（owner 2026-10-17）：上游 DeepSeek V4.1-Flash-1017 快照
+ *   上线（模型名 deepseek-flash 不变、价格不变），deepseek-flash 前置
+ *   glm-5.3-flash 成为文本/图片双链国产首选；glm 降为次选承接降级。glm
+ *   容忍度（阈值 3）与思考深度路由（glm 专属 -high 别名机制）不随链位调整。
  */
 
 export interface AutoChainEntry {
@@ -65,18 +69,18 @@ export function isModelDisabled(model: string | undefined): boolean {
 }
 
 export const AUTO_MODEL_CHAIN: AutoChainEntry[] = [
-  { model: "glm-5.3-flash" },
   { model: "deepseek-flash" },
+  { model: "glm-5.3-flash" },
   { model: "qwen3.8-flash" },
   { model: "doubao-seed-2-1-turbo-260628" },
 ];
 
 /** 图片优先使用国产全模态模型；GPT 仅作为通过探针门禁后的后备。
- * glm-5.3-flash 全模态（owner 2026-08-27 更正，图片 ping 通过），为图片链首选。
- * deepseek 前置 qwen3.8（owner 2026-09-11 深夜二次调整，见文件头注）。 */
+ * deepseek-flash 双链首选（owner 2026-10-17，V4.1-Flash-1017 快照，全模态）；
+ * glm-5.3-flash 全模态（owner 2026-08-27 更正，图片 ping 通过）降为次选。 */
 export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
-  { model: "glm-5.3-flash" },
   { model: "deepseek-flash" },
+  { model: "glm-5.3-flash" },
   { model: "qwen3.8-flash" },
   { model: "doubao-seed-2-1-turbo-260628" },
 ];
@@ -87,9 +91,9 @@ export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
  * qwen3.7-flash 出册（owner 2026-09-11）；qwen3.8-flash 同日深夜回归
  * 顶替其链位。GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04，见文件头注）。 */
 export const MODEL_DESCRIPTIONS: Record<string, string> = {
-  "glm-5.3-flash": "智谱全模态轻量档，国产链兜底",
+  "deepseek-flash": "DeepSeek V4.1 Flash 全模态档，支持图片理解与工具调用，国产首选",
+  "glm-5.3-flash": "智谱全模态轻量档，国产链次选",
   "qwen3.8-flash": "全模态极速档，支持图片理解与工具调用",
-  "deepseek-flash": "DeepSeek V4.1 Flash 全模态档，支持图片理解与工具调用，国产次选",
   "doubao-seed-2-1-turbo-260628": "全模态档，支持图片理解与工具调用",
 };
 
