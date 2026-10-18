@@ -9,7 +9,8 @@
  *
  * 选 processLLMRequest 钩子：只改发给模型的本次调用内容，不落任何存储——
  * external_mcp_tool_calls 审计、trace、落库拿到的仍是完整结果。
- * 阈值 TOOL_RESULT_BUDGET_CHARS 默认 20,000 字符（≈1 万 token），0 关闭。
+ * 阈值 TOOL_RESULT_BUDGET_CHARS 默认 20,000 字符（≈1 万 token），0 只关闭截断；
+ * provider 要求的结构化 output 字符串化始终生效。
  */
 
 export const DEFAULT_TOOL_RESULT_BUDGET_CHARS = 20_000;
@@ -62,15 +63,20 @@ function serializeOutput(output: unknown): string | null {
       return null;
     }
   }
-  return null;
+  try {
+    const serialized = JSON.stringify(output);
+    return typeof serialized === "string" ? serialized : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * 纯函数核心：对 LLM prompt 中超过预算的 tool-result 输出做截断。
+ * 纯函数核心：先把 LLM prompt 中的结构化 tool-result output 统一转为字符串，
+ * 再对超过预算的结果做截断。
  * 返回新对象（浅拷贝被改的消息与 part），未超限时原样返回同一引用。
  */
 export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): LlmPrompt {
-  if (budgetChars <= 0) return prompt;
   let anyChanged = false;
   const messages = prompt.messages.map((message) => {
     if (message.role !== "tool" || !Array.isArray(message.content)) return message;
@@ -80,11 +86,15 @@ export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): L
       const record = part as { type?: string; output?: unknown };
       if (record.type !== "tool-result") return part;
       const text = serializeOutput(record.output);
-      if (text === null || text.length <= budgetChars) return part;
+      if (text === null) return part;
+      const oversized = budgetChars > 0 && text.length > budgetChars;
+      if (!oversized && typeof record.output === "string") return part;
       messageChanged = true;
       anyChanged = true;
-      const compact = JSON.stringify({ status: "requires_smaller_query", data_truncated_for_context: true,
-        original_chars: text.length, rows_visible_to_model: 0, ...compactStructuredResult(text), instruction: TRUNCATION_NOTICE });
+      const output = oversized
+        ? JSON.stringify({ status: "requires_smaller_query", data_truncated_for_context: true,
+            original_chars: text.length, rows_visible_to_model: 0, ...compactStructuredResult(text), instruction: TRUNCATION_NOTICE })
+        : text;
       // 2026-10-11 生产故障修复：LanguageModelV2 prompt 的 tool-result part
       // 要求 output 为字符串；此前写成 {type:"text",text} 对象会被 openai 兼容
       // 适配层原样塞进 content，GLM 网关拒绝（messages[N]: content should be a
@@ -92,7 +102,7 @@ export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): L
       // 与报告目录，~47k 字符）出现前从未被触发。
       return {
         ...record,
-        output: compact,
+        output,
       };
     });
     return messageChanged ? { ...message, content } : message;
@@ -112,12 +122,12 @@ export function createToolResultBudgetProcessor(env: NodeJS.ProcessEnv = process
     description: `Truncate tool-result outputs beyond ${budget} chars before each model call (model-facing only).`,
     processLLMRequest: (args) => {
       // Mastra's LanguageModelV2Prompt is an array, not a messages envelope.
-      if (budget > 0 && Array.isArray(args.prompt)) {
+      if (Array.isArray(args.prompt)) {
         const envelope = { messages: args.prompt };
         const rewritten = applyToolResultBudget(envelope, budget);
         return rewritten === envelope ? undefined : { prompt: rewritten.messages };
       }
-      if (budget <= 0 || !isRewritable(args.prompt)) return undefined;
+      if (!isRewritable(args.prompt)) return undefined;
       const rewritten = applyToolResultBudget(args.prompt, budget);
       return rewritten === args.prompt ? undefined : { prompt: rewritten };
     },

@@ -72,9 +72,15 @@ export type GenericAutomationExecutor = (input: {
   /**
    * 自纠重试上下文（B 方案）：上一轮回复 + 验证器报错，模型在此基础上修复。
    * toolWorkLog（T-595 空响应修复轮）存在时语义变为「上一轮工具工作已完成、
-   * 模型未吐最终回复」：注入工作记录并禁止再次调用工具，只补最终提交。
+   * 模型未吐最终回复」：注入工作记录并禁止再次取数。复盘任务若尚未落稿，
+   * 仅保留 reviews.save 完成任务要求的持久化动作。
    */
-  repairContext?: { previousReply: string; validationError: string; toolWorkLog?: string };
+  repairContext?: {
+    previousReply: string;
+    validationError: string;
+    toolWorkLog?: string;
+    allowReviewPublication?: boolean;
+  };
 }) => Promise<AgentResponse>;
 
 export type GenericAutomationRunResult = {
@@ -216,6 +222,14 @@ export function resolveGenericAutomationToolAllowlist(
     allowed.push("reviews.save");
   }
   return allowed;
+}
+
+/** A repair turn may finish a missing typed-review publication, but it never
+ * regains read/research/file capabilities after the data-collection turn. */
+export function resolveGenericAutomationRepairToolAllowlist(
+  repairContext: { allowReviewPublication?: boolean },
+): string[] {
+  return repairContext.allowReviewPublication ? ["reviews.save"] : [];
 }
 
 /**
@@ -423,6 +437,11 @@ export async function runGenericAutomationTaskNow(input: {
         const toolWorkLog = await readAutomationToolWorkLog(input.scope, run.runId);
         const remainingMs = executionDeadlineAt ? Date.parse(executionDeadlineAt) - Date.now() : Number.POSITIVE_INFINITY;
         if (!toolWorkLog || Number.isNaN(remainingMs) || remainingMs < GENERIC_AUTOMATION_REPAIR_MIN_REMAINING_MS) throw error;
+        const allowReviewPublication = reviewTarget !== null && !hasReviewArtifactPublication({
+          ...input.scope,
+          ...reviewTarget,
+          updatedAfter: boundRun.claimedAt,
+        });
         logger.warn(`自动化空响应修复轮 task=${task.taskId} run=${run.runId} 工作记录=${toolWorkLog.length} 字符 剩余预算=${Math.round(remainingMs / 1000)}s`);
         const repairResponse = await (input.executor || defaultExecutor)({
           scope: input.scope,
@@ -443,6 +462,7 @@ export async function runGenericAutomationTaskNow(input: {
               ? "MASTRA_STEP_BUDGET_FORCE_FINAL: 工具调用预算触顶，服务端已提前中止取数（防止步数耗尽后无最终回复）；请基于工作记录补交最终回复"
               : "MASTRA_EMPTY_RESPONSE: 上一轮模型已完成工具调用但未生成最终回复",
             toolWorkLog,
+            allowReviewPublication,
           },
         });
         assertAgentSucceeded(repairResponse);
@@ -733,18 +753,18 @@ async function createStagingPath(scope: AutomationScope): Promise<string> {
 
 async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]): Promise<AgentResponse> {
   const agentDeadlineAt = resolveGenericAutomationAgentDeadline(input.executionDeadlineAt);
+  const reviewTarget = resolveGenericAutomationReviewTarget(input.task, input.run);
   // T-595 空响应修复轮：数据工作已完成的认定基于回喂的工作记录，本轮服务轨
-  // 清空（reviews.save / file.parse 等全部不可下发），外部数据工具靠提示词
-  // 禁用——修复轮的职责只是把已完成工作变现为最终提交，不是继续取数。
+  // 默认清空，外部数据工具靠提示词禁用。若受控复盘尚未落稿，只保留
+  // reviews.save 完成必需持久化；file.parse / research / assets 等仍不可下发。
   const toolAllowlist = input.repairContext?.toolWorkLog !== undefined
-    ? []
+    ? resolveGenericAutomationRepairToolAllowlist(input.repairContext)
     : resolveGenericAutomationToolAllowlist(input.task, { xlsxAppendOnly: input.xlsxAppendOnly });
   // Operator/replay pin (mgreplay 2026-08-27): set GENERIC_AUTOMATION_MODEL in the
   // process env to lock the run's model instead of routing the auto chain. Not
   // part of any production .env; the runtime treats an explicit context.model as
   // a user-selection lock (no in-turn auto fallback).
   const pinnedModel = process.env.GENERIC_AUTOMATION_MODEL?.trim() || "";
-  const reviewTarget = resolveGenericAutomationReviewTarget(input.task, input.run);
   // 思考深度路由（owner 2026-08-27 扩展到自动化轮）：每轮用任务指令重判一次
   //（指令稳定，但规则集会随 bad case 进化）。决策经 context 传给 runtime，
   // 仅当自动链落点为 glm-5.3-flash 时升级到深度别名；裁判失败 fail-open low。
@@ -784,7 +804,9 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
       type: "text",
       text: [
         input.repairContext?.toolWorkLog !== undefined
-          ? "补交上一轮的最终回复（上一轮你已完成全部工具调用，但最终回复为空，数据工作已被服务端保留）。本轮禁止调用任何工具，只基于回喂的工作记录直接输出最终回复。"
+          ? input.repairContext.allowReviewPublication
+            ? "补交上一轮的最终回复（上一轮数据工作已被服务端保留，但复盘尚未落稿）。本轮禁止继续取数，只允许调用一次 reviews.save 完成落稿，然后输出最终回复。"
+            : "补交上一轮的最终回复（上一轮你已完成全部工具调用，但最终回复为空，数据工作已被服务端保留）。本轮禁止调用任何工具，只基于回喂的工作记录直接输出最终回复。"
           : input.repairContext
             ? "修复上一轮的最终提交（服务端验证未通过，你的数据工作已被保留，只需修复输出）。"
             : "执行一个受控的通用定时任务。",
@@ -797,7 +819,7 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
         `本次绑定文件（任务对象，不得用全局文件列表替换）：${JSON.stringify(input.inputs.map((item, index) => ({ assetId: item.descriptor.assetId, versionId: item.descriptor.versionId, stagedPath: `inputs/${index + 1}-${item.descriptor.fileName}`, fileName: item.descriptor.fileName, mimeType: item.descriptor.mimeType, format: item.descriptor.format })))}。`,
         `可更新目标（仅这些文件允许 operation='update'）：${JSON.stringify(input.writableTargets)}。`,
         input.repairContext?.toolWorkLog !== undefined
-          ? `【上一轮失败原因】${input.repairContext.validationError}\n【上一轮工具调用工作记录（服务端观测，含结果摘录）】\n${input.repairContext.toolWorkLog}\n【补交要求】本轮禁止调用任何工具（服务轨已清空，外部数据工具同样禁止）；严格基于上述工作记录与任务说明直接输出最终回复：能完成任务就输出完整最终 JSON；工作记录不足以完成任务时如实返回 outputSkipped:true 与 skipReason，不得编造工作记录之外的数值。不要重复说明失败过程。`
+          ? `【上一轮失败原因】${input.repairContext.validationError}\n【上一轮工具调用工作记录（服务端观测，含结果摘录）】\n${input.repairContext.toolWorkLog}\n【补交要求】${input.repairContext.allowReviewPublication ? "本轮禁止继续取数，服务轨只保留 reviews.save；必须先基于上述工作记录完成复盘落稿，再输出完整最终 JSON" : "本轮禁止调用任何工具（服务轨已清空，外部数据工具同样禁止）；严格基于上述工作记录与任务说明直接输出最终回复：能完成任务就输出完整最终 JSON"}；工作记录不足以完成任务时如实返回 outputSkipped:true 与 skipReason，不得编造工作记录之外的数值。不要重复说明失败过程。`
           : input.repairContext
             ? `【上一轮被拒原因（服务端验证器报错）】${input.repairContext.validationError}\n【修复要求】在上一轮最终回复的基础上修复上述问题（常见原因：JSON 大括号不配对、夹带叙述文本、rows 列数与表头不符、shouldNotify 缺失或不是 boolean），不要重新取数、不要从头重做；只重新输出修正后的完整最终 JSON 对象，不要输出其他内容。\n【上一轮最终回复】${input.repairContext.previousReply}`
             : "",

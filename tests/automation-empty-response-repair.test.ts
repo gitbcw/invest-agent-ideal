@@ -312,10 +312,78 @@ test("step-budget force-final runs get the same repair turn with budget context 
   assert.ok(calls[0].toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
 });
 
-test("the empty-response repair prompt keeps tools forbidden and feeds the work log", async () => {
+test("force-final review repair can publish the required artifact before completing (T-595 weekly regression)", async () => {
+  const { automation, sqlite } = await fixture;
+  const runner = await import("../src/services/generic-automation-runner.js");
+  const { publishServiceOwnedReviewArtifact } = await import("../src/services/conversation-artifacts.js");
+  const task = await automation.createAutomationTask({
+    ...scope,
+    taskId: "force-final-weekly-review-publication",
+    taskType: "scheduled-weekly-review",
+    name: "周复盘预算收尾落稿",
+    instruction: "生成周复盘并调用 reviews.save。",
+    schedule: schedule(),
+    output: { mode: "none" },
+    delivery: { mode: "none" },
+  });
+  await automation.activateAutomationTask({ ...scope, taskId: task.taskId, expectedRevision: 1 });
+
+  let repairCanPublish: boolean | undefined;
+  const result = await runner.runGenericAutomationTaskNow({
+    scope,
+    taskId: task.taskId,
+    origin: "scheduled",
+    scheduledFor: "2026-10-17T01:00:00.000Z",
+    idempotencyKey: "force-final-weekly-review-publication-once",
+    executor: async (input) => {
+      if (input.repairContext?.toolWorkLog) {
+        repairCanPublish = input.repairContext.allowReviewPublication;
+        if (repairCanPublish) {
+          const target = runner.resolveGenericAutomationReviewTarget(task, input.run)!;
+          await publishServiceOwnedReviewArtifact({
+            ...scope,
+            assistantId: scope.instanceId,
+            conversationId: target.conversationId,
+            kind: target.kind,
+            reportKey: target.reportKey,
+            content: "# Weekly repair publication\n",
+          });
+        }
+        return {
+          content: { type: "text" as const, text: "done" },
+          finished: true,
+          data: { summary: "预算收尾后补交并保存周复盘。" },
+        };
+      }
+      seedToolPayload(sqlite, input.run.runId, '{"weekly":"facts collected"}');
+      return {
+        content: { type: "text" as const, text: "" },
+        finished: true,
+        data: {
+          executionStatus: "failed",
+          executionErrorCode: "MASTRA_STEP_BUDGET_FORCE_FINAL",
+          executionErrorCategory: "unknown",
+        },
+      };
+    },
+  });
+
+  assert.equal(repairCanPublish, true, "typed review repair must retain only the required publication capability");
+  assert.equal(result.run.status, "succeeded", "a repaired review with its artifact published must complete");
+});
+
+test("the empty-response repair prompt keeps tools restricted and feeds the work log", async () => {
+  const runner = await import("../src/services/generic-automation-runner.js");
+  assert.deepEqual(runner.resolveGenericAutomationRepairToolAllowlist({ allowReviewPublication: false }), []);
+  assert.deepEqual(
+    runner.resolveGenericAutomationRepairToolAllowlist({ allowReviewPublication: true }),
+    ["reviews.save"],
+    "typed-review repair may publish but must not regain read or research tools",
+  );
   const source = await import("node:fs/promises");
   const runnerSource = await source.readFile(new URL("../src/services/generic-automation-runner.ts", import.meta.url), "utf8");
   assert.match(runnerSource, /本轮禁止调用任何工具/);
+  assert.match(runnerSource, /服务轨只保留 reviews\.save/);
   assert.match(runnerSource, /【上一轮工具调用工作记录（服务端观测，含结果摘录）】/);
   assert.match(runnerSource, /落稿补偿投递/);
   assert.match(runnerSource, /【补交列数要求】/);

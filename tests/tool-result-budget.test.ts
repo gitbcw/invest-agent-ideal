@@ -23,10 +23,13 @@ test("real SDK array prompt blocks oversized MCP result without mutating stored 
   assert.equal(notice.rows_visible_to_model, 0);
   assert.equal(value.content[0].text.length, 134846);
   assert.equal(processor.processLLMRequest({ prompt: result.prompt }), undefined);
-  assert.equal(createToolResultBudgetProcessor({ TOOL_RESULT_BUDGET_CHARS: "0" }).processLLMRequest({ prompt }), undefined);
+  const untruncated = createToolResultBudgetProcessor({ TOOL_RESULT_BUDGET_CHARS: "0" })
+    .processLLMRequest({ prompt }) as { prompt: typeof prompt };
+  assert.equal(typeof untruncated.prompt[0].content[0].output, "string", "budget=0 still normalizes the provider wire shape");
+  assert.equal((untruncated.prompt[0].content[0].output as string).includes("requires_smaller_query"), false);
 });
 
-test("budget switch: default 20k, env overrides, 0 disables", () => {
+test("budget switch: default 20k, env overrides, 0 disables truncation", () => {
   assert.equal(toolResultBudgetChars({}), DEFAULT_TOOL_RESULT_BUDGET_CHARS);
   assert.equal(toolResultBudgetChars({ TOOL_RESULT_BUDGET_CHARS: "5000" }), 5000);
   assert.equal(toolResultBudgetChars({ TOOL_RESULT_BUDGET_CHARS: "0" }), 0);
@@ -55,11 +58,13 @@ test("applyToolResultBudget truncates oversized tool results and keeps toolCallI
   assert.ok(!out.includes("数".repeat(100)), "partial rows must not masquerade as usable data");
 });
 
-test("applyToolResultBudget passes through prompt unchanged when within budget or disabled", () => {
-  const prompt = { messages: [toolMessage("t1", { type: "text", text: "短结果" })] };
+test("applyToolResultBudget passes through provider-safe strings and keeps full content when truncation is disabled", () => {
+  const prompt = { messages: [toolMessage("t1", "短结果")] };
   assert.equal(applyToolResultBudget(prompt, 20_000), prompt);
   const bigPrompt = { messages: [toolMessage("t1", { type: "text", text: "x".repeat(50_000) })] };
-  assert.equal(applyToolResultBudget(bigPrompt, 0), bigPrompt, "0 budget disables truncation");
+  const normalized = applyToolResultBudget(bigPrompt, 0);
+  assert.notEqual(normalized, bigPrompt, "structured output still needs provider normalization");
+  assert.equal((normalized.messages[0].content as Array<{ output: string }>)[0].output.length, 50_000);
 });
 
 test("applyToolResultBudget serializes json-value outputs for budgeting", () => {
@@ -69,6 +74,16 @@ test("applyToolResultBudget serializes json-value outputs for budgeting", () => 
   const part = (result.messages[0].content as Array<{ output: unknown }>)[0];
   assert.equal(typeof part.output, "string");
   assert.ok((part.output as string).includes("截断"), "json output gets truncated as text");
+});
+
+test("sub-budget structured tool results are serialized before provider dispatch (T-597)", () => {
+  const prompt = {
+    messages: [toolMessage("t-small-json", { type: "json", value: { quote: 12.34, source: "fixture" } })],
+  };
+  const result = applyToolResultBudget(prompt, 20_000);
+  const output = (result.messages[0].content as Array<{ output: unknown }>)[0].output;
+  assert.equal(typeof output, "string", "provider-facing tool content must be a string even below the truncation budget");
+  assert.deepEqual(JSON.parse(output as string), { quote: 12.34, source: "fixture" });
 });
 
 test("structured row results retain coverage metadata instead of only a misleading head slice", () => {
@@ -84,7 +99,7 @@ test("structured row results retain coverage metadata instead of only a misleadi
 test("processor returns rewritten prompt only when changed", () => {
   const processor = createToolResultBudgetProcessor({ TOOL_RESULT_BUDGET_CHARS: "100" });
   assert.equal(processor.id, "tool-result-budget");
-  const small = { messages: [toolMessage("t1", { type: "text", text: "ok" })] };
+  const small = { messages: [toolMessage("t1", "ok")] };
   assert.equal(processor.processLLMRequest?.({ prompt: small } as never), undefined);
   const huge = { messages: [toolMessage("t2", { type: "text", text: "y".repeat(500) })] };
   const outcome = processor.processLLMRequest?.({ prompt: huge } as never) as { prompt: typeof huge };

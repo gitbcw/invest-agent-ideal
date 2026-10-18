@@ -6,7 +6,7 @@ import {
   type MastraModelGateway,
   type ModelGatewayOptions,
 } from "./model-gateway.js";
-import { createToolResultBudgetProcessor, toolResultBudgetChars } from "./tool-result-budget.js";
+import { createToolResultBudgetProcessor } from "./tool-result-budget.js";
 import type { MastraAgentLike } from "./types.js";
 
 /** T-402 旧工具结果剔除：保留最近 N 个工具步，更早的 tool_use/tool_result 从
@@ -22,8 +22,9 @@ export function toolHistorySteps(env: NodeJS.ProcessEnv = process.env): number {
 /** 组装 input processors（T-402 context engineering 三层启用的第 1、2 层）。 */
 async function assembleInputProcessors(bindings?: MastraBindingsProvider): Promise<unknown[]> {
   const processors: unknown[] = [];
-  const budget = toolResultBudgetChars();
-  if (budget > 0) processors.push(createToolResultBudgetProcessor());
+  // Always normalize structured tool outputs to provider-safe strings. Setting
+  // TOOL_RESULT_BUDGET_CHARS=0 disables truncation only, not wire compatibility.
+  processors.push(createToolResultBudgetProcessor());
   const resolved = await resolveMastraBindings(bindings);
   const steps = toolHistorySteps();
   if (steps > 0 && resolved.ToolCallFilter) {
