@@ -485,6 +485,20 @@ function textFromChunk(chunk: unknown): string {
   return candidates.find((candidate): candidate is string => typeof candidate === "string") ?? "";
 }
 
+/** 思考流增量（reasoning-start/-delta/-end）。只计首字活性，不得进入面向
+ * 用户的文本缓冲——失败兜底的 partialText 若混入思考叙述，会把模型内部
+ * 推理当「阶段性回复」发给用户（2026-10-18 111 两次泄漏事故：deepseek/qwen
+ * 中文思考通过汉字占比防线，isPartialTextUsableReply 放行）。 */
+function isReasoningChunk(chunk: unknown): boolean {
+  if (typeof chunk === "string" || !isRecord(chunk)) return false;
+  const type = typeof chunk.type === "string" ? chunk.type : "";
+  if (type.includes("reasoning")) return true;
+  const payloadType = isRecord(chunk.payload) && typeof (chunk.payload as { type?: unknown }).type === "string"
+    ? (chunk.payload as { type: string }).type
+    : "";
+  return payloadType.includes("reasoning");
+}
+
 async function collectStream(value: unknown, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void, budgetGuard?: BudgetForceFinalGuard): Promise<{ text: string; usage?: unknown; toolCalls: unknown[]; firstTextAtMs?: number }> {
   const iterable = asAsyncIterable(value);
   if (!iterable) return { text: "", toolCalls: [] };
@@ -501,8 +515,12 @@ async function collectStream(value: unknown, onFirstText?: () => void, onChunk?:
       firstTextAtMs = Date.now();
       onFirstText?.();
     }
-    if (chunkText) onText?.(chunks.join("") + chunkText);
-    chunks.push(chunkText);
+    // 思考流只作首字活性信号（2026-10-18 保持「思考流即计入首字」语义），
+    // 不进文本缓冲与 partialText——失败兜底不得把思考叙述发给用户。
+    if (chunkText && !isReasoningChunk(chunk)) {
+      onText?.(chunks.join("") + chunkText);
+      chunks.push(chunkText);
+    }
     if (isRecord(chunk)) {
       const type = typeof chunk.type === "string" ? chunk.type : "";
       // tool-error 是可恢复的工具执行失败：模型读到错误文本后可以自纠并继续。

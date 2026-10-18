@@ -549,6 +549,43 @@ test("timeout after visible text preserves a bounded partial result", async () =
   assert.equal(error.partialText, "已确认：当前标的维持观察。");
 });
 
+test("reasoning-only streams leave partialText empty but still mark first token (2026-10-18 leak)", async () => {
+  // 生产形态（10-18 111 两次事故）：中文思考叙述流过 → 工具调用 → 流死亡。
+  // partialText 不得携带思考叙述，否则失败兜底把推理当「阶段性回复」发给用户。
+  const never = new Promise<never>(() => {});
+  async function* thinkingOnly() {
+    yield { type: "reasoning-delta", text: "用户问明天要怎么操作，需要先读取持仓、观察池、预案。" };
+    yield { type: "reasoning-delta", payload: { id: "r1", text: "先并行读取资产，然后查询行情。" } };
+    yield { type: "tool-call", payload: { toolCallId: "tc1", toolName: "portfolio_read" } };
+    await never;
+  }
+  const agent: MastraAgentLike = { stream: () => ({ fullStream: thinkingOnly() }) };
+  const error = await runMastraTurn(
+    { conversationId: "reasoning-only-partial", text: "test", timeoutMs: 400 },
+    { agent },
+  ).then(() => null, (e: unknown) => e);
+  assert.ok(error instanceof MastraTurnTimeoutError, `expected timeout error, got ${String(error)}`);
+  assert.equal(error.partialText, undefined, "thinking narration must not become a customer-facing partial");
+  // 「思考流即计入首字」语义保留：思考增量仍触发首字活性。
+  assert.equal(typeof error.firstTokenMs, "number");
+});
+
+test("mixed reasoning + text partial keeps only the customer text", async () => {
+  const never = new Promise<never>(() => {});
+  async function* mixed() {
+    yield { type: "reasoning-delta", text: "先读持仓，再查行情，让我开始。" };
+    yield { type: "text-delta", text: "已确认：当前标的维持观察。" };
+    await never;
+  }
+  const agent: MastraAgentLike = { stream: () => ({ fullStream: mixed() }) };
+  const error = await runMastraTurn(
+    { conversationId: "mixed-partial", text: "test", timeoutMs: 400 },
+    { agent },
+  ).then(() => null, (e: unknown) => e);
+  assert.ok(error instanceof MastraTurnTimeoutError);
+  assert.equal(error.partialText, "已确认：当前标的维持观察。");
+});
+
 test("internal tool-planning partial text is not customer-facing", () => {
   assert.equal(isLikelyInternalAgentDraft(
     "Need to actually execute: use svc_catalog to find simulation tools. The draft was confirmed.",

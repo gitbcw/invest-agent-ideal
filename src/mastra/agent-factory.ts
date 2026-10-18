@@ -22,8 +22,10 @@ export function toolHistorySteps(env: NodeJS.ProcessEnv = process.env): number {
 /** 组装 input processors（T-402 context engineering 三层启用的第 1、2 层）。 */
 async function assembleInputProcessors(bindings?: MastraBindingsProvider): Promise<unknown[]> {
   const processors: unknown[] = [];
-  // Always normalize structured tool outputs to provider-safe strings. Setting
-  // TOOL_RESULT_BUDGET_CHARS=0 disables truncation only, not wire compatibility.
+  // Always mounted: TOOL_RESULT_BUDGET_CHARS=0 disables truncation only. The
+  // processor leaves non-oversized tool results untouched — the Mastra
+  // serializer handles typed outputs natively (2026-10-18 correction, see
+  // tool-result-budget.ts header).
   processors.push(createToolResultBudgetProcessor());
   const resolved = await resolveMastraBindings(bindings);
   const steps = toolHistorySteps();

@@ -9,8 +9,15 @@
  *
  * 选 processLLMRequest 钩子：只改发给模型的本次调用内容，不落任何存储——
  * external_mcp_tool_calls 审计、trace、落库拿到的仍是完整结果。
- * 阈值 TOOL_RESULT_BUDGET_CHARS 默认 20,000 字符（≈1 万 token），0 只关闭截断；
- * provider 要求的结构化 output 字符串化始终生效。
+ * 阈值 TOOL_RESULT_BUDGET_CHARS 默认 20,000 字符（≈1 万 token），0 关闭截断。
+ *
+ * 2026-10-18 修正（111 两次「明天要怎么操作」事故）：本处理器只改写超预算
+ * 结果。@mastra/core 1.57 的 openai 兼容序列化器原生只认 {type:"text"|"json",
+ * value} 形态的 tool-result output——纯字符串匹配不到任何序列化分支，tool 消息
+ * content 落 undefined 被整体丢弃（DeepSeek 网关 400 "content should be a
+ * string or a list"，GLM 静默盲读空工具结果）。「V2 prompt 规范要求 output 为
+ * 字符串」是误判：5d95adc（10-11 超预算路径）与 e555e81（10-18 扩展到全量
+ * 结果）两次按该前提改写均引发事故。非超限结果一律原样透传。
  */
 
 export const DEFAULT_TOOL_RESULT_BUDGET_CHARS = 20_000;
@@ -49,6 +56,8 @@ function serializeOutput(output: unknown): string | null {
   if (typeof output === "string") return output;
   if (output && typeof output === "object") {
     const record = output as { type?: string; text?: unknown; value?: unknown };
+    // prompt 层自然形态 {type:"text", value}：直取 value，不双重编码。
+    if (record.type === "text" && typeof record.value === "string") return record.value;
     if (record.type === "text" && typeof record.text === "string") return record.text;
     if (record.value !== undefined) {
       try {
@@ -72,9 +81,9 @@ function serializeOutput(output: unknown): string | null {
 }
 
 /**
- * 纯函数核心：先把 LLM prompt 中的结构化 tool-result output 统一转为字符串，
- * 再对超过预算的结果做截断。
- * 返回新对象（浅拷贝被改的消息与 part），未超限时原样返回同一引用。
+ * 纯函数核心：对 LLM prompt 中超过预算的 tool-result 输出做截断改写。
+ * 非超限结果（含结构化 output）原样返回同一引用——Mastra 序列化器原生处理
+ * typed 形态，任何「统一字符串化」都会导致 wire content 丢失（见文件头注）。
  */
 export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): LlmPrompt {
   let anyChanged = false;
@@ -87,22 +96,17 @@ export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): L
       if (record.type !== "tool-result") return part;
       const text = serializeOutput(record.output);
       if (text === null) return part;
-      const oversized = budgetChars > 0 && text.length > budgetChars;
-      if (!oversized && typeof record.output === "string") return part;
+      if (budgetChars <= 0 || text.length <= budgetChars) return part;
       messageChanged = true;
       anyChanged = true;
-      const output = oversized
-        ? JSON.stringify({ status: "requires_smaller_query", data_truncated_for_context: true,
-            original_chars: text.length, rows_visible_to_model: 0, ...compactStructuredResult(text), instruction: TRUNCATION_NOTICE })
-        : text;
-      // 2026-10-11 生产故障修复：LanguageModelV2 prompt 的 tool-result part
-      // 要求 output 为字符串；此前写成 {type:"text",text} 对象会被 openai 兼容
-      // 适配层原样塞进 content，GLM 网关拒绝（messages[N]: content should be a
-      // string or a list）。该路径在首个超预算工具结果（assets.list 含文件夹
-      // 与报告目录，~47k 字符）出现前从未被触发。
+      const compact = JSON.stringify({ status: "requires_smaller_query", data_truncated_for_context: true,
+        original_chars: text.length, rows_visible_to_model: 0, ...compactStructuredResult(text), instruction: TRUNCATION_NOTICE });
+      // 2026-10-18 事故修复：超限改写必须保持 typed 形态。output 为纯字符串时
+      // 序列化器 switch 无匹配分支，tool 消息 content 被整体丢弃——DeepSeek 400、
+      // GLM 盲读（10-11 与 10-18 两次事故同根因，网关实测 {type:"text",value} 通过）。
       return {
         ...record,
-        output,
+        output: { type: "text", value: compact },
       };
     });
     return messageChanged ? { ...message, content } : message;
