@@ -5,6 +5,8 @@
  * provider client, read a credential file, or make a network request.
  */
 
+import { createDeepseekReasoningCompatFetch } from "./deepseek-reasoning-compat.js";
+
 export interface MastraModelConfig {
   /** Mastra provider/model id, for example `gateway/gpt-5.6-luna`. */
   id: string;
@@ -12,6 +14,8 @@ export interface MastraModelConfig {
   url: string;
   /** Kept as a string for Mastra's provider config; empty means unconfigured. */
   apiKey: string;
+  /** Optional transport guard installed for provider-specific wire contracts. */
+  fetch?: typeof fetch;
 }
 
 export interface ModelGatewayOptions {
@@ -65,6 +69,13 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
         id: `${provider}/${modelName}`,
         url: baseUrl,
         apiKey,
+        // T-600: keep the existing prompt processor as the normal path, but
+        // enforce DeepSeek's reasoning_content contract again on the final
+        // serialized HTTP body. This covers rare stream/tool reconstruction
+        // paths that can lose the reasoning part after processors have run.
+        ...(modelName.toLowerCase().includes("deepseek")
+          ? { fetch: createDeepseekReasoningCompatFetch() }
+          : {}),
       };
     },
   };

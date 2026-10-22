@@ -87,6 +87,76 @@ export function ensureDeepseekReasoningPlaceholders(prompt: unknown): unknown[] 
   return mutated ? next : undefined;
 }
 
+interface DeepseekWireMessage {
+  role?: unknown;
+  tool_calls?: unknown;
+  reasoning_content?: unknown;
+  [key: string]: unknown;
+}
+
+interface DeepseekWireBody {
+  model?: unknown;
+  messages?: unknown;
+  [key: string]: unknown;
+}
+
+/**
+ * HTTP 出站前的最后一道兼容门。
+ *
+ * input processor 是正常主路径，但生产 T-600 证明少数流式工具轮仍可能在后续
+ * 消息组装中丢失 reasoning part。DeepSeek 的校验发生在最终 JSON wire shape，
+ * 因而这里按它真正检查的字段补位；只改 deepseek + assistant tool_calls，其他
+ * 模型、普通 assistant 消息和已有 reasoning_content 均保持原样。
+ */
+export function ensureDeepseekReasoningContentOnWire(body: unknown): DeepseekWireBody | undefined {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const request = body as DeepseekWireBody;
+  if (typeof request.model !== "string" || !request.model.toLowerCase().includes("deepseek")) return undefined;
+  if (!Array.isArray(request.messages)) return undefined;
+
+  let mutated = false;
+  const messages = request.messages.map((message) => {
+    if (message === null || typeof message !== "object" || Array.isArray(message)) return message;
+    const wire = message as DeepseekWireMessage;
+    if (wire.role !== "assistant" || !Array.isArray(wire.tool_calls) || wire.tool_calls.length === 0) return message;
+    if (typeof wire.reasoning_content === "string" && wire.reasoning_content.length > 0) return message;
+    mutated = true;
+    return { ...wire, reasoning_content: PLACEHOLDER_REASONING_TEXT };
+  });
+  return mutated ? { ...request, messages } : undefined;
+}
+
+function rewriteJsonBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
+  if (typeof body !== "string") return body;
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    const patched = ensureDeepseekReasoningContentOnWire(parsed);
+    return patched ? JSON.stringify(patched) : body;
+  } catch {
+    return body;
+  }
+}
+
+/** Build a fetch-compatible last-mile guard without logging or retaining request bodies. */
+export function createDeepseekReasoningCompatFetch(delegate: typeof fetch = globalThis.fetch.bind(globalThis)): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    if (init?.body !== undefined) {
+      const body = rewriteJsonBody(init.body);
+      return delegate(input, body === init.body ? init : { ...init, body });
+    }
+    if (input instanceof Request && input.method !== "GET" && input.method !== "HEAD") {
+      const raw = await input.clone().text();
+      const body = rewriteJsonBody(raw);
+      if (body !== raw) {
+        const headers = new Headers(input.headers);
+        headers.delete("content-length");
+        return delegate(new Request(input, { headers, body }));
+      }
+    }
+    return delegate(input, init);
+  }) as typeof fetch;
+}
+
 /** 挂在 agent inputProcessors 上；非 deepseek 模型零改写。 */
 export class DeepseekReasoningCompatProcessor {
   readonly id = "deepseek-reasoning-compat";

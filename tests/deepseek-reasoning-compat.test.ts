@@ -6,6 +6,7 @@ import {
   ensureDeepseekReasoningPlaceholders,
   isDeepseekModel,
 } from "../src/mastra/deepseek-reasoning-compat.js";
+import { createModelGateway } from "../src/mastra/model-gateway.js";
 
 /**
  * 回归背景：2026-09-18 生产事故（111 daily-review 19:00 失败，2026-09-15 mg 同源）。
@@ -92,4 +93,70 @@ test("original prompt objects are not mutated in place", () => {
   assert.notEqual(patched[0], original, "assistant message replaced with a copy");
   assert.equal((original.content as unknown[]).length, 2, "original parts array untouched");
   assert.equal(prompt[0], original, "input array element identity preserved");
+});
+
+test("deepseek model config repairs missing reasoning_content at the final HTTP boundary (T-600)", async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedBodies: Array<Record<string, unknown>> = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(JSON.stringify({ choices: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const config = createModelGateway({
+      baseUrl: "https://gateway.invalid/v1",
+      apiKey: "test-key",
+      provider: "gateway",
+    }).resolve("deepseek-flash") as ReturnType<ReturnType<typeof createModelGateway>["resolve"]> & {
+      fetch?: typeof fetch;
+    };
+    assert.equal(typeof config.fetch, "function", "deepseek config must install a last-mile request guard");
+
+    await config.fetch!("https://gateway.invalid/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "deepseek-flash",
+        messages: [
+          { role: "user", content: "go" },
+          {
+            role: "assistant",
+            content: null,
+            tool_calls: [{ id: "call-1", type: "function", function: { name: "probe", arguments: "{}" } }],
+          },
+          { role: "tool", tool_call_id: "call-1", content: "{\"ok\":true}" },
+        ],
+      }),
+    });
+
+    const messages = capturedBodies[0]?.messages as Array<Record<string, unknown>>;
+    assert.equal(messages[1]?.reasoning_content, " ");
+
+    await config.fetch!("https://gateway.invalid/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: "deepseek-flash",
+        messages: [{
+          role: "assistant",
+          tool_calls: [{ id: "call-2", type: "function", function: { name: "probe", arguments: "{}" } }],
+          reasoning_content: "provider reasoning",
+        }],
+      }),
+    });
+    const preserved = capturedBodies[1]?.messages as Array<Record<string, unknown>>;
+    assert.equal(preserved[0]?.reasoning_content, "provider reasoning", "real reasoning is never overwritten");
+
+    const glmConfig = createModelGateway({
+      baseUrl: "https://gateway.invalid/v1",
+      apiKey: "test-key",
+      provider: "gateway",
+    }).resolve("glm-5.3-flash") as { fetch?: typeof fetch };
+    assert.equal(glmConfig.fetch, undefined, "non-deepseek models keep their original transport");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
