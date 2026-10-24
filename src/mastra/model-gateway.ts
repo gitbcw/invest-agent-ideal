@@ -1,9 +1,17 @@
 /**
  * Configurable OpenAI-compatible model boundary.
  *
- * This module only resolves a Mastra model descriptor. It does not create a
- * provider client, read a credential file, or make a network request.
+ * This module resolves a Mastra model descriptor. For DeepSeek models it must
+ * resolve a real language model instance instead of a bare config object:
+ * Mastra's OpenAICompatibleConfig only consumes id/url/apiKey/headers and its
+ * model router rebuilds the provider without any custom `fetch`, so transport
+ * guards attached to a config object never execute (T-600 production proof:
+ * 0fce96a shipped a config-level guard and the reasoning_content 400s kept
+ * recurring on 10-22/10-23). Instances with `specificationVersion` are adopted
+ * by Mastra as-is, guard included.
  */
+
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 import { createDeepseekReasoningCompatFetch } from "./deepseek-reasoning-compat.js";
 
@@ -14,8 +22,22 @@ export interface MastraModelConfig {
   url: string;
   /** Kept as a string for Mastra's provider config; empty means unconfigured. */
   apiKey: string;
-  /** Optional transport guard installed for provider-specific wire contracts. */
-  fetch?: typeof fetch;
+}
+
+/**
+ * A language model instance Mastra adopts directly (specificationVersion +
+ * doStream/doGenerate), carrying the descriptor fields our own callers read
+ * (run-turn reads `.id` for provider namespacing).
+ */
+export interface MastraGuardedChatModel {
+  specificationVersion: string;
+  doGenerate: (options: unknown) => PromiseLike<unknown>;
+  doStream: (options: unknown) => PromiseLike<unknown>;
+  modelId: string;
+  id: string;
+  url: string;
+  apiKey: string;
+  [key: string]: unknown;
 }
 
 export interface ModelGatewayOptions {
@@ -24,11 +46,13 @@ export interface ModelGatewayOptions {
   defaultModel?: string;
   provider?: string;
   env?: NodeJS.ProcessEnv;
+  /** Test seam: delegate transport under the DeepSeek wire guard. */
+  fetch?: typeof fetch;
 }
 
 export interface MastraModelGateway {
   readonly defaultModel: string;
-  resolve(model?: string): MastraModelConfig;
+  resolve(model?: string): MastraModelConfig | MastraGuardedChatModel;
 }
 
 function firstNonEmpty(...values: Array<string | undefined>): string | undefined {
@@ -62,21 +86,24 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
 
   return {
     defaultModel,
-    resolve(model = defaultModel): MastraModelConfig {
+    resolve(model = defaultModel): MastraModelConfig | MastraGuardedChatModel {
       const modelName = model.trim();
       if (!modelName) throw new Error("MASTRA_MODEL_CONFIG_INVALID: model must not be empty");
-      return {
-        id: `${provider}/${modelName}`,
-        url: baseUrl,
-        apiKey,
-        // T-600: keep the existing prompt processor as the normal path, but
-        // enforce DeepSeek's reasoning_content contract again on the final
-        // serialized HTTP body. This covers rare stream/tool reconstruction
-        // paths that can lose the reasoning part after processors have run.
-        ...(modelName.toLowerCase().includes("deepseek")
-          ? { fetch: createDeepseekReasoningCompatFetch() }
-          : {}),
-      };
+      const descriptor: MastraModelConfig = { id: `${provider}/${modelName}`, url: baseUrl, apiKey };
+      // T-600 治本（2026-10-24）：DeepSeek 的 reasoning_content wire 契约必须在
+      // 真实 transport 上强制——挂在配置对象上的 fetch 会被 Mastra model router
+      // 丢弃（0fce96a 的生产实证），所以这里直接构造带守卫的模型实例。无 baseUrl
+      // （未配置网关）时退回纯描述符，保持原解析语义。
+      if (baseUrl && modelName.toLowerCase().includes("deepseek")) {
+        const chatModel = createOpenAICompatible({
+          name: provider,
+          apiKey,
+          baseURL: baseUrl,
+          fetch: createDeepseekReasoningCompatFetch(options.fetch ?? globalThis.fetch.bind(globalThis)),
+        }).chatModel(modelName);
+        return Object.assign(chatModel, descriptor) as unknown as MastraGuardedChatModel;
+      }
+      return descriptor;
     },
   };
 }
@@ -84,11 +111,11 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
 /** Descriptive alias for callers that want to emphasize the boundary. */
 export const resolveModelGateway = createModelGateway;
 
-/** Resolve one model descriptor without creating a provider or agent. */
+/** Resolve one model descriptor without creating an agent. */
 export function resolveModelConfig(
   modelOrOptions?: string | ModelGatewayOptions,
   env: NodeJS.ProcessEnv = process.env,
-): MastraModelConfig {
+): MastraModelConfig | MastraGuardedChatModel {
   const options = typeof modelOrOptions === "string"
     ? { defaultModel: modelOrOptions, env }
     : { ...(modelOrOptions ?? {}), env: modelOrOptions?.env ?? env };

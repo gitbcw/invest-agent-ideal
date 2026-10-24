@@ -106,6 +106,7 @@
     "storage:reconcile": "tsx src/scripts/user-storage-reconcile.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "2.0.62",
     "@fastify/cors": "^11.2.0",
     "@mastra/core": "1.57.0",
     "@mastra/mcp": "1.15.1",
