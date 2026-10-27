@@ -87,6 +87,20 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     notification: { type: "object", required: false, label: "通知配置（可选）" },
     enabled: { type: "boolean", required: false, label: "是否启用（可选，默认 true）" },
   },
+  "watch_rules.update": {
+    id: { type: "number", required: true, label: "要修改的规则 id（watch_rules.list 可查）" },
+    stockName: { type: "string", required: false, label: "股票名称（可选）" },
+    targetScope: { type: "string", required: false, label: "目标范围（可选）" },
+    params: { type: "object", required: false, label: "规则参数（可选，整体替换，与 watch_rules.validate 同口径）" },
+    cooldown: { type: "object", required: false, label: "冷却配置（可选）" },
+    notification: { type: "object", required: false, label: "通知配置（可选）" },
+    enabled: { type: "boolean", required: false, label: "是否启用（可选；false 即停用该规则，不删除）" },
+  },
+  // 批量删除走一次登记一次执行（与 watchlist.add_many 同理由：逐条登记-确认会撞
+  // 轮次上限，2026-10-27 用户清理 6 条旧规则的实例需求）。
+  "watch_rules.delete": {
+    ids: { type: "array", required: true, nonEmpty: true, label: "要删除的规则 id 列表（watch_rules.list 可查；单次最多 20 条）" },
+  },
   "assets.delete": {
     assetId: { type: "string", required: true, nonEmpty: true, label: "要删除的资产 assetId" },
   },

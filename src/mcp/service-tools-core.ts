@@ -87,7 +87,7 @@ import {
 import { localDateString, saveSkillDailyReview, saveSkillPeriodicReview } from "../handlers/review.js";
 import { setPlanWatchConditions, type PlanWatchConditionInput } from "../handlers/plan-conditions.js";
 import { researchReadCapability } from "../services/external-evidence-search.js";
-import { createWatchRule, dryRunWatchRuleById, listWatchRuleCatalog, listWatchRules, validateWatchRule } from "../services/watch-rules.js";
+import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById, listWatchRuleCatalog, listWatchRules, updateWatchRule, validateWatchRule, validateWatchRuleUpdate } from "../services/watch-rules.js";
 import { methodChangeBackend } from "../lib/method-change-backend.js";
 import { deleteReviewMemoryRecordsByPrefix, upsertReviewMemoryRecord } from "../lib/review-memory-store.js";
 import { parseAttachmentWithMineru, isMineruAvailable } from "../services/mineru-parse.js";
@@ -543,6 +543,48 @@ async function dispatchServiceTool(
       const id = requirePositiveInteger(input?.id, "id");
       const result = await dryRunWatchRuleById(id, context.userId, context.instanceId);
       return { ok: true, userId: context.userId, instanceId: context.instanceId, result };
+    }
+    case "watch_rules.update": {
+      // 2026-10-27：对齐 Portal 巡检页/沙盒 REST 已有的 update 能力，对话 Agent
+      // 走同一服务函数与确认流（含 enabled:false 停用，不删除）。
+      const confirmation = await prepareBoundConfirmation(input, context, "watch_rules.update");
+      const id = requirePositiveInteger(confirmation.payload.id ?? input?.id, "id");
+      const { id: _id, ...updates } = confirmation.payload;
+      const rule = await updateWatchRule(id, {
+        ...(updates as Record<string, unknown>),
+        source: { kind: "mcp_tool", actor: "workspace_codex" },
+      }, context.userId, context.instanceId);
+      await confirmation.consume();
+      await audit(context, {
+        operation: "watch_rules.update",
+        resourceType: "watch_rule",
+        resourceId: String(rule.id),
+        requestBody: input,
+        resultSummary: `updated ${rule.ruleType} ${rule.stockCode}; enabled=${rule.enabled}`,
+      });
+      return { ok: true, userId: context.userId, instanceId: context.instanceId, rule };
+    }
+    case "watch_rules.delete": {
+      // 2026-10-27：批量删除（单次 ≤20 条）与 Portal 巡检页同一 deleteWatchRule
+      // 硬删语义；逐条确认会撞轮次上限，一次草案覆盖整批 id。
+      const confirmation = await prepareBoundConfirmation(input, context, "watch_rules.delete");
+      const ids = normalizeWatchRuleIds(confirmation.payload.ids ?? input?.ids);
+      if (ids.length === 0) throw new Error("ids is required (non-empty, max 20)");
+      const removed: number[] = [];
+      const missing: number[] = [];
+      for (const id of ids) {
+        if (await deleteWatchRule(id, context.userId, context.instanceId)) removed.push(id);
+        else missing.push(id);
+      }
+      await confirmation.consume();
+      await audit(context, {
+        operation: "watch_rules.delete",
+        resourceType: "watch_rule",
+        resourceId: context.instanceId,
+        requestBody: input,
+        resultSummary: `removed ${removed.join(",") || "-"}${missing.length ? `; missing ${missing.join(",")}` : ""}`,
+      });
+      return { ok: true, userId: context.userId, instanceId: context.instanceId, removedIds: removed, missingIds: missing };
     }
     case "state.candidate.propose":
     case "state.candidate.revise": {
@@ -3376,6 +3418,8 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   "method_changes.apply",
   "preferences.apply",
   "watch_rules.create",
+  "watch_rules.update",
+  "watch_rules.delete",
   "assets.delete",
   "automation.delete",
   "skill.set_enabled",
@@ -3595,6 +3639,30 @@ async function validateConfirmationDraft(
       throw new Error(`确认草案不可执行：items 中的 ${existingCodes.join("、")} 已全部在自选池中，没有可新增的标的。请告知用户现状，不要继续登记此草案。`);
     }
   }
+  if (operation === "watch_rules.update") {
+    const id = typeof payload.id === "number" ? payload.id : Number(payload.id);
+    const { id: _id, ...updates } = payload;
+    const check = Number.isInteger(id) && id > 0
+      ? await validateWatchRuleUpdate(id, updates as Record<string, unknown>, context.userId, context.instanceId)
+      : null;
+    if (!check || !check.ok) {
+      throw new Error(`确认草案不可执行：watch_rules.update ${check ? check.errors.join("；") : `规则 id ${payload.id ?? "(空)"} 无效`}。请核对后重新登记草案（可先用 watch_rules.list 查现状）。`);
+    }
+  }
+  if (operation === "watch_rules.delete") {
+    const ids = normalizeWatchRuleIds(payload.ids);
+    if (ids.length === 0) {
+      throw new Error("确认草案不可执行：ids 必须是非空数字数组。请用 watch_rules.list 核对规则 id 后重新登记草案。");
+    }
+    const rawCount = new Set((Array.isArray(payload.ids) ? payload.ids : []).map((item) => Number(item))).size;
+    if (rawCount > 20) {
+      throw new Error(`确认草案不可执行：单次最多删除 20 条规则（本次 ${rawCount} 条）。请分批登记。`);
+    }
+    const missing = await missingWatchRuleIds(ids, context);
+    if (missing.length > 0) {
+      throw new Error(`确认草案不可执行：规则 ${missing.join("、")} 不存在或不属于当前用户。请用 watch_rules.list 核对实际 id 后重新登记草案。`);
+    }
+  }
   if (operation === "assets.delete") {
     const assetId = stringInput(payload.assetId);
     const asset = assetId ? await getUserAsset({ ...assetScope(context), assetId }) : null;
@@ -3732,6 +3800,15 @@ async function canonicalizeConfirmationPayload(
     };
     return (pruneConfirmationPayload(digest) ?? {}) as Record<string, unknown>;
   }
+  // 规则 id 在登记与执行两侧统一成数字（update）/ 去重升序数字数组（delete），
+  // 执行侧传字符串 id 或乱序 ids 不再构成「另一个草案」。
+  if (operation === "watch_rules.update") {
+    const id = typeof payload.id === "number" ? payload.id : Number(payload.id);
+    return (pruneConfirmationPayload({ ...payload, id: Number.isInteger(id) && id > 0 ? id : payload.id }) ?? {}) as Record<string, unknown>;
+  }
+  if (operation === "watch_rules.delete") {
+    return (pruneConfirmationPayload({ ...payload, ids: normalizeWatchRuleIds(payload.ids) }) ?? {}) as Record<string, unknown>;
+  }
   return (pruneConfirmationPayload(payload) ?? {}) as Record<string, unknown>;
 }
 
@@ -3831,6 +3908,9 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     "method_changes.apply": "method_change_candidate",
     "preferences.apply": "user_preferences",
     "watch_rules.create": "watch_rule",
+    "watch_rules.update": "watch_rule",
+    // 批量删除无单一资源 id，按实例绑定（与 preferences.apply 同法）。
+    "watch_rules.delete": "watch_rule",
     "assets.delete": "user_asset",
     "automation.delete": "automation_task",
     "skill.set_enabled": "agent_space_skill_installation",
@@ -3854,6 +3934,10 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
           ? stringInput(payload.assetId) || context.instanceId
         : operation === "automation.delete"
           ? stringInput(payload.taskId)
+        : operation === "watch_rules.update"
+          ? (payload.id === undefined || payload.id === null ? undefined : String(payload.id))
+        : operation === "watch_rules.delete"
+          ? context.instanceId
           : operation === "skill.set_enabled" || operation === "skill.uninstall"
             ? stringInput(payload.skillId)
         : undefined;
@@ -4057,6 +4141,26 @@ function requirePositiveInteger(value: unknown, label: string) {
   const numberValue = typeof value === "number" ? value : Number(value);
   if (!Number.isInteger(numberValue) || numberValue <= 0) throw new Error(`${label} must be a positive integer`);
   return numberValue;
+}
+
+/** watch_rules.delete 的 id 列表归一：容错字符串数字，去重升序；超过 20 条或
+ * 全无效返回空数组（由调用方按上限/必填报错）。登记与执行共用，保证确认
+ * 比对对顺序与重复不敏感。 */
+function normalizeWatchRuleIds(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value
+    .map((item) => (typeof item === "number" ? item : Number(item)))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  return [...new Set(ids)].sort((a, b) => a - b).slice(0, 20);
+}
+
+/** 登记期存在性预检：返回当前 scope 下查不到的规则 id。 */
+async function missingWatchRuleIds(ids: number[], context: ServiceToolContext): Promise<number[]> {
+  const missing: number[] = [];
+  for (const id of ids) {
+    if (!(await getWatchRuleById(id, context.userId, context.instanceId))) missing.push(id);
+  }
+  return missing;
 }
 
 function normalizeWatchlistReason(reason: string) {

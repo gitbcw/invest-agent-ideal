@@ -64,6 +64,10 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "watch_rules.validate",
   "watch_rules.dry_run",
   "watch_rules.create",
+  // 2026-10-27：补齐对话 Agent 的规则改/删（Portal 巡检页早已具备）；两者都走
+  // confirmations.request 绑定确认，delete 批量 ≤20。
+  "watch_rules.update",
+  "watch_rules.delete",
   "onboarding.confirm_portfolio",
   "onboarding.draft.get",
   "onboarding.draft.upsert_step",

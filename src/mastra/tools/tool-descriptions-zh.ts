@@ -46,6 +46,8 @@ export const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
   "watch_rules.validate": "校验一份显式盯盘规则草案，供展示和确认前使用。",
   "watch_rules.dry_run": "使用当前或最新服务事实对指定盯盘规则进行只读试跑。",
   "watch_rules.create": "用户明确确认后创建一条显式、确定性的盯盘规则。",
+  "watch_rules.update": "用户明确确认后修改一条已有盯盘规则：可改阈值等参数、冷却、通知、名称/范围，或用 enabled=false 停用（不删除）。先用 confirmations.request 登记包含 id 与改动字段的草案（operation=watch_rules.update），展示后等用户确认，再只带 confirmationId 与 confirmedByUser=true 执行；未提供的字段保持原值，params 整体替换。",
+  "watch_rules.delete": "用户明确确认后永久删除盯盘规则（与 Portal 盯盘规则页同语义，删后立即停止巡检、不可恢复）。先用 confirmations.request 登记包含 ids 列表的草案（operation=watch_rules.delete，id 来自 watch_rules.list，单次最多 20 条），展示后等用户确认，再只带 confirmationId 与 confirmedByUser=true 执行。规则以后可能还会用到时，优先用 watch_rules.update 停用而不是删除。",
   "onboarding.confirm_portfolio": "用户明确确认后写入持仓和观察池，并推进初始化步骤；证券代码必须为六位代码。",
   "onboarding.draft.get": "读取当前初始化草案及下一个未确认步骤；初始化完成后不要主动恢复初始化流程。",
   "onboarding.draft.upsert_step": "创建或修改初始化草案的一节；只保存草案，不修改正式配置。",

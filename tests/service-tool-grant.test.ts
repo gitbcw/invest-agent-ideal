@@ -25,6 +25,7 @@ const REGISTERED_TOOLS = [
   "reviews.save",
   "portfolio.apply_changes", "watchlist.add", "watchlist.add_many", "plans.set", "plans.watch_conditions",
   "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create",
+  "watch_rules.update", "watch_rules.delete",
   "confirmations.request", "artifacts.publish", "spreadsheet.create", "spreadsheet.transform",
   "onboarding.confirm_portfolio",
   "onboarding.draft.get", "onboarding.draft.upsert_step", "onboarding.draft.request_confirmation",
@@ -67,6 +68,9 @@ test("market-watch grant = reads only, no write tools", () => {
   assert.ok(!grant.includes("reviews.save"));
   assert.ok(!grant.includes("portfolio.apply_changes"));
   assert.ok(!grant.includes("watch_rules.create"));
+  // 定时巡检只能执行规则，不能自改/清理规则（2026-10-27 新增改/删工具同样进不了基线）。
+  assert.ok(!grant.includes("watch_rules.update"));
+  assert.ok(!grant.includes("watch_rules.delete"));
   assert.ok(!grant.includes("spreadsheet.create"));
 });
 

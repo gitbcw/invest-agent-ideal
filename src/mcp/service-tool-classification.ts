@@ -48,6 +48,10 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "method_changes.apply": "other-write",
   "preferences.apply": "other-write",
   "watch_rules.create": "other-write",
+  // 规则改/删只允许交互会话确认后执行，与 automation.delete 同归 other-write，
+  // 不进 scheduled 授权基线——定时巡检不得自改或清理规则。
+  "watch_rules.update": "other-write",
+  "watch_rules.delete": "other-write",
   // ── other-write: 确认与发布 (2) ──
   "confirmations.request": "other-write",
   "artifacts.publish": "other-write",

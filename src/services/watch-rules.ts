@@ -401,9 +401,38 @@ export function insertValidatedWatchRule(input: CreateWatchRuleInput, normalized
   );
 }
 
-export async function updateWatchRule(id: number, input: UpdateWatchRuleInput, userId = DEFAULT_USER_ID, instanceId = DEFAULT_INSTANCE_ID): Promise<WatchRuleRecord> {
+export interface WatchRuleUpdateValidation {
+  ok: boolean;
+  errors: string[];
+  /** 规则存在时始终返回，供调用方展示现状。 */
+  existing?: WatchRuleRecord;
+  normalized?: WatchRuleValidationResult["normalized"];
+}
+
+const UPDATE_INPUT_FIELDS: ReadonlyArray<keyof UpdateWatchRuleInput> = [
+  "stockName",
+  "targetScope",
+  "params",
+  "cooldown",
+  "notification",
+  "enabled",
+];
+
+/** 更新草案的无副作用校验：存在性 + 至少一个可更新字段 + 与现有值合并后的完整
+ * 业务校验。updateWatchRule 与确认流登记入口（validateConfirmationDraft）共用，
+ * 保证「用户确认过的草案必然能落地」。 */
+export async function validateWatchRuleUpdate(
+  id: number,
+  input: UpdateWatchRuleInput,
+  userId = DEFAULT_USER_ID,
+  instanceId = DEFAULT_INSTANCE_ID,
+): Promise<WatchRuleUpdateValidation> {
   const existing = await getWatchRuleById(id, userId, instanceId);
-  if (!existing) throw new Error("规则不存在");
+  if (!existing) return { ok: false, errors: ["规则不存在"] };
+
+  if (!UPDATE_INPUT_FIELDS.some((field) => input[field] !== undefined)) {
+    return { ok: false, errors: ["没有可更新字段：至少提供 stockName/targetScope/params/cooldown/notification/enabled 之一"], existing };
+  }
 
   const validation = await validateWatchRule({
     userId,
@@ -418,10 +447,18 @@ export async function updateWatchRule(id: number, input: UpdateWatchRuleInput, u
     enabled: input.enabled ?? existing.enabled,
   });
   if (!validation.ok || !validation.normalized) {
-    throw new Error(validation.errors.join("; "));
+    return { ok: false, errors: validation.errors, existing };
   }
+  return { ok: true, errors: [], existing, normalized: validation.normalized };
+}
 
-  const normalized = validation.normalized;
+export async function updateWatchRule(id: number, input: UpdateWatchRuleInput, userId = DEFAULT_USER_ID, instanceId = DEFAULT_INSTANCE_ID): Promise<WatchRuleRecord> {
+  const check = await validateWatchRuleUpdate(id, input, userId, instanceId);
+  if (!check.ok || !check.normalized || !check.existing) {
+    throw new Error(check.errors.join("; "));
+  }
+  const existing = check.existing;
+  const normalized = check.normalized;
   const now = new Date().toISOString();
 
   await db.update(alertRules).set({

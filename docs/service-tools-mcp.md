@@ -109,6 +109,8 @@ Write tools:
 - `preferences.apply`
 - `reviews.save`
 - `watch_rules.create`
+- `watch_rules.update`（2026-10-27）：修改既有盯盘规则（params 整体替换、cooldown、notification、stockName/targetScope、`enabled`；`enabled:false` 即停用不删除）。绑定确认流——先 `confirmations.request` 登记 `{id, ...changes}` 草案（登记期即做存在性 + 合并后业务校验，保证草案可执行），执行须带 confirmationId + confirmedByUser=true；与 Portal 盯盘规则页、沙盒 `PATCH /api/sandbox/watch-rules/:id` 共用同一服务函数；不进定时授权基线。
+- `watch_rules.delete`（2026-10-27）：批量永久删除盯盘规则（单次 ≤20 条，硬删，与 Portal 盯盘规则页同语义）。绑定确认流——先 `confirmations.request` 登记 `{ids:[...]}` 草案（登记期逐条校验 id 存在且属于当前 scope，任一无效整批打回），执行须带 confirmationId + confirmedByUser=true；ids 在登记与执行两侧统一去重升序，顺序/字符串形态差异不构成另一个草案；不进定时授权基线。
 - `assets.version.commit`：普通对话可直接提交同 scope 既有产物的新版本；`expectedVersionId` 仍强制 compare-and-swap、并校验 checksum、MIME 和幂等键。受控自动化 run 仅能写入绑定 output。
 - `assets.conversation.save`：普通对话可直接保存生成物为同 scope 产物（或向指定资产追加版本）；受控自动化 run 仅能写入绑定 output。
 - `assets.attachment.save`：用户明确要求保存当前聊天附件、或基于它创建自动化任务时，将同 scope、未过期附件提升为“我的文件”资产；返回的 `assetId` 可绑定自动化任务。服务端读取受控附件字节，不接受 Agent 传入的附件路径或 base64。

@@ -64,6 +64,29 @@ test("confirmation contract rejects schema-invented drafts with actionable error
     stockCode: "600519", ruleType: "price_above", params: { threshold: 10 },
   }).ok, true);
 
+  // watch_rules.update：id 必须是数字；至少字段契约层放行只带 id 的草案（可执行性
+  // 在 validateConfirmationDraft 判），契约外字段（如 stockCode/ruleType）被拒。
+  const stringId = validateConfirmationContract("watch_rules.update", { id: "102", enabled: false });
+  assert.equal(stringId.ok, false);
+  if (!stringId.ok) assert.match(stringId.error, /字段 id 必须是数字（当前是 string）/);
+  const retype = validateConfirmationContract("watch_rules.update", { id: 102, ruleType: "ma_cross" });
+  assert.equal(retype.ok, false);
+  if (!retype.ok) assert.match(retype.error, /存在契约外字段：ruleType/);
+  assert.equal(validateConfirmationContract("watch_rules.update", { id: 102, enabled: false }).ok, true);
+  assert.equal(validateConfirmationContract("watch_rules.update", { id: 102, params: { operator: ">=", value: 40 } }).ok, true);
+
+  // watch_rules.delete：ids 必填非空数组；单个 id 形状被拒并提示允许字段。
+  const singleId = validateConfirmationContract("watch_rules.delete", { id: 102 });
+  assert.equal(singleId.ok, false);
+  if (!singleId.ok) {
+    assert.match(singleId.error, /缺少必填字段 ids/);
+    assert.match(singleId.error, /允许的字段：ids/);
+  }
+  const emptyIds = validateConfirmationContract("watch_rules.delete", { ids: [] });
+  assert.equal(emptyIds.ok, false);
+  if (!emptyIds.ok) assert.match(emptyIds.error, /字段 ids 不能是空数组/);
+  assert.equal(validateConfirmationContract("watch_rules.delete", { ids: [101, 102] }).ok, true);
+
   // 无契约操作（语义级校验已存在）放行。
   assert.equal(validateConfirmationContract("portfolio.apply_changes", { any: "shape" }).ok, true);
 });
