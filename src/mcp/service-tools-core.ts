@@ -3138,7 +3138,7 @@ async function planPortfolioChanges(
   const cashRatioPercent = hasCashRatio ? finiteNumber(input.cashRatioPercent, "cashRatioPercent", 0, 100) : undefined;
 
   if (!removeHoldingCodes.length && !upsertHoldings.length && !watchlistActions.length && !hasCashRatio) {
-    throw new Error("portfolio change set is empty");
+    throw new Error("portfolio change set is empty: provide at least one of upsertHoldings / removeHoldingCodes / watchlistActions / cashRatioPercent（字段名须与 portfolio.apply_changes 的 inputSchema 完全一致；持仓项字段为 code、name、weight、cost、shares、notes）");
   }
   const upsertCodes = new Set(upsertHoldings.map((item) => item.code));
   const duplicateUpserts = upsertHoldings.filter((item, index) => upsertHoldings.findIndex((other) => other.code === item.code) !== index);
@@ -3328,7 +3328,34 @@ function portfolioChangeResult(
   };
 }
 
-function normalizePortfolioHoldingChange(input: Record<string, unknown>): PortfolioHoldingChange {
+const PORTFOLIO_HOLDING_FIELDS = ["code", "name", "weight", "cost", "shares", "notes"] as const;
+type PortfolioHoldingField = (typeof PORTFOLIO_HOLDING_FIELDS)[number];
+/** 模型常用的持仓项别名（与登记契约 aliases 同精神）；仅收无歧义的同义键。 */
+const PORTFOLIO_HOLDING_ALIASES: Readonly<Record<string, PortfolioHoldingField>> = {
+  stockCode: "code",
+  symbol: "code",
+  stockName: "name",
+  costPrice: "cost",
+  quantity: "shares",
+  note: "notes",
+};
+
+function normalizePortfolioHoldingChange(raw: Record<string, unknown>): PortfolioHoldingChange {
+  // 2026-10-27 dyk 调仓回归：模型按 symbol/quantity/costPrice 构造持仓项时，此前
+  // 别名被静默丢弃（costPrice 丢失即成本不更新却不报错）、未知键一律不响。常见
+  // 别名归一到契约字段（契约键优先于别名），其余未知键当场打回并列出允许字段。
+  const input: Record<string, unknown> = {};
+  const unknownKeys: string[] = [];
+  for (const [key, value] of Object.entries(raw)) {
+    if ((PORTFOLIO_HOLDING_FIELDS as readonly string[]).includes(key)) input[key] = value;
+    else if (!(key in PORTFOLIO_HOLDING_ALIASES)) unknownKeys.push(key);
+  }
+  for (const [alias, field] of Object.entries(PORTFOLIO_HOLDING_ALIASES)) {
+    if (alias in raw && !(field in input)) input[field] = raw[alias];
+  }
+  if (unknownKeys.length) {
+    throw new Error(`upsertHoldings 持仓项存在契约外字段：${unknownKeys.join("、")}；允许的字段：${PORTFOLIO_HOLDING_FIELDS.join("、")}`);
+  }
   const code = stringInput(input.code);
   const name = stringInput(input.name);
   if (!code || !/^\d{6}$/.test(code)) throw new Error("upsertHoldings[].code must be a six-digit stock code");
@@ -3431,18 +3458,6 @@ async function requestConfirmation(input: Record<string, unknown> | undefined, c
   const payload = asRecord(input?.payload);
   if (!operation || !CONFIRMED_WRITE_OPERATIONS.has(operation)) throw new Error("operation is not confirmable");
   if (!context.conversationId) throw new Error("conversationId is required for confirmation");
-  // T-506 P0（owner 2026-09-15 审查定案）：登记入口按操作做字段契约校验。此前畸形
-  // 草案（模型自造 schema）能通过登记并进入确认阶段，之后只传 confirmationId 恢复
-  // 出的草案缺字段、重写全字段又永不匹配，形成 A/B 双死路拒收循环。契约错误在
-  // 此当场打回，模型可同轮修正重新登记；执行期比对与安全校验不受影响。
-  const contract = validateConfirmationContract(operation, payload);
-  if (!contract.ok) {
-    await recordConfirmationRejection({
-      scope: context, conversationId: context.conversationId,
-      operation, stage: "register", reasonCode: "contract_invalid", detail: contract.error,
-    });
-    throw new Error(contract.error);
-  }
   // 摩擦修复（2026-09-03 用户 111 确认死循环）：兜底模型在用户确认后每轮重复
   // 注册新草案，注册时间被反复推晚，「确认消息晚于草案注册」的时序校验永远
   // 不满足；且两轮构造的 payload 会漂移。用户已经确认过一个时序满足的草案
@@ -3454,41 +3469,88 @@ async function requestConfirmation(input: Record<string, unknown> | undefined, c
   // 必然重写的自由文本不再构成「另一个草案」；业务字段漂移（改权重/改代码/
   // 丢股数）仍正常新建并要求用户再确认。执行安全不变量不动：显式带上与注册
   // 记录不一致的业务参数执行仍然被拒。
+  // 前移（2026-10-27 dyk 调仓三连败）：可执行草案的定位必须早于 payload 校验。
+  // 此前契约不过或规划抛错都直接 throw，模型在确认轮送坏 payload 时只收到字段
+  // 错误，永远走不到下方复用短路，连拒三次后放弃并向用户谎报"服务拒绝"。用户
+  // 的确认指向的是已登记草案，与模型此刻送什么无关——payload 无效时同样复用
+  // 并指路执行，原错误随 warning 返回供排查，拒绝账本照记。
   const latest = await latestUserMessage(context);
   const registeredAfterUserConfirmation = latest ? isExplicitConfirmationText(latest.content?.trim() || "") : false;
-  if (registeredAfterUserConfirmation && latest) {
-    const executable = await findExecutablePendingConfirmation(context, operation, latest.createdAt);
-    if (executable) {
-      const canonical = await canonicalizeConfirmationPayload(operation, payload, context);
-      const target = confirmationTarget(operation, canonical, context);
-      const sameConfirmedMethodCandidate = operation === "method_changes.propose";
-      if (sameConfirmedMethodCandidate || stableStringify(comparableConfirmationBody(operation, target.requestBody)) === stableStringify(comparableConfirmationBody(operation, executable.targetRequestBody))) {
-        await audit(context, {
-          operation: "confirmations.request",
-          resourceType: executable.record.resourceType,
-          resourceId: executable.record.resourceId ?? undefined,
-          requestBody: { operation, payload, summary: stringInput(input?.summary), reusedConfirmationId: executable.record.id },
-          resultSummary: `reused pending confirmation ${executable.record.id} (user message is already an explicit confirmation)`,
-        });
-        return {
-          ok: true,
-          userId: context.userId,
-          instanceId: context.instanceId,
-          confirmationId: executable.record.id,
-          reused: true,
-          operation,
-          expiresAt: executable.record.expiresAt,
-          instruction: `用户当前消息已确认这份${operation === "method_changes.propose" ? "方法候选" : "待执行变更"}（登记时间早于该确认消息）：请立即调用 ${operation}，传入 {confirmedByUser:true, confirmationId:"${executable.record.id}"}；服务端按已确认记录恢复业务参数并执行，不要重新登记，也不要再次要求用户确认。`,
-        };
-      }
-      // 内容不一致：这是新草案，正常注册（走下方通用路径），但 warning 指路
-      // 用户确认已覆盖的旧草案，避免弱模型在新草案上反复要确认。
-      const staleExecutableHint = `注意：用户当前消息也可用于执行已注册的草案 ${executable.record.id}（注册早于该消息）。若用户的确认指的就是它，请直接调用对应执行工具（只传该 confirmationId）；若确属新草案，展示它并等用户的下一条确认。`;
-      const created = await registerConfirmationDraft(operation, payload, input, context);
-      return { ...created, warning: created.warning ? `${created.warning} ${staleExecutableHint}` : staleExecutableHint };
+  const executable = registeredAfterUserConfirmation && latest
+    ? await findExecutablePendingConfirmation(context, operation, latest.createdAt)
+    : undefined;
+  // T-506 P0（owner 2026-09-15 审查定案）：登记入口按操作做字段契约校验。此前畸形
+  // 草案（模型自造 schema）能通过登记并进入确认阶段，之后只传 confirmationId 恢复
+  // 出的草案缺字段、重写全字段又永不匹配，形成 A/B 双死路拒收循环。契约错误在
+  // 此当场打回，模型可同轮修正重新登记；执行期比对与安全校验不受影响。
+  const contract = validateConfirmationContract(operation, payload);
+  if (!contract.ok) {
+    await recordConfirmationRejection({
+      scope: context, conversationId: context.conversationId,
+      operation, stage: "register", reasonCode: "contract_invalid", detail: contract.error,
+    });
+    if (executable) return reuseExecutableConfirmation({ operation, payload, input, context, executable, ignoredPayloadError: contract.error });
+    throw new Error(contract.error);
+  }
+  if (executable) {
+    let canonical: Record<string, unknown>;
+    try {
+      canonical = await canonicalizeConfirmationPayload(operation, payload, context);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      await recordConfirmationRejection({
+        scope: context, conversationId: context.conversationId,
+        operation, stage: "register", reasonCode: "business_invalid", detail,
+      });
+      return reuseExecutableConfirmation({ operation, payload, input, context, executable, ignoredPayloadError: detail });
     }
+    const target = confirmationTarget(operation, canonical, context);
+    const sameConfirmedMethodCandidate = operation === "method_changes.propose";
+    if (sameConfirmedMethodCandidate || stableStringify(comparableConfirmationBody(operation, target.requestBody)) === stableStringify(comparableConfirmationBody(operation, executable.targetRequestBody))) {
+      return reuseExecutableConfirmation({ operation, payload, input, context, executable });
+    }
+    // 内容不一致：这是新草案，正常注册（走下方通用路径），但 warning 指路
+    // 用户确认已覆盖的旧草案，避免弱模型在新草案上反复要确认。
+    const staleExecutableHint = `注意：用户当前消息也可用于执行已注册的草案 ${executable.record.id}（注册早于该消息）。若用户的确认指的就是它，请直接调用对应执行工具（只传该 confirmationId）；若确属新草案，展示它并等用户的下一条确认。`;
+    const created = await registerConfirmationDraft(operation, payload, input, context);
+    return { ...created, warning: created.warning ? `${created.warning} ${staleExecutableHint}` : staleExecutableHint };
   }
   return registerConfirmationDraft(operation, payload, input, context);
+}
+
+async function reuseExecutableConfirmation(args: {
+  operation: string;
+  payload: Record<string, unknown>;
+  input: Record<string, unknown> | undefined;
+  context: ServiceToolContext;
+  executable: NonNullable<Awaited<ReturnType<typeof findExecutablePendingConfirmation>>>;
+  /** 本次提交的 payload 无效（契约不过/规划抛错）时的原始错误：复用照常，错误随 warning 返回。 */
+  ignoredPayloadError?: string;
+}) {
+  const { operation, payload, input, context, executable, ignoredPayloadError } = args;
+  await audit(context, {
+    operation: "confirmations.request",
+    resourceType: executable.record.resourceType,
+    resourceId: executable.record.resourceId ?? undefined,
+    requestBody: { operation, payload, summary: stringInput(input?.summary), reusedConfirmationId: executable.record.id },
+    resultSummary: ignoredPayloadError
+      ? `reused pending confirmation ${executable.record.id} (user message is already an explicit confirmation; submitted payload ignored: ${ignoredPayloadError})`
+      : `reused pending confirmation ${executable.record.id} (user message is already an explicit confirmation)`,
+  });
+  const subject = operation === "method_changes.propose" ? "方法候选" : "待执行变更";
+  return {
+    ok: true,
+    userId: context.userId,
+    instanceId: context.instanceId,
+    confirmationId: executable.record.id,
+    reused: true,
+    operation,
+    expiresAt: executable.record.expiresAt,
+    instruction: `用户当前消息已确认这份${subject}（登记时间早于该确认消息）：请立即调用 ${operation}，传入 {confirmedByUser:true, confirmationId:"${executable.record.id}"}；服务端按已确认记录恢复业务参数并执行，不要重新登记，也不要再次要求用户确认。`,
+    ...(ignoredPayloadError
+      ? { warning: `本次提交的 payload 无效，已忽略且未登记为新草案（${ignoredPayloadError}）。执行只需 confirmedByUser 与 confirmationId 两个字段，不要再带业务字段。` }
+      : {}),
+  };
 }
 
 async function registerConfirmationDraft(

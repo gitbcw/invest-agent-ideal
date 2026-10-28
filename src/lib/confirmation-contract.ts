@@ -12,7 +12,10 @@
  * 时序校验、显式确认文本判断仍由 sandbox-confirmation 与 prepareBoundConfirmation
  * 强制，本模块只负责「草案必须生而可执行」。
  *
- * 覆盖范围：六个此前无入口校验的确认写操作。portfolio.apply_changes、
+ * 覆盖范围：此前无入口校验的确认写操作，以及 portfolio.apply_changes 的顶层字段集
+ * （2026-10-27 dyk 调仓回归：规划层对自造字段只能抛"change set is empty"，不列可用
+ * 字段，flash 级模型连猜十余种形状全败；同晚 watchlist.add 的契约报错让同一模型
+ * 一次改对——语义级校验挡得住畸形草案，但给不出可自我纠正的信息）。
  * onboarding.confirm_*、method_changes.apply、preferences.apply 的语义级校验
  * 已存在于 validateConfirmationDraft（含规划与预检），不在本表重复定义；
  * 契约外的未知字段一律拒绝（明示策略：让草案字段集确定，杜绝 schema 发明），
@@ -30,6 +33,8 @@ export interface ConfirmationFieldSpec {
   aliases?: readonly string[];
   /** string 要求去空白后非空；array 要求至少一项。 */
   nonEmpty?: boolean;
+  /** 允许显式传 null（视同缺省，不做类型校验）。 */
+  nullable?: boolean;
   /** string 的格式约束（与执行处理器同口径）。 */
   pattern?: { regex: RegExp; message: string };
 }
@@ -47,6 +52,25 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     sourceReviewId: { type: "string", required: false, label: "来源复盘 id（可选）" },
     sourceType: { type: "string", required: false, label: "来源类型（可选，默认 review）" },
     affectedResource: { type: "string", required: false, label: "受影响的方法资源（可选，默认 methodology_profile）" },
+  },
+  // 顶层字段集与 portfolio.apply_changes 的 inputSchema 业务字段一致；持仓项内部字段
+  // 的别名归一与未知字段拒绝在 normalizePortfolioHoldingChange（规划层）完成。
+  // "至少有一项变更"仍由规划层判定（本表无法表达 any-of）。
+  "portfolio.apply_changes": {
+    upsertHoldings: {
+      type: "array", required: false,
+      label: "要新增或修改的持仓数组，每项 {code(必填 6 位代码), name(必填), weight(可选, 0-100 百分数), cost(可选, ≥0 成本价), shares(可选, ≥0 股数), notes(可选)}；只放要改动的标的",
+    },
+    removeHoldingCodes: { type: "array", required: false, label: "要清仓移除的持仓 6 位代码数组" },
+    watchlistActions: { type: "array", required: false, label: "观察仓标的转为持仓时的处置数组，每项 {code, action: keep|remove}" },
+    cashRatioPercent: {
+      type: "number", required: false,
+      label: "现金占比百分数（0-100）。仅在用户明确要改现金占比时传；一旦传入，全部持仓权重（含未改动的）加现金必须合计 100",
+    },
+    // expectedRevision：模型起草时多带的同值历史噪声键（2026-08-16 微信回归
+    // 固化的容忍），按别名放行；规划层仍只读 expectedLastConfirmedAt。
+    expectedLastConfirmedAt: { type: "string", required: false, nullable: true, aliases: ["expectedRevision"], label: "持仓版本号（可选，建议不传，服务端自动绑定当前版本）" },
+    summary: { type: "string", required: false, label: "草案摘要（可选）" },
   },
   "watchlist.add": {
     code: { type: "string", required: true, nonEmpty: true, pattern: STOCK_CODE_PATTERN, aliases: ["stockCode"], label: STOCK_CODE_LABEL },
@@ -164,6 +188,7 @@ export function validateConfirmationContract(
       if (spec.required) errors.push(`缺少必填字段 ${key}（${spec.label}）`);
       continue;
     }
+    if (value === null && spec.nullable) continue;
     const matchesType =
       spec.type === "array" ? Array.isArray(value)
       : spec.type === "object" ? value !== null && typeof value === "object" && !Array.isArray(value)

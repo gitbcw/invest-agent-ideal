@@ -29,7 +29,7 @@ export const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
   "plans.read": "读取当前用户和实例的个股预案。",
   "conversation.history": "读取当前用户、实例和会话的近期规范化对话记录，用于理解“确认”“继续”等依赖上下文的短消息。",
   "confirmations.pending": "读取当前用户、实例和会话仍待处理的服务确认单；面对不明确的确认回复时先调用。",
-  "confirmations.request": "普通写入前的安全步骤：登记一份最终待执行变更并返回 confirmationId，不执行持久化写入。展示变更后等待用户一次明确确认，再调用匹配的写入工具。若用户已经确认且有匹配记录，按返回指引直接执行，不要重复登记。onboarding 和复杂多轮配置使用各自的草案工具。",
+  "confirmations.request": "普通写入前的安全步骤：登记一份最终待执行变更并返回 confirmationId，不执行持久化写入。payload 的字段名必须与目标写入工具 inputSchema 的业务字段完全一致（如 portfolio.apply_changes 用 upsertHoldings/removeHoldingCodes/cashRatioPercent，持仓项用 code/name/weight/cost/shares/notes），不要自造 changes、positions、items 等结构。展示变更后等待用户一次明确确认，再调用匹配的写入工具。若用户已经确认且有匹配记录，按返回指引直接执行，不要重复登记。onboarding 和复杂多轮配置使用各自的草案工具。",
   "portfolio.apply_changes": "用户明确确认后应用一组完整持仓变更。优先只传 confirmedByUser 和 confirmationId，让服务端按已登记草案执行，避免参数漂移。",
   "watchlist.add": "用户明确确认后将一项标的加入当前用户观察池。",
   "plans.set": "用户明确确认后创建或更新个股预案，包括支撑、压力、目标价和止损价。",

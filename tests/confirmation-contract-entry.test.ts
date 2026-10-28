@@ -88,7 +88,23 @@ test("confirmation contract rejects schema-invented drafts with actionable error
   assert.equal(validateConfirmationContract("watch_rules.delete", { ids: [101, 102] }).ok, true);
 
   // 无契约操作（语义级校验已存在）放行。
-  assert.equal(validateConfirmationContract("portfolio.apply_changes", { any: "shape" }).ok, true);
+  assert.equal(validateConfirmationContract("preferences.apply", { any: "shape" }).ok, true);
+
+  // portfolio.apply_changes（2026-10-27 dyk 调仓回归）：顶层契约锁字段集；
+  // 自造结构（changes/cash_delta 等）被拒并列出允许字段；expectedLastConfirmedAt 可为 null。
+  const invented = validateConfirmationContract("portfolio.apply_changes", {
+    changes: [{ symbol: "002648", quantity: 400, price: 25.5 }],
+    cash_delta: 10200,
+  });
+  assert.equal(invented.ok, false);
+  if (!invented.ok) {
+    assert.match(invented.error, /存在契约外字段：changes、cash_delta/);
+    assert.match(invented.error, /允许的字段：upsertHoldings、removeHoldingCodes、watchlistActions、cashRatioPercent、expectedLastConfirmedAt、expectedRevision、summary/);
+  }
+  assert.equal(validateConfirmationContract("portfolio.apply_changes", {
+    upsertHoldings: [{ code: "002648", name: "卫星化学", shares: 500 }],
+    expectedLastConfirmedAt: null,
+  }).ok, true);
 });
 
 test("confirmations.request entry rejects malformed method_changes.propose drafts and registers valid ones (integration)", async () => {
