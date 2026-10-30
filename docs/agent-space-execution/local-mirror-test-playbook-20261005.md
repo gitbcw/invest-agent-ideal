@@ -1,14 +1,16 @@
 # 本地镜像常态化测试手册
 
-状态：可执行基线（2026-10-07，默认接入生产只读数据 MCP）
+状态：可执行基线（2026-10-19，默认接入生产只读数据 MCP，并从最新全量备份重建）
 
-这套环境用于 Portal/Agent 的体验走查、工作流验证和历史数据分析。用户状态来自生产快照的本地副本，行情能力直接连接生产只读 MCP；这不等于生产应用端到端可靠性证据。
+这套环境是本项目默认的本地测试环境，用于 Portal/Agent 的体验走查、工作流验证和历史数据分析。每次启动先从 `latest-full` 指向的已验证生产全量备份重建本地副本，行情能力直接连接生产只读 MCP；这不等于生产应用端到端可靠性证据。
 
 本地用户工作流测试默认使用这套镜像。自 2026-10-07 起，标准启动脚本自动接入 `market-data-tool` 和 `qsse-qlib`，不再使用本机 `8000/mcp` 占位服务，也不需要每次手工开启 MCP。
 
+术语固定如下：用户说“启动测试环境”或“启动镜像服务”时，默认就是本页的标准镜像；`npm run dev` 只是开发服务，不是该测试环境。`start-isolated.mjs` 只保留给 Agent 的特定隔离验证，不作为日常用户测试入口，除非当前镜像无法满足该验证目标。
+
 ## 1. 启动与健康检查
 
-前提：已安装 Node.js 22 和项目依赖，`.state/production-mirror/mirror-manifest.json` 及镜像数据库存在；本机能通过 SSH 非交互登录生产服务器，并能访问两个生产 MCP 端口。可先验证 SSH：
+前提：已安装 Node.js 22 和项目依赖；本机 `latest-full` 指向一份带 `COMPLETE`、`status=complete` 和通过 `manifest.sha256` 校验的全量备份；本机能通过 SSH 非交互登录生产服务器，并能访问两个生产 MCP 端口。可先验证 SSH：
 
 ```bash
 ssh -o BatchMode=yes -o ConnectTimeout=10 claude@118.145.115.197 true
@@ -20,7 +22,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 claude@118.145.115.197 true
 node scripts/agent-space/p0/start-local-mirror.mjs
 ```
 
-保持该进程运行。另开终端执行：
+启动脚本会校验备份并覆盖重建 `.state/production-mirror/`；若已有镜像运行，它会拒绝覆盖，须先在原启动终端 `Ctrl-C` 停止。保持该进程运行。另开终端执行：
 
 镜像默认模型为 GLM（网关 ID `glm-5.3-flash`），由启动脚本的 `INVEST_AGENT_AUTO_PREFERRED_MODEL` 设置；仍保留健康降级机制。聊天选择“自动”时使用该优先级，显式选择其他模型会覆盖默认值。2026-10-07 用户因单任务费用与结果稳定性，将默认模型从 DeepSeek 切回 GLM。
 
@@ -43,7 +45,7 @@ npm run mirror:health
 
 切换用户：退出当前账号后，用目标 `mirror-<userId>` 登录；每次记录用户、会话 URL 和测试目的。镜像数据库、Workspace 和运行时目录均位于 `.state/production-mirror/`。
 
-当前启动脚本设置 `INVEST_AGENT_OFFLINE_MODE=false`，允许本地 scheduler 运行；`WEIXIN_AUTO_START=false` 和 `PLATFORM_WEIXIN_AUTO_START=false` 关闭微信自动恢复/监听。不能再将此环境描述为“scheduler/push worker 全部关闭的 OFFLINE 环境”；微信自动恢复关闭也不等于所有投递路径被强制隔离。
+当前启动脚本设置 `INVEST_AGENT_OFFLINE_MODE=true`，关闭 scheduler、push worker、微信恢复和 Platform 微信监听；仅保留显式配置的本地 Portal connector。生产 MCP 的数据访问不受此开关影响，但数据库、资产、自动化运行和结果均只写本地副本。
 
 生产仅提供两个只读数据 MCP，数据库、资产保存和自动化任务仍使用本地镜像。不要复制完整生产 `.env`、真实 Workspace 或微信登录状态；两个 MCP 的凭据由启动脚本按白名单读取，仅放入本地 runtime 子进程环境，不写入文件或日志。
 

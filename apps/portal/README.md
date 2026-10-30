@@ -157,10 +157,10 @@ npm run deploy:volcano
 
 当前火山云入口约定:
 
-- 用户门户公网地址: `http://118.145.115.197:22649/login`
-- Relay: `ws://127.0.0.1:22650/`，供同机火山云 `invest-agent` connector 使用
+- 用户门户公网地址: `http://118.145.115.197:23657/login`
+- Relay: `ws://127.0.0.1:23658/`，供同机火山云 `invest-agent` connector 使用
 - Platform 不是门户的一部分；管理员从本机用 `ssh -L 22648:127.0.0.1:22655 claude@118.145.115.197` 访问 `http://127.0.0.1:22648/platform`
-- 本机 `22649` 不用于 Platform tunnel，避免和火山云公网门户端口混淆
+- 本机 `23657` 不用于 Platform tunnel，避免和火山云公网门户端口混淆
 
 ## 验收路径(Mock)
 

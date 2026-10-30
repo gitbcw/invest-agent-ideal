@@ -37,7 +37,7 @@ Open `http://127.0.0.1:3100/chat` and sign in with a seeded test account. For re
 
 ## HTTP Production Compatibility
 
-Run the same preview checks against `http://118.145.115.197:22649` after deployment:
+Run the same preview checks against `http://118.145.115.197:23657` after deployment:
 
 - Markdown/HTML loads or reaches a visible retryable error.
 - Every image type, including SVG, opens in the lightbox.
@@ -56,7 +56,7 @@ git diff --check
 After production deployment also verify:
 
 ```bash
-curl -fsS http://127.0.0.1:22649/api/health
-curl -sS -o /dev/null -w '%{http_code}\n' http://118.145.115.197:22649/login
-pm2 describe invest-agent-portal
+curl -fsS http://127.0.0.1:23657/api/health
+curl -sS -o /dev/null -w '%{http_code}\n' http://118.145.115.197:23657/login
+pm2 describe mastra-portal
 ```

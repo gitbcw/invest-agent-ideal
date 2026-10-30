@@ -28,7 +28,7 @@ instructions.
 
 ## Local Development
 
-Portal/Agent 用户工作流测试默认使用[本地镜像测试手册](./docs/agent-space-execution/local-mirror-test-playbook-20261005.md)：在仓库根目录运行 `node scripts/agent-space/p0/start-local-mirror.mjs`，访问 `http://127.0.0.1:3120/chat`。该入口自动读取并接入生产的两个只读数据 MCP，需要可用的 SSH 登录；`npm run dev` 不等价于完整数据能力的镜像测试环境。
+Portal/Agent 用户工作流测试默认使用[本地镜像测试手册](./docs/agent-space-execution/local-mirror-test-playbook-20261005.md)：在仓库根目录运行 `node scripts/agent-space/p0/start-local-mirror.mjs`，访问 `http://127.0.0.1:3120/chat`。用户所说的“启动测试环境”或“启动镜像服务”默认指此入口；它每次从 `latest-full` 的已验证全量备份重建本地副本，并自动接入生产的两个只读数据 MCP。需要可用的 SSH 登录；`npm run dev` 不等价于完整数据能力的镜像测试环境。
 
 Prerequisites: Node.js 22 and npm.
 

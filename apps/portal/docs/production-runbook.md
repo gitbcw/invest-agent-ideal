@@ -1,6 +1,6 @@
 # Production Runbook
 
-This runbook covers current `invest-agent-portal` production operation.
+This runbook covers current `mastra-portal` production operation.
 
 ## Current Production Deployments
 
@@ -9,19 +9,19 @@ This runbook covers current `invest-agent-portal` production operation.
 The active Volcano Cloud portal is fixed at:
 
 - SSH target: `claude@118.145.115.197`
-- Deployment directory: `/home/claude/invest-agent-portal`
-- Browser URL: `http://118.145.115.197:22649`
-- Relay / connector URL: `ws://127.0.0.1:22650/` for the co-located Volcano `invest-agent` runtime
+- Deployment directory: `/home/claude/invest-agent-mastra/apps/portal`
+- Browser URL: `http://118.145.115.197:23657`
+- Relay / connector URL: `ws://127.0.0.1:23658/` for the co-located Volcano `invest-agent` runtime
 - Runtime model: PM2 custom server
-- PM2 process: `invest-agent-portal`
+- PM2 process: `mastra-portal`
 
 Port meanings:
 
-- Volcano `22649` is the public user portal HTTP port.
-- Volcano `22650` is the local WebSocket Relay port used by the co-located connector.
+- Volcano `23657` is the public user portal HTTP port.
+- Volcano `23658` is the local WebSocket Relay port used by the co-located connector.
 - Volcano `22655` belongs to the separate `invest-agent` runtime, not this portal app.
 - Local Mac `22648` is the recommended SSH tunnel for Platform admin access: `ssh -L 22648:127.0.0.1:22655 claude@118.145.115.197`, then open `http://127.0.0.1:22648/platform`.
-- Local Mac `22649` should stay free or be treated as the public portal port number only; do not use it for Platform tunnel.
+- Local Mac `23657` should stay free or be treated as the public portal port number only; do not use it for Platform tunnel.
 
 For code updates on this deployment, run:
 
@@ -29,7 +29,7 @@ For code updates on this deployment, run:
 npm run deploy:volcano
 ```
 
-The deploy script preserves the remote `.env` and `data/`, then installs, builds, restarts PM2, and verifies `http://118.145.115.197:22649/login`.
+The deploy script preserves the remote `.env` and `data/`, then installs, builds, restarts PM2, and verifies `http://118.145.115.197:23657/login`.
 
 ### Aliyun Deployment
 
@@ -202,13 +202,13 @@ Caddy handles WebSocket upgrade automatically.
 On the local invest-agent service, set:
 
 ```bash
-PORTAL_DISTRIBUTION_URL=http://118.145.115.197:22649/api/internal/distribution/provision
+PORTAL_DISTRIBUTION_URL=http://118.145.115.197:23657/api/internal/distribution/provision
 PORTAL_DISTRIBUTION_TOKEN=<same as server PORTAL_DISTRIBUTION_TOKEN>
 ```
 
 Creating a user assistant from Platform should provision the Portal account and return a temporary password that must be changed on first login.
 
-Do not expose Platform through the user portal. On Volcano Cloud, access Platform through the local SSH tunnel on `127.0.0.1:22648`; keep `118.145.115.197:22649` reserved for the user portal.
+Do not expose Platform through the user portal. On Volcano Cloud, access Platform through the local SSH tunnel on `127.0.0.1:22648`; keep `118.145.115.197:23657` reserved for the user portal.
 
 ## Backups
 
@@ -243,7 +243,7 @@ Run before opening access to users:
 npm run typecheck
 npm test
 npm run build
-PORTAL_BASE=http://118.145.115.197:22649 PORTAL_USER=primary PORTAL_PASS='<password>' npx tsx scripts/smoke.ts
+PORTAL_BASE=http://118.145.115.197:23657 PORTAL_USER=primary PORTAL_PASS='<password>' npx tsx scripts/smoke.ts
 ```
 
 Expected:
@@ -258,7 +258,7 @@ Expected:
 Also verify on the local invest-agent side:
 
 ```bash
-curl http://118.145.115.197:22649/api/auth/me
+curl http://118.145.115.197:23657/api/auth/me
 # should return 401 without a cookie
 ```
 

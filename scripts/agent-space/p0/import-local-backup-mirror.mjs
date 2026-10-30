@@ -18,6 +18,10 @@ const sourceDb = path.join(backupRoot, "databases", "runtime.db");
 const sourceProjects = path.join(backupRoot, "runtime-data", "projects");
 if (!fs.existsSync(sourceDb) || !fs.existsSync(sourceProjects)) throw new Error("备份缺少 runtime.db 或 runtime-data/projects");
 if (!fs.existsSync(path.join(backupRoot, "COMPLETE"))) throw new Error("备份没有 COMPLETE 标记，拒绝导入");
+const metadataPath = path.join(backupRoot, "metadata.txt");
+if (!fs.existsSync(metadataPath) || !/^status=complete$/m.test(fs.readFileSync(metadataPath, "utf8"))) {
+  throw new Error("备份 metadata 未声明 status=complete，拒绝导入");
+}
 
 fs.rmSync(mirrorRoot, { recursive: true, force: true });
 fs.mkdirSync(mirrorRoot, { recursive: true, mode: 0o700 });
@@ -50,6 +54,21 @@ const counts = {
 };
 db.close();
 
-const manifest = { backupRoot, sourceDb, mirrorRoot, users, counts, offline: true, createdAt: new Date().toISOString() };
+const metadata = fs.readFileSync(metadataPath, "utf8");
+const completedAt = /^completed_at=(.+)$/m.exec(metadata)?.[1] ?? null;
+const manifest = {
+  backupRoot,
+  sourceDb,
+  mirrorRoot,
+  users,
+  counts,
+  offline: true,
+  sourceBackup: {
+    id: path.basename(backupRoot),
+    completedAt,
+    manifestSha256VerifiedAt: process.env.MIRROR_BACKUP_MANIFEST_VERIFIED_AT ?? null,
+  },
+  createdAt: new Date().toISOString(),
+};
 fs.writeFileSync(path.join(mirrorRoot, "mirror-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
 console.log(JSON.stringify(manifest));

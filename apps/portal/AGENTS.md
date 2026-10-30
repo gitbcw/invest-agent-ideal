@@ -8,7 +8,7 @@ Do not import runtime internals or turn Portal into a second investment runtime.
 
 ## Current Product Contract
 
-- Production must support fixed public IP plus HTTP at `http://118.145.115.197:22649`; no filed domain is available. Do not require HTTPS or secure-context-only APIs.
+- Production must support fixed public IP plus HTTP at `http://118.145.115.197:23657`; no filed domain is available. Do not require HTTPS or secure-context-only APIs.
 - The right rail is a document preview area: it only hosts multi-tab preview/download of conversation artifacts. The workspace file tree was removed (2026-10-08 用户裁决); there is no `workspace.file.list/get` surface anymore.
 - Images, including SVG, open in the full-screen lightbox. Markdown and safe HTML open in deduplicated right-rail tabs.
 - The web UI cannot edit, rename, move or delete workspace files. Users request file changes through the AI conversation.
