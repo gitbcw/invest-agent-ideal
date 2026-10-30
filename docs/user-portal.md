@@ -1,6 +1,6 @@
 # User Portal Current Contract
 
-> Status: current as of 2026-10-06
+> Status: current as of 2026-10-19
 
 ## Ownership And Runtime
 
@@ -25,6 +25,12 @@ The read-only Portal boundary is not an AI filesystem security boundary. Codex A
 - Chat opens without the right rail. Clicking a supported conversation file/image opens the relevant view.
 - The right rail is resizable. Its initial chat-to-rail allocation is approximately `1:1.2`; the user's drag choice wins for the session.
 - Tabs deduplicate by `artifactId`.
+
+## Semantic Context Handoff
+
+File, strategy, installed Skill, automation task and actionable reminder views expose a shared “在对话中继续” entry. The handoff sends only an opaque object ID and, when available, an exact version ID to Chat; the selected object is shown as a removable context chip rather than copied into the message text.
+
+The Portal label is display-only. Before a turn reaches the Agent, the connector resolves every reference again within the authenticated `userId` / `projectId` / `instanceId` scope, replaces the label with canonical metadata and rejects missing, cross-scope or stale-version references. Object bytes and full content remain behind the existing controlled tools; selecting a reference grants no extra read or write permission and never implies adoption, modification, enablement or execution.
 
 ## Protocol And Lifecycle
 

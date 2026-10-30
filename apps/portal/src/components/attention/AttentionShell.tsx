@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BellRing, CheckCircle2, Lightbulb, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { AlertTriangle, BellRing, Lightbulb, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useAppNavigate } from "@/lib/app-navigation";
 
@@ -21,6 +21,11 @@ interface AttentionItem {
   lastFailedAt: string;
   resolvedAt: string | null;
   resolvedRunId: string | null;
+  attentionBucket: "action_required" | "system_recovering" | "delivery_notice";
+  recommendedAction: "review" | "wait" | "view_result" | "acknowledge";
+  actionExplanation: string | null;
+  effectiveUntil: string | null;
+  acknowledgedAt: string | null;
 }
 
 function formatTime(value: string | null): string {
@@ -28,34 +33,44 @@ function formatTime(value: string | null): string {
   return value.replace("T", " ").slice(0, 16);
 }
 
-async function fetchAttention(status: "open" | "resolved", limit?: number): Promise<{ items: AttentionItem[]; openCount: number }> {
-  const params = new URLSearchParams({ status });
-  if (limit) params.set("limit", String(limit));
-  const response = await fetch(`/api/attention?${params.toString()}`);
-  const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { items: AttentionItem[]; openCount: number } } | null;
-  if (!payload || payload.ok !== true) throw new Error("待处理列表加载失败");
-  return payload.data ?? { items: [], openCount: 0 };
+interface AttentionSummary {
+  actionRequiredCount: number;
+  systemRecoveringCount: number;
+  deliveryNoticeCount: number;
 }
 
-/** 全局待处理（首版仅失败告知）。收口历史分「已恢复」（任务自动恢复）与「已关闭」（用户手动关闭）两栏。 */
+async function fetchAttention(): Promise<{ items: AttentionItem[] } & AttentionSummary> {
+  const response = await fetch("/api/attention?status=open");
+  const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { items: AttentionItem[] } & AttentionSummary } | null;
+  if (!payload || payload.ok !== true) throw new Error("待处理列表加载失败");
+  return payload.data ?? { items: [], actionRequiredCount: 0, systemRecoveringCount: 0, deliveryNoticeCount: 0 };
+}
+
+/** 全局待处理（首版仅失败告知）。用户裁决（2026-10-19）：只保留「待处理」（需你处理 + 系统处理中）与「提醒」（交付提醒）两个标签；已收口记录不在页面提供，由服务层与接口留存。 */
 export function AttentionShell() {
   const appNavigate = useAppNavigate();
-  const [view, setView] = useState<"open" | "resolved">("open");
+  const [view, setView] = useState<"pending" | "notice">("pending");
   const [items, setItems] = useState<AttentionItem[]>([]);
-  const [resolvedItems, setResolvedItems] = useState<AttentionItem[]>([]);
-  const [openCount, setOpenCount] = useState(0);
-  const [resolvedLimit, setResolvedLimit] = useState(20);
+  const [actionRequiredCount, setActionRequiredCount] = useState(0);
+  const [systemRecoveringCount, setSystemRecoveringCount] = useState(0);
+  const [deliveryNoticeCount, setDeliveryNoticeCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<CandidateView[]>([]);
   const [candidateBusy, setCandidateBusy] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
 
-  // 手动关闭的行服务端直接丢弃，不再保留；这里只维护自动恢复历史。
-  const recoveredItems = resolvedItems;
-  const visibleItems = view === "open" ? items : recoveredItems;
+  const pendingCount = actionRequiredCount + systemRecoveringCount;
+  const visibleItems = view === "pending"
+    ? items.filter((item) => item.attentionBucket === "action_required" || item.attentionBucket === "system_recovering")
+    : items.filter((item) => item.attentionBucket === "delivery_notice");
+
+  const applySummary = (data: AttentionSummary) => {
+    setActionRequiredCount(data.actionRequiredCount);
+    setSystemRecoveringCount(data.systemRecoveringCount);
+    setDeliveryNoticeCount(data.deliveryNoticeCount);
+  };
 
   const closeItem = async (item: AttentionItem) => {
     setClosing(item.itemId);
@@ -64,7 +79,9 @@ export function AttentionShell() {
       const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: { message: string } } | null;
       if (!payload || payload.ok !== true) throw new Error(payload?.error?.message || "关闭失败");
       setItems((current) => current.filter((entry) => entry.itemId !== item.itemId));
-      setOpenCount((count) => Math.max(0, count - 1));
+      if (item.attentionBucket === "action_required") setActionRequiredCount((count) => Math.max(0, count - 1));
+      if (item.attentionBucket === "system_recovering") setSystemRecoveringCount((count) => Math.max(0, count - 1));
+      if (item.attentionBucket === "delivery_notice") setDeliveryNoticeCount((count) => Math.max(0, count - 1));
     } catch (e) {
       setError(e instanceof Error ? e.message : "关闭失败");
     } finally {
@@ -122,35 +139,15 @@ export function AttentionShell() {
     setLoading(true);
     setError(null);
     try {
-      if (view === "open") {
-        const data = await fetchAttention("open");
-        setItems(data.items);
-        setOpenCount(data.openCount);
-      } else {
-        const data = await fetchAttention("resolved", resolvedLimit);
-        setResolvedItems(data.items);
-        setOpenCount(data.openCount);
-      }
+      const data = await fetchAttention();
+      setItems(data.items);
+      applySummary(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "加载失败");
     } finally {
       setLoading(false);
     }
-  }, [view, resolvedLimit]);
-
-  const loadMore = useCallback(async () => {
-    setLoadingMore(true);
-    try {
-      const nextLimit = resolvedLimit + 20;
-      const data = await fetchAttention("resolved", nextLimit);
-      setResolvedItems(data.items);
-      setResolvedLimit(nextLimit);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "加载失败");
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [resolvedLimit]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -169,11 +166,11 @@ export function AttentionShell() {
           </div>
           <div className="flex items-center gap-1.5">
             <div className="flex items-center gap-0.5 rounded-lg bg-[#eceeeb] p-1 text-xs">
-              <button type="button" className={`rounded px-2.5 py-1 font-medium ${view === "open" ? "bg-white shadow-sm" : "text-[#5f6660]"}`} onClick={() => setView("open")}>
-                未处理{openCount > 0 ? `（${openCount}）` : ""}
+              <button type="button" className={`rounded px-2.5 py-1 font-medium ${view === "pending" ? "bg-white text-red-700 shadow-sm" : "text-[#5f6660]"}`} onClick={() => setView("pending")}>
+                待处理{pendingCount > 0 ? `（${pendingCount}）` : ""}
               </button>
-              <button type="button" className={`rounded px-2.5 py-1 font-medium ${view === "resolved" ? "bg-white shadow-sm" : "text-[#5f6660]"}`} onClick={() => setView("resolved")}>
-                已恢复{recoveredItems.length > 0 ? `（${recoveredItems.length}）` : ""}
+              <button type="button" className={`rounded px-2.5 py-1 font-medium ${view === "notice" ? "bg-white text-sky-700 shadow-sm" : "text-[#5f6660]"}`} onClick={() => setView("notice")}>
+                提醒{deliveryNoticeCount > 0 ? `（${deliveryNoticeCount}）` : ""}
               </button>
             </div>
             <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => void refresh()} disabled={loading}>
@@ -192,7 +189,7 @@ export function AttentionShell() {
             <div className="flex items-center gap-2 px-2 py-8 text-sm text-[#7a827c]"><Loader2 size={16} className="animate-spin" />加载待处理事项…</div>
           ) : visibleItems.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[#dfe3df] bg-white px-6 py-12 text-center text-sm text-[#7a827c]">
-              {view === "open" ? "没有需要处理的失败事项。" : "还没有自动恢复的记录。"}
+              {view === "pending" ? "没有需要你处理的事项。" : "没有需要查看的提醒。"}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -200,7 +197,7 @@ export function AttentionShell() {
                 <article key={item.itemId} className="flex flex-col gap-3 rounded-xl border border-[#e5e8e5] bg-white p-4 shadow-[0_1px_2px_rgba(35,55,40,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      {view === "open" ? <AlertTriangle size={17} className="shrink-0 text-amber-600" /> : <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />}
+                      <AlertTriangle size={17} className={`shrink-0 ${item.attentionBucket === "action_required" ? "text-red-600" : item.attentionBucket === "system_recovering" ? "text-amber-600" : "text-sky-600"}`} />
                       <h2 className="truncate text-sm font-semibold">{item.title}</h2>
                       {item.failureCount > 1 ? <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">连续 {item.failureCount} 次</span> : null}
                     </div>
@@ -210,21 +207,23 @@ export function AttentionShell() {
                     <span className="text-[#303632]">{item.impactSummary}</span>
                     <span className="rounded-full bg-[#f1f4f1] px-2 py-0.5 text-[11px] text-[#66736a]">{item.systemStatus}</span>
                   </div>
-                  {view === "open" ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f2f0] pt-3">
-                      <span className="text-[11px] text-[#8a938c]">{item.wechatNotified ? "微信提醒：已记录，送达情况请看投递记录" : "微信提醒：未生成"}</span>
-                      <div className="flex items-center gap-1.5">
-                        {item.taskId ? (
-                          <a className="btn-secondary px-2.5 py-1.5 text-xs" href={`/automations/${encodeURIComponent(item.taskId)}`}>查看任务</a>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="btn-secondary px-2.5 py-1.5 text-xs"
-                          disabled={closing === item.itemId}
-                          onClick={() => void closeItem(item)}
-                        >
-                          {closing === item.itemId ? <Loader2 size={15} className="animate-spin" /> : null}直接关闭
-                        </button>
+                  {item.actionExplanation ? <p className="text-xs text-[#66736a]">{item.actionExplanation}</p> : null}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f2f0] pt-3">
+                    <span className="text-[11px] text-[#8a938c]">{item.wechatNotified ? "微信提醒：已记录，送达情况请看投递记录" : "微信提醒：未生成"}</span>
+                    <div className="flex items-center gap-1.5">
+                      {item.taskId ? (
+                        <a className="btn-secondary px-2.5 py-1.5 text-xs" href={`/automations/${encodeURIComponent(item.taskId)}`}>查看任务</a>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn-secondary px-2.5 py-1.5 text-xs"
+                        disabled={closing === item.itemId}
+                        onClick={() => void closeItem(item)}
+                      >
+                        {closing === item.itemId ? <Loader2 size={15} className="animate-spin" /> : null}{item.kind === "delivery_fallback" ? "已知悉" : "直接关闭"}
+                      </button>
+                      {/* 用户裁决（2026-10-19）：提醒类卡片只保留「查看任务」「已知悉」；会话分析入口只属于待处理类。 */}
+                      {item.attentionBucket !== "delivery_notice" ? (
                         <button
                           type="button"
                           className="btn-primary px-2.5 py-1.5 text-xs"
@@ -244,26 +243,17 @@ export function AttentionShell() {
                             }
                           }}
                         >
-                          <Sparkles size={15} />AI分析
+                          <Sparkles size={15} />在对话中继续
                         </button>
-                      </div>
+                      ) : null}
                     </div>
-                  ) : (
-                    <div className="text-[11px] text-[#8a938c]">收口时间 {formatTime(item.resolvedAt)}</div>
-                  )}
+                  </div>
                 </article>
               ))}
             </div>
           )}
-          {!loading && view !== "open" && visibleItems.length >= resolvedLimit ? (
-            <div className="mt-4 flex justify-center">
-              <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={loadingMore} onClick={() => void loadMore()}>
-                {loadingMore ? <Loader2 size={15} className="animate-spin" /> : null}加载更多
-              </button>
-            </div>
-          ) : null}
-        {view === "open" && candidates.length > 0 ? (
-          <section className="mt-2 rounded-lg border border-[#dfe3df] bg-white p-4">
+          {view === "pending" && candidates.length > 0 ? (
+            <section className="mt-2 rounded-lg border border-[#dfe3df] bg-white p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Lightbulb size={15} className="text-[#52705f]" />待确认改进（{candidates.length}）</h2>
               <p className="mb-3 text-xs text-[#7a827c]">Agent 在对话或任务运行中提出的改进候选；批准后才可能影响后续行为，默认不发送微信提醒。</p>
               <div className="flex flex-col gap-3">
@@ -287,7 +277,7 @@ export function AttentionShell() {
                 ))}
               </div>
             </section>
-        ) : null}
+          ) : null}
         </main>
       </div>
     </div>

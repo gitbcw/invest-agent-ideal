@@ -1,10 +1,17 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/auth/LoginForm";
+import { getCurrentSession } from "@/lib/auth";
 
 export const metadata = { title: "登录 · 投资助手门户" };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Unlike Edge middleware, this lookup proves that the session subject still
+  // exists in this Portal database. It preserves the logged-in redirect while
+  // letting a stale local-mirror cookie reach the sign-in form.
+  if (await getCurrentSession()) redirect("/chat");
+
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm">

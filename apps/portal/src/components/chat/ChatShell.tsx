@@ -52,6 +52,8 @@ import {
 import { toView, type ArtifactCardView, type ChatMessageView, type ConversationListItem, type WorkStepView } from "./types";
 import { useAppNavigate } from "../../lib/app-navigation";
 import { DEFAULT_MODEL_VALUE } from "@/lib/models";
+import type { ConversationContextRef } from "@/lib/protocol";
+import { readSemanticContextFromUrl, stripSemanticContextParams } from "@/lib/semantic-context";
 
 interface ChatShellProps {
   initialUser: {
@@ -83,6 +85,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [attentionCount, setAttentionCount] = useState<number | undefined>(undefined);
   // T-448: the search box is typed into; a request per keystroke (plus the
   // effect re-run below rebuilding the 15s interval) made list typing janky.
   // Queries run against the debounced value only.
@@ -105,6 +108,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const [guidedStart, setGuidedStart] = useState<string | null>(null);
   const [guidedPrompt, setGuidedPrompt] = useState<string | null>(null);
   const [guidedAutoSend, setGuidedAutoSend] = useState<string | null>(null);
+  const [composerContextRefs, setComposerContextRefs] = useState<ConversationContextRef[]>([]);
   // 待处理「AI分析」进入的既有会话：选中并加载完成后自动发送一次分析请求。
   const [pendingAttentionAutosend, setPendingAttentionAutosend] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
@@ -112,6 +116,25 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const navigationInitializedRef = useRef(false);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const conversationViewsRef = useRef<Record<string, ConversationViewState>>({});
+
+  // ChatShell renders Sidebar directly (rather than through PortalSidebar),
+  // so it must also load the global attention count on the normal chat entry.
+  // Otherwise the badge appears only after visiting /attention or another
+  // non-chat destination that mounts PortalSidebar.
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/attention")
+      .then(async (response) => {
+        const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { actionRequiredCount?: number } } | null;
+        if (active && payload?.ok === true && typeof payload.data?.actionRequiredCount === "number") {
+          setAttentionCount(payload.data.actionRequiredCount);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const updateConversationView = useCallback((
     conversationId: string,
@@ -515,6 +538,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   }, [setFatalError, updateConversationView]);
 
   const selectConversation = useCallback(async (conversationId: string) => {
+    setComposerContextRefs([]);
     setFatalError(null);
     activeIdRef.current = conversationId;
     setActiveId(conversationId);
@@ -586,6 +610,15 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         window.history.replaceState(window.history.state, "", url.toString());
       }
       if (autosendConversationId) setPendingAttentionAutosend(autosendConversationId);
+      const semanticContext = readSemanticContextFromUrl(url.toString());
+      if (url.searchParams.get("new") === "1" && semanticContext) {
+        setComposerContextRefs([semanticContext]);
+        window.history.replaceState(window.history.state, "", stripSemanticContextParams(url.toString()));
+        activeIdRef.current = null;
+        setActiveId(null);
+        syncConversationNavigation(null);
+        return;
+      }
       const guide = url.searchParams.get("guide");
       if (url.searchParams.get("new") === "1" && guide && GUIDE_OPENINGS[guide]) {
         setGuidedStart(guide);
@@ -624,6 +657,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setFatalError(null);
     activeIdRef.current = null;
     setActiveId(null);
+    setComposerContextRefs([]);
     // 不再整体清空 processingConversations（2026-10-09 回归）：处理中标记以
     // 服务端 turnActive 为权威，切到新聊天不该把其它会话的「处理中」徽标
     // 一起抹掉；陈旧标记由 refreshConversations 的对账逻辑纠正。
@@ -712,7 +746,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
 
   // ---- 发送消息 ----
   const handleSend = useCallback(
-    async (text: string, attachments: ComposerAttachment[] = []): Promise<ComposerSendResult> => {
+    async (text: string, attachments: ComposerAttachment[] = [], contextRefs: ConversationContextRef[] = []): Promise<ComposerSendResult> => {
       if (guidedStart) {
         setGuidedStart(null);
         text = `${GUIDE_SEND_PREFIXES[guidedStart] ?? ""}${text}`;
@@ -738,6 +772,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           previewUrl: item.previewUrl,
           source: "portal"
         })),
+        contextRefs,
         isLocal: true
       };
       const localAssistantMessage: ChatMessageView = {
@@ -789,6 +824,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           {
             text,
             attachments: attachments.map(({ id: _id, previewUrl: _previewUrl, ...item }) => item),
+            contextRefs,
             model: selectedModel || undefined
           },
           localUserMessage.messageId
@@ -804,7 +840,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
                 ...localUserMessage,
                 messageId: result.userMessage?.messageId ?? localUserMessage.messageId,
                 status: (result.ok ? "sent" : "failed") as ChatMessageView["status"],
-                attachments: result.userMessage ? toView(result.userMessage).attachments ?? localUserMessage.attachments : localUserMessage.attachments
+                attachments: result.userMessage ? toView(result.userMessage).attachments ?? localUserMessage.attachments : localUserMessage.attachments,
+                contextRefs: result.userMessage ? toView(result.userMessage).contextRefs ?? localUserMessage.contextRefs : localUserMessage.contextRefs,
               };
             }
             if (m.messageId === localAssistantMessage.messageId && assistantView) {
@@ -961,9 +998,12 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       if (idx <= 0) return;
       // 向前找一条 user 消息
       let userText: string | null = null;
+      let userContextRefs: ConversationContextRef[] = [];
       for (let i = idx - 1; i >= 0; i--) {
-        if (messages[i].role === "user") {
-          userText = messages[i].content;
+        const candidate = messages[i];
+        if (candidate.role === "user") {
+          userText = candidate.content;
+          userContextRefs = "contextRefs" in candidate ? candidate.contextRefs ?? [] : [];
           break;
         }
       }
@@ -974,7 +1014,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         ...current,
         messages: current.messages.filter((m) => m.messageId !== failedAssistantMessage.messageId)
       }));
-      void handleSend(userText);
+      void handleSend(userText, [], userContextRefs);
     },
     [activeId, messages, handleSend, updateConversationView]
   );
@@ -1212,6 +1252,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         username={initialUser.username}
         onOpenAutomations={() => appNavigate("/automations")}
         onOpenAssets={() => appNavigate("/assets")}
+        attentionCount={attentionCount}
         onOpenManual={() => appNavigate("/manual")}
         onOpenUsage={() => appNavigate("/usage")}
         onChangePassword={() => setChangePasswordOpen(true)}
@@ -1345,6 +1386,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
             stopping={Boolean(activeId && stoppingConversations[activeId])}
             draftKey={composerDraftKey}
             initialDraft={guidedPrompt ?? undefined}
+            contextRefs={composerContextRefs}
+            onRemoveContext={(ref) => setComposerContextRefs((current) => current.filter((item) => !(item.kind === ref.kind && item.id === ref.id && item.versionId === ref.versionId)))}
             onSend={handleSend}
             onCancel={handleCancelConversation}
           />
@@ -1444,6 +1487,7 @@ function reuseUnchangedMessage(fresh: ChatMessageView, current: ChatMessageView 
     current.processedDurationMs === fresh.processedDurationMs &&
     current.executionDurationMs === fresh.executionDurationMs &&
     (current.attachments?.length ?? 0) === (fresh.attachments?.length ?? 0) &&
+    (current.contextRefs?.length ?? 0) === (fresh.contextRefs?.length ?? 0) &&
     (current.artifacts?.length ?? 0) === (fresh.artifacts?.length ?? 0) &&
     (current.inlineVisuals?.length ?? 0) === (fresh.inlineVisuals?.length ?? 0)
   ) {

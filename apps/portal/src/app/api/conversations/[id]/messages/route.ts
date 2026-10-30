@@ -14,6 +14,7 @@ import { DOCUMENT_MIME, IMAGE_MIME, canonicalAttachmentMime, isCsvFile } from "@
 import {
   PORTAL_TYPES,
   type ConversationChatResult,
+  type ConversationContextRef,
   type ConversationGetResult,
   type PortalAttachmentInput,
   type PortalError
@@ -35,9 +36,17 @@ const AttachmentSchema = z.object({
   downloadUrl: z.string().url().optional()
 }).refine((item) => Boolean(item.base64 || item.downloadUrl), "base64 或 downloadUrl 至少需要一个");
 
+const ContextRefSchema = z.object({
+  kind: z.enum(["asset", "strategy", "skill", "automation_task", "attention"]),
+  id: z.string().trim().min(1).max(200),
+  versionId: z.string().trim().min(1).max(200).optional(),
+  label: z.string().trim().min(1).max(200),
+});
+
 const SendSchema = z.object({
   text: z.string().trim().max(8000).optional(),
   attachments: z.array(AttachmentSchema).max(MAX_FILES_PER_MESSAGE).optional(),
+  contextRefs: z.array(ContextRefSchema).max(5).optional(),
   idempotencyKey: z.string().min(1).max(128).optional(),
   model: z.string().trim().max(128).optional()
 }).refine((item) => Boolean(item.text?.trim() || item.attachments?.length), "内容或附件至少需要一个");
@@ -102,6 +111,7 @@ export async function POST(request: Request, { params }: Params) {
 
   const text = parsed.data.text?.trim() || "";
   const attachments = (parsed.data.attachments || []).map(normalizeAttachment);
+  const contextRefs = (parsed.data.contextRefs || []) as ConversationContextRef[];
   const attachmentError = validateAttachments(attachments);
   if (attachmentError) return badRequest(attachmentError.message, attachmentError.details);
   const { idempotencyKey } = parsed.data;
@@ -146,8 +156,11 @@ export async function POST(request: Request, { params }: Params) {
     status: "pending" as const,
     requestId: idempotencyKey,
     createdAt: clientSentAt,
-    metadata: attachments.length > 0
-      ? { attachments: attachments.map(toPendingAttachmentMetadata) }
+    metadata: attachments.length > 0 || contextRefs.length > 0
+      ? {
+          ...(attachments.length > 0 ? { attachments: attachments.map(toPendingAttachmentMetadata) } : {}),
+          ...(contextRefs.length > 0 ? { contextRefs } : {}),
+        }
       : undefined
   };
   repo.upsertMessage(userMessage);
@@ -172,6 +185,7 @@ export async function POST(request: Request, { params }: Params) {
       userMessageId,
       text,
       attachments,
+      contextRefs,
       idempotencyKey: idempotencyKey ?? userMessageId,
       clientSentAt,
       model: parsed.data.model

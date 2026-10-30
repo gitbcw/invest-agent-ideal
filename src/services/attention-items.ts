@@ -18,6 +18,8 @@ import { appendConversationMessage, createConversationSession } from "./conversa
  */
 
 export type AttentionStatus = "open" | "resolved";
+export type AttentionBucket = "action_required" | "system_recovering" | "delivery_notice";
+export type RecommendedAttentionAction = "review" | "wait" | "view_result" | "acknowledge";
 
 export interface AttentionScope {
   userId: string;
@@ -38,6 +40,12 @@ export interface AttentionItemRow {
   impact_summary: string;
   system_status: string;
   error_category: string | null;
+  attention_bucket: string;
+  delivery_reason: string | null;
+  recommended_action: string;
+  action_explanation: string | null;
+  effective_until: string | null;
+  acknowledged_at: string | null;
   status: AttentionStatus;
   failure_count: number;
   wechat_notified: number;
@@ -58,6 +66,12 @@ export interface AttentionItemView {
   impactSummary: string;
   systemStatus: string;
   errorCategory: string | null;
+  attentionBucket: AttentionBucket;
+  deliveryReason: string | null;
+  recommendedAction: RecommendedAttentionAction;
+  actionExplanation: string | null;
+  effectiveUntil: string | null;
+  acknowledgedAt: string | null;
   status: AttentionStatus;
   failureCount: number;
   wechatNotified: boolean;
@@ -68,6 +82,12 @@ export interface AttentionItemView {
 }
 
 function toView(row: AttentionItemRow): AttentionItemView {
+  const attentionBucket: AttentionBucket = row.attention_bucket === "delivery_notice" || row.attention_bucket === "system_recovering"
+    ? row.attention_bucket
+    : "action_required";
+  const recommendedAction: RecommendedAttentionAction = row.recommended_action === "wait" || row.recommended_action === "view_result" || row.recommended_action === "acknowledge"
+    ? row.recommended_action
+    : "review";
   return {
     itemId: row.item_id,
     kind: row.kind,
@@ -77,6 +97,12 @@ function toView(row: AttentionItemRow): AttentionItemView {
     impactSummary: row.impact_summary,
     systemStatus: row.system_status,
     errorCategory: row.error_category,
+    attentionBucket,
+    deliveryReason: row.delivery_reason,
+    recommendedAction,
+    actionExplanation: row.action_explanation,
+    effectiveUntil: row.effective_until,
+    acknowledgedAt: row.acknowledged_at,
     status: row.status === "resolved" ? "resolved" : "open",
     failureCount: row.failure_count,
     wechatNotified: row.wechat_notified === 1,
@@ -84,6 +110,40 @@ function toView(row: AttentionItemRow): AttentionItemView {
     lastFailedAt: row.last_failed_at,
     resolvedAt: row.resolved_at,
     resolvedRunId: row.resolved_run_id,
+  };
+}
+
+function deliveryTriage(reason: string, effectiveUntil: string | null | undefined): Pick<AttentionItemRow, "attention_bucket" | "delivery_reason" | "recommended_action" | "action_explanation" | "impact_summary" | "system_status"> {
+  if (["context_expired", "session_expired", "no_recent_conversation"].includes(reason)) {
+    const stillUseful = Boolean(effectiveUntil && Date.parse(effectiveUntil) > Date.now());
+    return {
+      attention_bucket: stillUseful ? "system_recovering" : "delivery_notice",
+      delivery_reason: "channel_window_closed",
+      recommended_action: stillUseful ? "wait" : "view_result",
+      impact_summary: "成果已生成，微信未送达；完整内容可在网页查看",
+      system_status: stillUseful ? "等待微信对话窗口恢复，消息仍在有效期内" : "微信自动补发已停止，避免发送过期内容",
+      action_explanation: stillUseful
+        ? "成果已生成，但最近 24 小时没有满足微信主动发送条件的对话。消息仍在有效期内，渠道恢复后系统会继续尝试；你也可以现在在网页查看成果。"
+        : "成果已生成，但最近 24 小时没有满足微信主动发送条件的对话，微信未能送达。请在网页查看完整内容；系统不会补发过期内容。",
+    };
+  }
+  if (reason === "account_mismatch") {
+    return {
+      attention_bucket: "action_required",
+      delivery_reason: "channel_account_mismatch",
+      recommended_action: "review",
+      impact_summary: "成果已生成，微信未送达；完整内容可在网页查看",
+      system_status: "微信账号状态需要处理",
+      action_explanation: "成果已生成，但微信账号状态异常，无法确认能否送达。请查看详情并处理。",
+    };
+  }
+  return {
+    attention_bucket: "action_required",
+    delivery_reason: "unknown",
+    recommended_action: "review",
+    impact_summary: "成果已生成，微信未送达；完整内容可在网页查看",
+    system_status: "微信未送达，原因需要确认",
+    action_explanation: "成果已生成，但微信未送达的原因无法确认。请查看详情并处理。",
   };
 }
 
@@ -265,7 +325,7 @@ function selectAttentionByDedup(scope: AttentionScope, dedupKey: string): Attent
 
 /**
  * 送达兜底事项（T-584，2026-10-10 用户裁决并入）：automation 复盘成果推送挂
- * awaiting_user（微信 48h 客服窗口关闭）时立即登记——成果已生成但微信暂不可达，
+ * awaiting_user（微信 24h 主动消息窗口关闭）时立即登记——成果已生成但微信暂不可达，
  * Portal 待处理成为用户可见落点；推送事后经 resume 成功送达时自动收口。
  * dedup 按 run（一次运行最多一条），幂等。
  */
@@ -273,6 +333,8 @@ export function recordDeliveryFallbackAttention(input: {
   scope: AttentionScope;
   taskId: string | null;
   runId: string;
+  deliveryReason: string;
+  effectiveUntil?: string | null;
   occurredAt?: string;
 }): AttentionItemView {
   const now = input.occurredAt ?? new Date().toISOString();
@@ -286,14 +348,16 @@ export function recordDeliveryFallbackAttention(input: {
   if (existing) return toView(existing);
   const displayName = (input.taskId ? safeTaskTitle(input.taskId) : "") || "自动化任务";
   const itemId = `attn_${randomUUID()}`;
+  const triage = deliveryTriage(input.deliveryReason, input.effectiveUntil);
   try {
     sqlite
       .prepare(
         `INSERT INTO attention_items (
            item_id, user_id, project_id, instance_id, kind, dedup_key, task_id, run_id,
            title, impact_summary, system_status, error_category, status,
+           attention_bucket, delivery_reason, recommended_action, action_explanation, effective_until,
            failure_count, wechat_notified, first_failed_at, last_failed_at, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, 'delivery_fallback', ?, ?, ?, ?, ?, ?, NULL, 'open', 1, 0, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, 'delivery_fallback', ?, ?, ?, ?, ?, ?, NULL, 'open', ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)`,
       )
       .run(
         itemId,
@@ -304,8 +368,13 @@ export function recordDeliveryFallbackAttention(input: {
         input.taskId,
         input.runId,
         `复盘成果未送达：${displayName}`,
-        "微信通道超时未送达；成果已生成，点击查看完整内容",
-        "成果已生成，微信补发窗口已关闭",
+        triage.impact_summary,
+        triage.system_status,
+        triage.attention_bucket,
+        triage.delivery_reason,
+        triage.recommended_action,
+        triage.action_explanation,
+        input.effectiveUntil ?? null,
         now,
         now,
         now,
@@ -349,6 +418,17 @@ function safeTaskTitle(taskId: string): string {
  * 幂等：行不存在（含已被丢弃）时同样视为成功。
  */
 export function closeAttentionItem(scope: AttentionScope, itemId: string): { discarded: true } {
+  const item = getAttentionItem(scope, itemId);
+  if (item?.kind === "delivery_fallback") {
+    sqlite
+      .prepare(
+        `UPDATE attention_items
+         SET status='resolved', acknowledged_at=?, system_status='已知悉：成果仍可在网页查看', updated_at=?
+         WHERE item_id=? AND user_id=? AND project_id=? AND instance_id=?`,
+      )
+      .run(new Date().toISOString(), new Date().toISOString(), itemId, scope.userId, scope.projectId, scope.instanceId);
+    return { discarded: true };
+  }
   sqlite
     .prepare(
       `DELETE FROM attention_items
@@ -401,6 +481,33 @@ export function countOpenAttention(scope: AttentionScope): number {
     )
     .get(scope.userId, scope.projectId, scope.instanceId) as { n: number };
   return row.n;
+}
+
+/** 侧栏红标只统计真正需要用户决定的事项；交付提醒仍由页面可见。 */
+export function attentionSummary(scope: AttentionScope): {
+  openCount: number;
+  actionRequiredCount: number;
+  systemRecoveringCount: number;
+  deliveryNoticeCount: number;
+} {
+  const rows = sqlite
+    .prepare(
+      `SELECT attention_bucket, COUNT(*) AS n
+       FROM attention_items
+       WHERE user_id=? AND project_id=? AND instance_id=? AND status='open'
+       GROUP BY attention_bucket`,
+    )
+    .all(scope.userId, scope.projectId, scope.instanceId) as Array<{ attention_bucket: string; n: number }>;
+  const byBucket = new Map(rows.map((row) => [row.attention_bucket, row.n]));
+  const actionRequiredCount = byBucket.get("action_required") ?? 0;
+  const systemRecoveringCount = byBucket.get("system_recovering") ?? 0;
+  const deliveryNoticeCount = byBucket.get("delivery_notice") ?? 0;
+  return {
+    openCount: actionRequiredCount + systemRecoveringCount + deliveryNoticeCount,
+    actionRequiredCount,
+    systemRecoveringCount,
+    deliveryNoticeCount,
+  };
 }
 
 // ---------------------------------------------------------------------------

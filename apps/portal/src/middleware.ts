@@ -11,8 +11,10 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(cookieName)?.value;
   const session = await readSessionFromRequest(token);
 
-  // 已登录用户访问根路径或 login -> 跳转聊天
-  if (session && (pathname === "/" || pathname === "/login")) {
+  // `middleware` 只能校验 JWT，不能在 Edge runtime 查询 portal_users。
+  // /login 由页面层复核用户仍在当前 Portal 后再跳转，避免镜像重建后
+  // 一个签名仍有效、但主体已不存在的旧 cookie 在 /login 与 /chat 之间循环。
+  if (session && pathname === "/") {
     const url = request.nextUrl.clone();
     url.pathname = "/chat";
     url.search = "";

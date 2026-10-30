@@ -63,9 +63,24 @@ test("summary push hitting closed WeChat window registers a delivery_fallback at
   assert.equal(fallback.runId, "atrun-fallback-awaiting");
   assert.ok(fallback.title.includes("兜底测试"), fallback.title);
   assert.equal(fallback.status, "open");
+  assert.equal(fallback.attentionBucket, "system_recovering");
+  assert.equal(fallback.deliveryReason, "channel_window_closed");
+  assert.equal(fallback.recommendedAction, "wait");
+  assert.match(fallback.actionExplanation ?? "", /24 小时/);
+  assert.deepEqual(attention.attentionSummary(baseScope), {
+    openCount: 1,
+    actionRequiredCount: 0,
+    systemRecoveringCount: 1,
+    deliveryNoticeCount: 0,
+  });
 
   // dedup per run：重复登记不产生第二条。
-  attention.recordDeliveryFallbackAttention({ scope: baseScope, taskId: task.taskId, runId: "atrun-fallback-awaiting" });
+  attention.recordDeliveryFallbackAttention({
+    scope: baseScope,
+    taskId: task.taskId,
+    runId: "atrun-fallback-awaiting",
+    deliveryReason: "context_expired",
+  });
   const again = attention.listAttentionItems(baseScope).filter((item) => item.kind === "delivery_fallback");
   assert.equal(again.length, 1);
 

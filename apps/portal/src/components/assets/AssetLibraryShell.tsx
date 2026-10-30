@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight, Download, File, FileImage, FileText, Folder, FolderInput, FolderOpen, Link2, Loader2, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
+import { ChevronRight, Download, File, FileImage, FileText, Folder, FolderInput, FolderOpen, Link2, Loader2, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import type { ReportAssetMapping, StorageUsage, UserAsset, UserAssetCatalogItem } from "@/lib/protocol";
 import { createClientId } from "@/lib/client-id";
 import { AssetRequestError, createFolder, deleteAsset, deleteFolder, downloadAsset, getAssetVersion, listAssets, moveAsset, renameFolder, uploadAsset, uploadAssets, prepareImageUpload } from "./api";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
 import { AssetLinksDialog } from "./AssetLinksDialog";
+import { useAppNavigate } from "@/lib/app-navigation";
+import { semanticContextChatUrl } from "@/lib/semantic-context";
 
 type SourceFilter = "all" | "upload" | "conversation" | "automation" | "report";
 type SourceCounts = Record<SourceFilter, number>;
@@ -17,6 +19,7 @@ type FolderRecord = { folderId: string; parentFolderId: string | null; name: str
 const ASSET_DRAG_MIME = "application/x-invest-asset";
 
 export function AssetLibraryShell() {
+  const appNavigate = useAppNavigate();
   const searchParams = useSearchParams();
   const requestedAssetId = searchParams.get("assetId");
   const [assets, setAssets] = useState<UserAsset[]>([]);
@@ -89,6 +92,11 @@ export function AssetLibraryShell() {
     setSelectedId(asset.assetId);
     setError(null);
     if (asset.currentVersionId) filePanel.openAssetPreview({ kind: "asset", assetId: asset.assetId, versionId: asset.currentVersionId, title: asset.name });
+  }
+
+  function continueWithAsset(asset: UserAsset) {
+    if (!asset.currentVersionId) return;
+    appNavigate(semanticContextChatUrl({ kind: "asset", id: asset.assetId, versionId: asset.currentVersionId, label: asset.name }));
   }
 
   async function handleUpload(files: File[], name: string) {
@@ -334,7 +342,7 @@ export function AssetLibraryShell() {
 
           {loading && visibleCount === 0 ? <div className="flex min-h-[420px] items-center justify-center px-6 py-16 text-sm text-[#7a827c]">正在加载文件...</div> : visibleCount === 0 ? <EmptyFiles folderName={currentFolderName} canCreateFolder={folderDepth < 2} onUpload={() => setUploadOpen(true)} onCreateFolder={() => setFolderDialogParentId(folderId)} /> : <div>
             <div className="hidden grid-cols-[minmax(0,1fr)_150px_100px] items-center gap-4 border-b border-[#edf0ed] px-5 py-3 text-xs text-[#909991] sm:grid sm:px-7"><span>文件</span><span>更新时间</span><span className="text-right">操作</span></div>
-            <div>{childFolders.map((folder) => <FolderRow key={folder.folderId} folder={folder} dropActive={dragOverFolderId === folder.folderId} busy={busy} onEnter={() => setFolderId(folder.folderId)} onRename={() => setRenamingFolder(folder)} onDelete={() => setDeletingFolder(folder)} onDragOver={(event) => handleFolderDragOver(folder, event)} onDragLeave={(event) => handleFolderDragLeave(folder, event)} onDrop={(event) => void handleFolderDrop(folder, event)} />)}{visibleAssets.map((asset) => <FileRow key={asset.assetId} asset={asset} selected={selectedId === asset.assetId} dragging={draggingAssetId === asset.assetId} busy={busy} onOpen={() => void openFile(asset)} onDownload={() => void handleDownload(asset)} onDelete={() => void handleDelete(asset)} onMove={() => setMovingAsset(asset)} onDragStart={(event) => handleAssetDragStart(asset, event)} onDragEnd={handleAssetDragEnd} />)}{visibleReports.map((report) => { const mapping = reportMappings.find((item) => item.mappingId === report.reportMappingId); const backingAsset = mapping?.backingAssetId ? assets.find((asset) => asset.assetId === mapping.backingAssetId) : undefined; return <ReportRow key={report.catalogId} report={report} mapping={mapping} backingAsset={backingAsset} dragging={Boolean(backingAsset && draggingAssetId === backingAsset.assetId)} busy={busy} onOpen={() => filePanel.openAssetPreview({ kind: "report", mappingId: report.reportMappingId || report.catalogId.replace(/^report:/, ""), title: report.name })} onDownload={() => void handleDownloadReport(report, mapping)} onDelete={() => void handleDeleteReport(report, mapping)} onMove={backingAsset ? () => setMovingAsset(backingAsset) : undefined} onDragStart={backingAsset ? (event) => handleAssetDragStart(backingAsset, event) : undefined} onDragEnd={handleAssetDragEnd} />; })}</div>
+            <div>{childFolders.map((folder) => <FolderRow key={folder.folderId} folder={folder} dropActive={dragOverFolderId === folder.folderId} busy={busy} onEnter={() => setFolderId(folder.folderId)} onRename={() => setRenamingFolder(folder)} onDelete={() => setDeletingFolder(folder)} onDragOver={(event) => handleFolderDragOver(folder, event)} onDragLeave={(event) => handleFolderDragLeave(folder, event)} onDrop={(event) => void handleFolderDrop(folder, event)} />)}{visibleAssets.map((asset) => <FileRow key={asset.assetId} asset={asset} selected={selectedId === asset.assetId} dragging={draggingAssetId === asset.assetId} busy={busy} onOpen={() => void openFile(asset)} onContinue={() => continueWithAsset(asset)} onDownload={() => void handleDownload(asset)} onDelete={() => void handleDelete(asset)} onMove={() => setMovingAsset(asset)} onDragStart={(event) => handleAssetDragStart(asset, event)} onDragEnd={handleAssetDragEnd} />)}{visibleReports.map((report) => { const mapping = reportMappings.find((item) => item.mappingId === report.reportMappingId); const backingAsset = mapping?.backingAssetId ? assets.find((asset) => asset.assetId === mapping.backingAssetId) : undefined; const reportVersionId = mapping?.backingVersionId || backingAsset?.currentVersionId || undefined; return <ReportRow key={report.catalogId} report={report} mapping={mapping} backingAsset={backingAsset} dragging={Boolean(backingAsset && draggingAssetId === backingAsset.assetId)} busy={busy} onOpen={() => filePanel.openAssetPreview({ kind: "report", mappingId: report.reportMappingId || report.catalogId.replace(/^report:/, ""), title: report.name })} onContinue={backingAsset && reportVersionId ? () => appNavigate(semanticContextChatUrl({ kind: "asset", id: backingAsset.assetId, versionId: reportVersionId, label: report.name })) : undefined} onDownload={() => void handleDownloadReport(report, mapping)} onDelete={() => void handleDeleteReport(report, mapping)} onMove={backingAsset ? () => setMovingAsset(backingAsset) : undefined} onDragStart={backingAsset ? (event) => handleAssetDragStart(backingAsset, event) : undefined} onDragEnd={handleAssetDragEnd} />; })}</div>
           </div>}
         </section>
         {storageUsage ? <div className="mt-auto pt-5"><div className="w-full max-w-[220px]"><StorageUsageIndicator usage={storageUsage} /></div></div> : null}
@@ -402,7 +410,7 @@ function FolderActions({ folder, busy, onRename, onDelete }: { folder: FolderRec
   return <div ref={menuRef} className="relative"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0] disabled:opacity-40" onClick={() => setOpen((current) => !current)} disabled={isBusy} aria-label={`文件夹更多操作：${folder.name}`} aria-expanded={open} title="更多操作">{isBusy ? <Loader2 size={17} className="animate-spin" /> : <MoreHorizontal size={17} />}</button>{open ? <div className="absolute bottom-full right-0 z-30 mb-1 w-32 overflow-hidden rounded-lg border border-[#dfe3df] bg-white p-1 shadow-lg"><button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onRename)}><Pencil size={14} />重命名</button><button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#8a625f] hover:bg-[#fbefed]" onClick={() => invoke(onDelete)}><Trash2 size={14} />删除</button></div> : null}</div>;
 }
 
-function FileRow({ asset, selected, dragging, busy, onOpen, onDownload, onDelete, onMove, onDragStart, onDragEnd }: { asset: UserAsset; selected: boolean; dragging: boolean; busy: string | null; onOpen: () => void; onDownload: () => void; onDelete: () => void; onMove: () => void; onDragStart: (event: DragEvent<HTMLDivElement>) => void; onDragEnd: () => void }) {
+function FileRow({ asset, selected, dragging, busy, onOpen, onContinue, onDownload, onDelete, onMove, onDragStart, onDragEnd }: { asset: UserAsset; selected: boolean; dragging: boolean; busy: string | null; onOpen: () => void; onContinue: () => void; onDownload: () => void; onDelete: () => void; onMove: () => void; onDragStart: (event: DragEvent<HTMLDivElement>) => void; onDragEnd: () => void }) {
   const current = asset.currentVersion;
   const [linksOpen, setLinksOpen] = useState(false);
   return <div data-asset-id={asset.assetId} draggable={!busy} onDragStart={onDragStart} onDragEnd={onDragEnd} aria-grabbed={dragging ? "true" : "false"} className={`group grid ${busy ? "cursor-default" : "cursor-grab"} grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-[#edf0ed] px-5 py-3.5 transition last:border-b-0 active:cursor-grabbing sm:grid-cols-[minmax(0,1fr)_150px_100px] sm:gap-4 sm:px-7 ${dragging ? "bg-[#f4f9f5] opacity-60" : selected ? "bg-[#f4f9f5]" : "hover:bg-[#fafcfb]"}`}>
@@ -411,12 +419,12 @@ function FileRow({ asset, selected, dragging, busy, onOpen, onDownload, onDelete
       <span className="min-w-0"><span className="flex min-w-0 items-center gap-1.5"><span className="block truncate text-sm font-medium text-[#303632]">{asset.name}</span>{(asset.tags ?? []).includes("系统模板") ? <span className="shrink-0 rounded bg-[#eef2fb] px-1.5 py-0.5 text-[11px] text-[#3b5bab]">系统模板</span> : null}</span><span className="mt-1 block truncate text-xs text-[#8a938c]">{current ? `${current.fileName} · ${formatBytes(current.sizeBytes)}` : "文件内容不可用"}</span></span>
     </button>
     <span className="hidden text-xs text-[#7a827c] sm:block">{formatDate(asset.updatedAt)}</span>
-    <div className="flex items-center justify-end gap-1"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0] disabled:opacity-40" onClick={onDownload} disabled={!current || busy === `download:${asset.assetId}`} aria-label={`下载 ${asset.name}`} title="下载文件">{busy === `download:${asset.assetId}` ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}</button><AssetActions name={asset.name} onMove={onMove} onDelete={onDelete} deleteBusy={busy === `delete:${asset.assetId}`} onLinks={current ? () => setLinksOpen(true) : undefined} /></div>
+    <div className="flex items-center justify-end gap-1"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0] disabled:opacity-40" onClick={onDownload} disabled={!current || busy === `download:${asset.assetId}`} aria-label={`下载 ${asset.name}`} title="下载文件">{busy === `download:${asset.assetId}` ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}</button><AssetActions name={asset.name} onContinue={current ? onContinue : undefined} onMove={onMove} onDelete={onDelete} deleteBusy={busy === `delete:${asset.assetId}`} onLinks={current ? () => setLinksOpen(true) : undefined} /></div>
     {linksOpen ? <AssetLinksDialog assetId={asset.assetId} name={asset.name} source={current?.source} onClose={() => setLinksOpen(false)} /> : null}
   </div>;
 }
 
-function ReportRow({ report, mapping, backingAsset, dragging, busy, onOpen, onDownload, onDelete, onMove, onDragStart, onDragEnd }: { report: UserAssetCatalogItem; mapping?: ReportAssetMapping; backingAsset?: UserAsset; dragging: boolean; busy: string | null; onOpen: () => void; onDownload: () => void; onDelete: () => void; onMove?: () => void; onDragStart?: (event: DragEvent<HTMLDivElement>) => void; onDragEnd: () => void }) {
+function ReportRow({ report, mapping, backingAsset, dragging, busy, onOpen, onContinue, onDownload, onDelete, onMove, onDragStart, onDragEnd }: { report: UserAssetCatalogItem; mapping?: ReportAssetMapping; backingAsset?: UserAsset; dragging: boolean; busy: string | null; onOpen: () => void; onContinue?: () => void; onDownload: () => void; onDelete: () => void; onMove?: () => void; onDragStart?: (event: DragEvent<HTMLDivElement>) => void; onDragEnd: () => void }) {
   const assetId = mapping?.backingAssetId;
   const canManage = Boolean(assetId && mapping?.backingVersionId);
   const canMove = Boolean(backingAsset && onMove && onDragStart);
@@ -426,11 +434,11 @@ function ReportRow({ report, mapping, backingAsset, dragging, busy, onOpen, onDo
       <span className="min-w-0"><span className="block truncate text-sm font-medium text-[#303632]">{report.name}</span><span className="mt-1 block truncate text-xs text-[#8a938c]">报告 · {mapping ? `${mapping.fileName} · ${formatBytes(mapping.sizeBytes)}` : "报告文件"}</span></span>
     </button>
     <span className="hidden text-xs text-[#7a827c] sm:block">{formatDate(report.createdAt)}</span>
-    <div className="flex items-center justify-end gap-1"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0] disabled:opacity-40" onClick={onDownload} disabled={!canManage || busy === `download:${assetId}`} aria-label={`下载 ${report.name}`} title="下载文件">{busy === `download:${assetId}` ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}</button><AssetActions name={report.name} onMove={canMove ? onMove : undefined} onDelete={onDelete} deleteDisabled={!assetId} deleteBusy={Boolean(assetId && busy === `delete:${assetId}`)} /></div>
+    <div className="flex items-center justify-end gap-1"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0] disabled:opacity-40" onClick={onDownload} disabled={!canManage || busy === `download:${assetId}`} aria-label={`下载 ${report.name}`} title="下载文件">{busy === `download:${assetId}` ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}</button><AssetActions name={report.name} onContinue={onContinue} onMove={canMove ? onMove : undefined} onDelete={onDelete} deleteDisabled={!assetId} deleteBusy={Boolean(assetId && busy === `delete:${assetId}`)} /></div>
   </div>;
 }
 
-function AssetActions({ name, onMove, onDelete, deleteDisabled = false, deleteBusy = false, onLinks }: { name: string; onMove?: () => void; onDelete: () => void; deleteDisabled?: boolean; deleteBusy?: boolean; onLinks?: () => void }) {
+function AssetActions({ name, onContinue, onMove, onDelete, deleteDisabled = false, deleteBusy = false, onLinks }: { name: string; onContinue?: () => void; onMove?: () => void; onDelete: () => void; deleteDisabled?: boolean; deleteBusy?: boolean; onLinks?: () => void }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -449,7 +457,7 @@ function AssetActions({ name, onMove, onDelete, deleteDisabled = false, deleteBu
   }, [open]);
 
   const invoke = (action: () => void) => { setOpen(false); action(); };
-  return <div ref={menuRef} className="relative"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0]" onClick={() => setOpen((current) => !current)} aria-label={`更多操作：${name}`} aria-expanded={open} title="更多操作"><MoreHorizontal size={17} /></button>{open ? <div className="absolute bottom-full right-0 z-30 mb-1 w-36 overflow-hidden rounded-lg border border-[#dfe3df] bg-white p-1 shadow-lg">{onLinks ? <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onLinks)}><Link2 size={14} />关联信息</button> : null}{onMove ? <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onMove)}><FolderInput size={14} />移动</button> : null}<button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#8a625f] hover:bg-[#fbefed] disabled:cursor-not-allowed disabled:opacity-40" onClick={() => invoke(onDelete)} disabled={deleteDisabled || deleteBusy}>{deleteBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}删除</button></div> : null}</div>;
+  return <div ref={menuRef} className="relative"><button type="button" className="rounded-md p-2 text-[#6d776f] hover:bg-[#f0f5f0]" onClick={() => setOpen((current) => !current)} aria-label={`更多操作：${name}`} aria-expanded={open} title="更多操作"><MoreHorizontal size={17} /></button>{open ? <div className="absolute bottom-full right-0 z-30 mb-1 w-40 overflow-hidden rounded-lg border border-[#dfe3df] bg-white p-1 shadow-lg">{onContinue ? <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onContinue)}><MessageCircle size={14} />在对话中继续</button> : null}{onLinks ? <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onLinks)}><Link2 size={14} />关联信息</button> : null}{onMove ? <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#303632] hover:bg-[#f3f7f3]" onClick={() => invoke(onMove)}><FolderInput size={14} />移动</button> : null}<button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#8a625f] hover:bg-[#fbefed] disabled:cursor-not-allowed disabled:opacity-40" onClick={() => invoke(onDelete)} disabled={deleteDisabled || deleteBusy}>{deleteBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}删除</button></div> : null}</div>;
 }
 
 function StorageUsageIndicator({ usage }: { usage: StorageUsage }) {

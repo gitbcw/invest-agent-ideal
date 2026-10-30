@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { ArrowUp, Link2, Paperclip, Square, X } from "lucide-react";
 
 import type { PortalAttachmentPayload } from "./api";
 import type { AttachmentView } from "./types";
+import type { ConversationContextRef } from "@/lib/protocol";
+import { CONTEXT_KIND_LABEL } from "@/lib/semantic-context";
 import { DOCUMENT_MIME, IMAGE_MIME, canonicalAttachmentMime, isCsvFile } from "@/lib/attachment-policy";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -42,7 +44,9 @@ interface MessageComposerProps {
   stopping?: boolean;
   draftKey?: string;
   initialDraft?: string;
-  onSend: (text: string, attachments: ComposerAttachment[]) => Promise<ComposerSendResult | void>;
+  contextRefs?: ConversationContextRef[];
+  onRemoveContext?: (ref: ConversationContextRef) => void;
+  onSend: (text: string, attachments: ComposerAttachment[], contextRefs: ConversationContextRef[]) => Promise<ComposerSendResult | void>;
   onCancel?: () => Promise<void>;
 }
 
@@ -58,6 +62,8 @@ export function MessageComposer({
   stopping = false,
   draftKey,
   initialDraft,
+  contextRefs = [],
+  onRemoveContext,
   onSend,
   onCancel
 }: MessageComposerProps) {
@@ -150,7 +156,7 @@ export function MessageComposer({
     setAttachments([]);
     setSending(true);
     try {
-      const result = await onSend(text, outgoing);
+      const result = await onSend(text, outgoing, contextRefs);
       if (result?.ok === false) {
         const targetKey = result.draftKey ?? submittedDraftKey;
         if (targetKey) { clearedDraftKeysRef.current.delete(targetKey); writeDraft(targetKey, text); }
@@ -238,6 +244,18 @@ export function MessageComposer({
         <div className={`rounded-xl border bg-white p-2 shadow-[0_1px_4px_rgba(0,0,0,0.05)] transition focus-within:border-[#7a8d83] focus-within:ring-2 focus-within:ring-[#7a8d83]/10 ${
           dragging ? "border-emerald-400" : "border-black/15"
         }`}>
+          {contextRefs.length > 0 ? (
+            <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1" aria-label="本轮引用上下文">
+              {contextRefs.map((ref) => (
+                <span key={`${ref.kind}:${ref.id}:${ref.versionId ?? ""}`} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#cfe0d2] bg-[#f1f7f2] px-2.5 py-1 text-xs text-[#3f6248]">
+                  <Link2 size={13} aria-hidden="true" />
+                  <span className="shrink-0 text-[#6f7d73]">{CONTEXT_KIND_LABEL[ref.kind]}</span>
+                  <span className="max-w-56 truncate font-medium">{ref.label}</span>
+                  {onRemoveContext ? <button type="button" className="rounded-full p-0.5 hover:bg-[#dcebdd]" onClick={() => onRemoveContext(ref)} aria-label={`移除上下文 ${ref.label}`}><X size={12} /></button> : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {attachments.length > 0 ? (
             <div className="mb-3 flex flex-wrap items-start gap-2 px-1 pt-1">
               {attachments.map((item) => (

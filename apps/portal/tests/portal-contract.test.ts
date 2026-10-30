@@ -29,6 +29,8 @@ import {
 import { assetConvertToXlsxSchema, assetFolderRenameSchema, assetListQuerySchema, assetUploadSchema } from "../src/lib/asset-schemas";
 import { PORTAL_TYPES } from "../src/lib/protocol";
 import { validatePortalTimeoutRelation } from "../src/lib/config";
+import { readSemanticContextFromUrl, semanticContextChatUrl, stripSemanticContextParams } from "../src/lib/semantic-context";
+import { normalizeContextRefs } from "../src/components/chat/types";
 
 test("portal error mapping keeps scope and lifecycle statuses stable", () => {
   assert.equal(statusForCode("ATTACHMENT_NOT_FOUND"), 404);
@@ -151,6 +153,25 @@ test("chat navigation prefers URL, restores storage, and honors an explicit new 
     conversationNavigationUrl("http://portal.test/chat?conversationId=selected-id", null),
     "/chat"
   );
+});
+
+test("semantic context links round-trip one selected Portal object without treating labels as scope", () => {
+  const href = semanticContextChatUrl({ kind: "asset", id: "asset-1", versionId: "version-2", label: "周复盘" });
+  assert.deepEqual(readSemanticContextFromUrl(`http://portal.test${href}`), {
+    kind: "asset",
+    id: "asset-1",
+    versionId: "version-2",
+    label: "周复盘"
+  });
+  assert.equal(stripSemanticContextParams(`http://portal.test${href}&source=library`), "/chat?new=1&source=library");
+  assert.equal(readSemanticContextFromUrl("http://portal.test/chat?new=1&contextKind=asset&contextId=asset-1"), null);
+});
+
+test("chat message context refs accept only the bounded display shape", () => {
+  assert.deepEqual(normalizeContextRefs([{ kind: "strategy", id: "method-1", versionId: "v1", label: "主策略" }]), [
+    { kind: "strategy", id: "method-1", versionId: "v1", label: "主策略" }
+  ]);
+  assert.equal(normalizeContextRefs([{ kind: "unknown", id: "x", label: "x" }]), undefined);
 });
 
 test("processing markers accept only recent timestamps", () => {

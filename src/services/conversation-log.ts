@@ -37,6 +37,11 @@ import { writeAutomationSpreadsheetHelper } from "./automation-spreadsheet.js";
 import { classifyTaskError, executeWithRetryPolicy, executionResponseError, terminalTaskError } from "./task-execution.js";
 import { CONVERSATION_WORKING_STATE_METADATA_KEY } from "./conversation-working-state-store.js";
 import { scheduleConversationWorkingStateRefresh } from "./conversation-working-state-reducer.js";
+import {
+  buildConversationContextPrompt,
+  normalizeConversationContextRefs,
+  type ConversationContextRef,
+} from "./conversation-context-refs.js";
 
 export type ConversationChannel = "web" | "weixin-mobile";
 export type ConversationRole = "user" | "assistant" | "system";
@@ -716,6 +721,8 @@ export async function chatViaConversationLog(input: {
   userMessageId?: string;
   text?: string;
   attachments?: IncomingPortalAttachment[];
+  /** Scope-validated Portal object references selected by the user. */
+  contextRefs?: ConversationContextRef[];
   idempotencyKey?: string;
   clientSentAt?: string;
   /** Per-turn model selection (D25); empty/absent = service default model. */
@@ -1017,6 +1024,7 @@ async function chatViaConversationLogOnce(input: {
   userMessageId?: string;
   text?: string;
   attachments?: IncomingPortalAttachment[];
+  contextRefs?: ConversationContextRef[];
   idempotencyKey?: string;
   clientSentAt?: string;
   model?: string;
@@ -1057,6 +1065,9 @@ async function chatViaConversationLogOnce(input: {
   const automationBinding = automationConversationBinding({ scope: persistenceScope, conversationId: input.conversationId });
   if (automationBinding && (input.attachments?.length ?? 0) > 0) {
     throw new Error("AUTOMATION_CONVERSATION_ATTACHMENTS_UNSUPPORTED");
+  }
+  if (automationBinding && (input.contextRefs?.length ?? 0) > 0) {
+    throw new Error("AUTOMATION_CONVERSATION_CONTEXT_UNSUPPORTED");
   }
   // ---- 重新生成（owner 2026-08-26）：只允许重放会话最后一条 assistant 回答。
   // 旧回答标记 superseded（保留审计行，但不再进入模型上下文与门户列表），随后以
@@ -1100,8 +1111,14 @@ async function chatViaConversationLogOnce(input: {
     workspacePath: workspaceRoot,
     attachments: input.attachments,
   });
-  const userTextForAgent = regenerateUserMessage
+  const messageContextRefs = regenerateUserMessage
+    ? contextRefsFromMetadata(regenerateUserMessage.metadata)
+    : (input.contextRefs ?? []);
+  const visibleUserText = regenerateUserMessage
     ? regenerateUserMessage.content
+    : buildPortalUserText(input.text, storedAttachments);
+  const userTextForAgent = regenerateUserMessage
+    ? buildConversationContextPrompt(visibleUserText, messageContextRefs)
     : automationConversation
     ? [
         "这是一次受控定时任务的后续互动。",
@@ -1112,16 +1129,19 @@ async function chatViaConversationLogOnce(input: {
         "只能读取 source/ 与 working/ 的当前任务文件；不得修改 source/，不得访问其他文件或确定性投资状态。XLSX 使用当前目录的 automation-sheet.mjs 结构化读取/写入，不能按纯文本拼接。若用户要求修改任务的规则、时间、文件绑定或启停，说明必须回到定时任务编辑页，而不要静默修改。",
         `用户本次要求：${String(input.text || "请说明本次运行结果")}`,
       ].join("\n")
-    : buildPortalUserText(input.text, storedAttachments);
-  const userMetadata = !regenerateUserMessage && storedAttachments.length > 0
-    ? { attachments: storedAttachments.map((stored) => toPublicAttachmentDescriptorWithExpiry(stored)) }
+    : buildConversationContextPrompt(visibleUserText, messageContextRefs);
+  const userMetadata = !regenerateUserMessage && (storedAttachments.length > 0 || messageContextRefs.length > 0)
+    ? {
+        ...(storedAttachments.length > 0 ? { attachments: storedAttachments.map((stored) => toPublicAttachmentDescriptorWithExpiry(stored)) } : {}),
+        ...(messageContextRefs.length > 0 ? { contextRefs: messageContextRefs } : {}),
+      }
     : undefined;
   const userMessage = regenerateUserMessage ?? appendConversationMessage({
     scope: persistenceScope,
     conversationId: input.conversationId,
     channel: "web",
     role: "user",
-    content: userTextForAgent,
+    content: visibleUserText,
     messageId: input.userMessageId,
     idempotencyKey: input.idempotencyKey,
     requestId,
@@ -1168,6 +1188,7 @@ async function chatViaConversationLogOnce(input: {
       ...(automationConversation ? { taskType: "scheduled-automation" } : {}),
       ...(automationBinding ? { runId: automationBinding.runId, taskId: automationBinding.taskId } : {}),
       attachments: storedAttachments,
+      ...(messageContextRefs.length > 0 ? { semanticContextRefs: messageContextRefs } : {}),
       ...(input.model ? { model: input.model } : {}),
       _cancelSignal: control.abortController.signal,
       ...(input.onProgress ? { _onProgress: input.onProgress } : {}),
@@ -1517,6 +1538,14 @@ function buildPortalUserText(text: string | undefined, attachments: StoredAttach
     return "用户上传了图片和文档，请先识别附件内容，并说明其中可提取的投资相关信息。";
   }
   return "";
+}
+
+function contextRefsFromMetadata(metadata: Record<string, unknown> | undefined): ConversationContextRef[] {
+  try {
+    return normalizeConversationContextRefs(metadata?.contextRefs);
+  } catch {
+    return [];
+  }
 }
 
 /** Test-only hooks for the automation conversation isolation boundary. */

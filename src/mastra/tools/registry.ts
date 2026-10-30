@@ -45,6 +45,13 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "watchlist.read",
   "plans.read",
   "conversation.history",
+  // 对话整理（2026-10-19 用户裁决）：列表/改名/标签直接可用；删除走绑定确认
+  // （confirmations.request → confirmationId + confirmedByUser=true，服务端
+  // prepareBoundConfirmation 校验），单次上限 20 + 软删除。
+  "conversation.list",
+  "conversation.rename",
+  "conversation.label.assign",
+  "conversation.delete",
   "confirmations.pending",
   "confirmations.request",
   "portfolio.apply_changes",

@@ -6,6 +6,7 @@ import type {
   ConversationCancelResult,
   ConversationMessage
 } from "@/lib/protocol";
+import type { ConversationContextRef } from "@/lib/protocol";
 import type { ChatMessageView, ConversationListItem, TraceDetailView, WorkStepView } from "./types";
 import type { WorkbookPreviewData } from "@/lib/workbook-preview";
 
@@ -225,7 +226,7 @@ export async function fetchConversationMessagesBefore(
 
 export async function sendMessage(
   conversationId: string,
-  input: { text?: string; attachments?: PortalAttachmentPayload[]; model?: string },
+  input: { text?: string; attachments?: PortalAttachmentPayload[]; contextRefs?: ConversationContextRef[]; model?: string },
   idempotencyKey?: string
 ): Promise<SendMessageResult> {
   const res = await fetch(`/api/conversations/${conversationId}/messages`, {

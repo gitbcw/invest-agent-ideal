@@ -132,6 +132,9 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     taskId: { type: "string", required: true, nonEmpty: true, label: "要删除的定时任务 taskId（删除任务 X，可用 automation.list 查到）" },
     expectedRevision: { type: "number", required: false, label: "期望的任务 revision（可选，防止确认后任务被改过）" },
   },
+  "conversation.delete": {
+    conversationIds: { type: "array", required: true, nonEmpty: true, label: "要删除的对话 conversationIds 列表（conversation.list 可查，单次最多 20 条）" },
+  },
   "skill.set_enabled": {
     skillId: { type: "string", required: true, nonEmpty: true, label: "要停用的技能 skillId（skill.list 可查；仅停用需确认）" },
     enabled: { type: "boolean", required: true, label: "必须为 false（停用）；启用无需确认，直接调 skill.set_enabled（enabled:true）" },

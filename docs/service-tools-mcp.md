@@ -60,6 +60,10 @@ Read tools:
 - `watchlist.read`
 - `plans.read`
 - `conversation.history`
+- `conversation.list`（2026-10-19）：列出 Portal 侧对话清单（标题/标签/消息数/时间），经 connector 反向通道 `conversation.organize` 读取；整理对话记录时先调用。
+- `conversation.rename`（2026-10-19）：批量修改对话侧栏标题（单次 ≤50 条）；元数据写 Portal 镜像，逐条校验会话归属。
+- `conversation.label.assign`（2026-10-19）：批量打/清侧栏标签（单次 ≤50 条），标签不存在按名创建；已有分组优先复用。
+- `conversation.delete`（2026-10-19）：软删除对话（单次 ≤20 条）；绑定确认流——先 `confirmations.request` 登记 conversationIds 草案，执行须带 confirmationId + confirmedByUser=true，服务端校验绑定；不进定时授权基线。
 - `assets.list`：列出当前 user/project/instance scope 下可用的用户产物描述；不返回本地路径。
 - `automation.list`：读取当前 scope 的自动化任务列表和状态，用于任务管理及目标消歧。
 - `automation.get`：读取当前 scope 内指定自动化任务的完整定义与状态。

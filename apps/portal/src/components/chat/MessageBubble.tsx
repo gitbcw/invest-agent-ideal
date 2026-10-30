@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, Link2, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
 
 import { ArtifactCard } from "./ArtifactCard";
 import { MarkdownLite } from "./MarkdownLite";
@@ -13,6 +13,7 @@ import { base64ToBytes, formatBytes, formatExpiry, sha256Hex, svgToDataUrl, svgT
 import type { ArtifactCardView, AttachmentView, ChatMessageView, InlineSvgVisual, WorkStepView } from "./types";
 import type { AttachmentGetResult } from "@/lib/protocol";
 import { toolDisplayName } from "./tool-display";
+import { CONTEXT_KIND_LABEL } from "@/lib/semantic-context";
 
 interface MessageBubbleProps {
   message: ChatMessageView;
@@ -135,6 +136,11 @@ export const MessageBubble = memo(function MessageBubble({
       <div className="group flex flex-col items-end py-3">
         <div className="max-w-[80%] rounded-3xl bg-[#f4f4f4] px-5 py-3 text-[15px] leading-7 text-[#202123]">
           {message.content ? <p className="whitespace-pre-wrap break-words">{message.content}</p> : null}
+          {message.contextRefs?.length ? (
+            <div className="mt-2 flex flex-wrap justify-end gap-1.5" aria-label="消息引用上下文">
+              {message.contextRefs.map((ref) => <span key={`${ref.kind}:${ref.id}:${ref.versionId ?? ""}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-black/10 bg-white/70 px-2 py-1 text-[11px] text-[#526058]"><Link2 size={11} aria-hidden="true" /><span>{CONTEXT_KIND_LABEL[ref.kind]}</span><span className="max-w-48 truncate font-medium">{ref.label}</span></span>)}
+            </div>
+          ) : null}
           <AttachmentList
             attachments={message.attachments}
             align="right"

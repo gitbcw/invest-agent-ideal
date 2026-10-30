@@ -63,8 +63,8 @@ export function PortalSidebar({ active }: { active: PortalSection }) {
     // 未处理失败事项计数（侧栏徽标）；失败静默，不打扰页面加载
     void fetch("/api/attention")
       .then(async (response) => {
-        const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { openCount?: number } } | null;
-        if (payload?.ok === true && typeof payload.data?.openCount === "number") setAttentionCount(payload.data.openCount);
+        const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { actionRequiredCount?: number } } | null;
+        if (payload?.ok === true && typeof payload.data?.actionRequiredCount === "number") setAttentionCount(payload.data.actionRequiredCount);
       })
       .catch(() => undefined);
   }, [refreshLabels]);

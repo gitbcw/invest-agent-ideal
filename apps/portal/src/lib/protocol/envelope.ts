@@ -153,6 +153,7 @@ export const PORTAL_TYPES = {
   CONVERSATION_CANCEL: "conversation.cancel",
   TRACE_GET: "trace.get",
   CONVERSATION_CHAT_PROGRESS: "conversation.chat.progress",
+  CONVERSATION_ORGANIZE: "conversation.organize",
   REPORT_ASSET_GET: "report.asset.get",
   REPORT_MAPPING_GET: "report.mapping.get",
   ARTIFACT_GET: "artifact.get",

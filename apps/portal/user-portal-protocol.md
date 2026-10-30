@@ -14,7 +14,7 @@ The runtime-side canonical protocol is maintained in `invest-agent-ideal/docs/us
 - The authenticated session and registered connector inject `userId`, `assistantId`, `instanceId` and `projectId`. File APIs never accept scope or workspace roots from the browser.
 - Connector tokens never reach browser code.
 
-The production Volcano deployment intentionally uses `http://118.145.115.197:22649` and a same-host `ws://127.0.0.1:22650/` connector path. HTTP is a required compatibility baseline because no filed domain is available. Browser code must not require `crypto.subtle` or any other secure-context-only API.
+The production Volcano deployment intentionally uses `http://118.145.115.197:23657` and a same-host `ws://127.0.0.1:23658/` connector path. HTTP is a required compatibility baseline because no filed domain is available. Browser code must not require `crypto.subtle` or any other secure-context-only API.
 
 ## Capabilities
 
@@ -56,6 +56,7 @@ The real connector no longer advertises `artifact.library.list` or `artifact.del
 
 - `conversation.chat` requires a stable `conversationId`, `userMessageId` and idempotency key.
 - Text and attachments cannot both be empty.
+- A chat request may include up to five `contextRefs` selected by the user from Portal object pages (`asset`, `strategy`, `skill`, `automation_task`, or `attention`). The connector must resolve every opaque id and optional version against the registered scope before the turn starts. Client labels are display hints, never authorization; bytes/content remain on existing authorized read tools.
 - The runtime writes the user message, invokes the workspace ACP, writes the assistant reply and returns the completed messages.
 - The cloud mirror upserts by stable message ID and never invents messages absent from the canonical log.
 - Opening a conversation reconciles every `conversation.get` page from cursor `0` before serving the mirror. An existing partial mirror must not short-circuit runtime synchronization.

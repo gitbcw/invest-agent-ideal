@@ -20,6 +20,7 @@ const REGISTERED_TOOLS = [
   "automation.list", "automation.get", "automation.create", "automation.update",
   "automation.activate", "automation.pause", "automation.delete",
   "portfolio.read", "watchlist.read", "plans.read", "conversation.history",
+  "conversation.list", "conversation.rename", "conversation.label.assign", "conversation.delete",
   "confirmations.pending", "watch_rules.catalog", "watch_rules.list",
   "watch_rules.validate", "watch_rules.dry_run",
   "reviews.save",

@@ -212,6 +212,8 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
               },
               taskId: job.originTaskKey ?? null,
               runId: job.originRunId,
+              deliveryReason: result.reason,
+              effectiveUntil: job.expiresAt,
             });
           } catch (error) {
             logger.warn(`delivery fallback attention record failed run=${job.originRunId}: ${(error as Error).message}`);

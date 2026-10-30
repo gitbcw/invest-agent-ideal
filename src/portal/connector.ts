@@ -40,6 +40,7 @@ import {
   downloadAutomationTaskAsset,
 } from "../services/automation-tasks.js";
 import { continueAutomationRunInChat, runAutomationTaskNow } from "../services/automation-runner.js";
+import { ConversationContextRefError, resolveConversationContextRefs } from "../services/conversation-context-refs.js";
 import { migrateLegacyAutomationTaskToAssets } from "../services/automation-task-migration.js";
 import {
   archiveUserAsset,
@@ -71,7 +72,7 @@ import { modelRoutingSnapshot, resolveAutoModel } from "../services/model-health
 import { pricingSummary } from "../services/model-pricing.js";
 import { AgentSpaceError } from "../services/agent-space/core.js";
 import {
-  countOpenAttention,
+  attentionSummary,
   getAttentionItem,
   getNotificationPreferences,
   listAttentionItems,
@@ -140,6 +141,7 @@ const TYPES = {
   CONVERSATION_CANCEL: "conversation.cancel",
   TRACE_GET: "trace.get",
   CONVERSATION_CHAT_PROGRESS: "conversation.chat.progress",
+  CONVERSATION_ORGANIZE: "conversation.organize",
   REPORT_ASSET_GET: "report.asset.get",
   REPORT_MAPPING_GET: "report.mapping.get",
   ARTIFACT_GET: "artifact.get",
@@ -382,6 +384,49 @@ type ConnectorScope = {
   connectorId: string;
   displayName: string;
 };
+
+/**
+ * conversation.organize：Agent 对话整理工具（列表/改名/标签/删除）的反向请求通道。
+ * 会话元数据（改名/标签/软删除）住在 Portal 镜像库，runtime 工具经 relay 按请求-
+ * 响应关联调用；每个 assistant 独立 socket，断连时挂起请求靠超时收场。
+ */
+const portalOrganizeSenders = new Map<string, (payload: Record<string, unknown>) => Promise<unknown>>();
+const portalOrganizePending = new Map<string, { resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
+
+const PORTAL_ORGANIZE_TIMEOUT_MS = 10_000;
+
+function makeOrganizeSender(socketRef: () => AnyWebSocket | null): (payload: Record<string, unknown>) => Promise<unknown> {
+  return (payload) => {
+    const socket = socketRef();
+    if (!socket) return Promise.reject(new Error("PORTAL_CONNECTOR_OFFLINE"));
+    const requestId = `org_${randomUUID()}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        portalOrganizePending.delete(requestId);
+        reject(new Error("PORTAL_ORGANIZE_TIMEOUT: Portal 未在时限内响应对话整理请求"));
+      }, PORTAL_ORGANIZE_TIMEOUT_MS);
+      portalOrganizePending.set(requestId, { resolve, reject, timer });
+      const sent = send(socket, envelope(TYPES.CONVERSATION_ORGANIZE, requestId, payload));
+      if (!sent) {
+        clearTimeout(timer);
+        portalOrganizePending.delete(requestId);
+        reject(new Error("PORTAL_CONNECTOR_OFFLINE"));
+      }
+    });
+  };
+}
+
+/** runtime 工具层入口：按 instanceId 找到该助手的 relay socket 发起整理请求。 */
+export async function requestPortalConversationOrganize(
+  instanceId: string,
+  payload: Record<string, unknown>,
+): Promise<unknown> {
+  const sender = portalOrganizeSenders.get(instanceId);
+  if (!sender) {
+    throw new Error("PORTAL_CONNECTOR_OFFLINE: Portal connector 未连接，暂时无法整理对话记录");
+  }
+  return sender(payload);
+}
 
 function localPayloadScope(scope: ConnectorScope, payload: any) {
   return {
@@ -653,17 +698,26 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
             progressForwarders.get(scope.assistantId)?.({ conversationId: progressConversationId, requestId: message.requestId, event });
           }
         : undefined;
-      return finish(ok(message.type, message.requestId, await chatViaConversationLog({
-        ...commandScope,
-        conversationId: String(message.payload?.conversationId || ""),
-        userMessageId: message.payload?.userMessageId,
-        text: String(message.payload?.text || ""),
-        attachments: Array.isArray(message.payload?.attachments) ? message.payload.attachments : undefined,
-        idempotencyKey: message.payload?.idempotencyKey,
-        clientSentAt: message.payload?.clientSentAt,
-        model: typeof message.payload?.model === "string" && message.payload.model.trim() ? message.payload.model.trim() : undefined,
-        ...(forwardProgress ? { onProgress: forwardProgress } : {}),
-      })));
+      try {
+        const contextRefs = await resolveConversationContextRefs(commandScope, message.payload?.contextRefs);
+        return finish(ok(message.type, message.requestId, await chatViaConversationLog({
+          ...commandScope,
+          conversationId: String(message.payload?.conversationId || ""),
+          userMessageId: message.payload?.userMessageId,
+          text: String(message.payload?.text || ""),
+          attachments: Array.isArray(message.payload?.attachments) ? message.payload.attachments : undefined,
+          contextRefs,
+          idempotencyKey: message.payload?.idempotencyKey,
+          clientSentAt: message.payload?.clientSentAt,
+          model: typeof message.payload?.model === "string" && message.payload.model.trim() ? message.payload.model.trim() : undefined,
+          ...(forwardProgress ? { onProgress: forwardProgress } : {}),
+        })));
+      } catch (error) {
+        if (error instanceof ConversationContextRefError) {
+          return finish(fail(message.type, message.requestId, error.code, error.message, false));
+        }
+        throw error;
+      }
     }
     case TYPES.CONVERSATION_REGENERATE: {
       const conversationId = String(message.payload?.conversationId || "").trim();
@@ -1722,11 +1776,18 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const rawLimit = Number(message.payload?.limit);
       const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : undefined;
       return finish(
-        await agentSpaceCall(message, () => ({
-          status,
-          items: listAttentionItems(s, { status, ...(limit ? { limit } : {}) }),
-          openCount: countOpenAttention(s),
-        })),
+        await agentSpaceCall(message, () => {
+          const summary = attentionSummary(s);
+          return {
+            status,
+            items: listAttentionItems(s, { status, ...(limit ? { limit } : {}) }),
+            // Kept for older Portal clients; new clients use the explicit buckets.
+            openCount: summary.openCount,
+            actionRequiredCount: summary.actionRequiredCount,
+            systemRecoveringCount: summary.systemRecoveringCount,
+            deliveryNoticeCount: summary.deliveryNoticeCount,
+          };
+        }),
       );
     }
     case TYPES.ATTENTION_GET: {
@@ -1888,6 +1949,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
       livenessTimer = null;
     }
     progressForwarders.delete(scope.assistantId);
+    portalOrganizeSenders.delete(scope.instanceId);
     socket = null;
   };
 
@@ -1933,7 +1995,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {
@@ -1942,6 +2004,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
       }
       // T-199：socket 打开即挂进度转发；断连由 cleanupSocket 清空。
       progressForwarders.set(scope.assistantId, makeProgressForwarder(() => socket));
+      portalOrganizeSenders.set(scope.instanceId, makeOrganizeSender(() => socket));
       heartbeatTimer = setInterval(() => {
         if (!socket) return;
         try {
@@ -1978,6 +2041,15 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
           return;
         }
         if ("ok" in message) {
+          // conversation.organize 的响应按 requestId 关联；先于 REGISTER/HEARTBEAT 检查。
+          const pendingOrganize = portalOrganizePending.get(message.requestId);
+          if (pendingOrganize) {
+            clearTimeout(pendingOrganize.timer);
+            portalOrganizePending.delete(message.requestId);
+            if (message.ok) pendingOrganize.resolve(message.data);
+            else pendingOrganize.reject(new Error(`[${message.error?.code || "PORTAL_ORGANIZE_FAILED"}] ${message.error?.message || "对话整理请求失败"}`));
+            return;
+          }
           if (message.type === TYPES.REGISTER) {
             if (message.ok) {
               logger.info(`Portal connector registered assistant=${scope.assistantId} connector=${scope.connectorId}`);

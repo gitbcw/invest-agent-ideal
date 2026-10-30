@@ -58,6 +58,14 @@ export interface CreateUserInput {
 export class UserRepository {
   constructor(private readonly db: Database) {}
 
+  /** connector 反向请求（conversation.organize）用 assistantId 反查 Portal 主体。 */
+  getByAssistantId(assistantId: string): UserRow | null {
+    const row = this.db
+      .prepare("SELECT * FROM portal_users WHERE assistant_id = ? ORDER BY created_at ASC LIMIT 1")
+      .get(assistantId) as RawUserRow | undefined;
+    return row ? mapRow(row) : null;
+  }
+
   create(input: CreateUserInput): UserRow {
     const now = new Date().toISOString();
     const id = `usr_${nanoid(16)}`;

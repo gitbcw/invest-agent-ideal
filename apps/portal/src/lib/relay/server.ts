@@ -3,7 +3,7 @@ import { nanoid } from "nanoid";
 
 import { getConfig } from "@/lib/config";
 import { openDatabase } from "@/lib/db";
-import { AuditRepository } from "@/lib/db/users";
+import { AuditRepository, UserRepository } from "@/lib/db/users";
 import {
   ConversationMirrorRepository,
   ConversationScopeMismatchError
@@ -51,6 +51,13 @@ type OutboundPending = {
   resolve: (response: OutboundResponse) => void;
   timer: NodeJS.Timeout;
 };
+
+/** conversation.organize 反向请求载荷（Agent 对话整理工具）。 */
+export type ConversationOrganizePayload =
+  | { action: "list"; limit?: number; query?: string }
+  | { action: "rename"; items: Array<{ conversationId: string; title: string }> }
+  | { action: "label"; items: Array<{ conversationId: string; labelName: string | null }> }
+  | { action: "delete"; conversationIds: string[]; confirm: boolean };
 
 const outboundPendingBySocket = new WeakMap<WebSocket, Map<string, OutboundPending>>();
 
@@ -105,6 +112,7 @@ export function startRelayServer(options: RelayServerOptions = {}) {
   const db = openDatabase();
   const conversations = new ConversationMirrorRepository(db);
   const audit = new AuditRepository(db);
+  const users = new UserRepository(db);
 
   console.log(`[relay] listening on ws://0.0.0.0:${port}`);
 
@@ -127,7 +135,7 @@ export function startRelayServer(options: RelayServerOptions = {}) {
       return;
     }
     console.log(`[relay] incoming connection from ${req.socket.remoteAddress}, registry has ${registry.list().length} connectors`);
-    attachConnectorHandlers(socket, registry, conversations, heartbeatIntervalMs, options.onConnectorChange);
+    attachConnectorHandlers(socket, registry, conversations, users, heartbeatIntervalMs, options.onConnectorChange);
   });
 
   return {
@@ -144,6 +152,7 @@ function attachConnectorHandlers(
   socket: WebSocket,
   registry: ReturnType<typeof getGlobalRegistry>,
   conversations: ConversationMirrorRepository,
+  users: UserRepository,
   heartbeatIntervalMs: number,
   onConnectorChange?: (event: { assistantId: string; online: boolean }) => void
 ) {
@@ -217,6 +226,12 @@ function attachConnectorHandlers(
       if (typeof payload.conversationId === "string" && payload.event && typeof payload.event === "object") {
         publishChatProgress(registered.assistantId, envelope.payload as ChatProgressPayload);
       }
+      return;
+    }
+
+    // conversation.organize：Agent 对话整理工具的反向请求（请求-响应，按 requestId 关联）。
+    if (envelope.type === PORTAL_TYPES.CONVERSATION_ORGANIZE) {
+      handleOrganize(envelope as PortalEnvelope<ConversationOrganizePayload>);
       return;
     }
 
@@ -461,6 +476,146 @@ function attachConnectorHandlers(
         })
       )
     );
+  }
+
+  /**
+   * conversation.organize：Agent 侧整理对话元数据（列表/改名/标签/删除）。
+   * 会话归属以 connector 注册身份反查的 Portal 主体为准，逐条校验后写镜像；
+   * 删除必须显式 confirm（工具层先走 confirmations.request），一律软删除。
+   */
+  function handleOrganize(envelope: PortalEnvelope<ConversationOrganizePayload>) {
+    const payload = envelope.payload;
+    const respond = (data: unknown) =>
+      socket.send(JSON.stringify(buildOkResponse(PORTAL_TYPES.CONVERSATION_ORGANIZE, envelope.requestId, data)));
+    const respondError = (message: string, code: Parameters<typeof makeError>[0] = "INVALID_REQUEST") =>
+      socket.send(JSON.stringify(buildErrorResponse(PORTAL_TYPES.CONVERSATION_ORGANIZE, envelope.requestId, makeError(code, message, false))));
+
+    if (!registered) {
+      respondError("connector not registered", "UNAUTHORIZED");
+      return;
+    }
+    const portalUser = users.getByAssistantId(registered.assistantId);
+    if (!portalUser) {
+      respondError(`no portal identity for assistant ${registered.assistantId}`, "ASSISTANT_NOT_FOUND");
+      return;
+    }
+    const scope = { userId: portalUser.id, assistantId: registered.assistantId, instanceId: portalUser.instanceId };
+
+    /** 逐条校验会话归属；返回 null 表示不存在或不属于当前助手。 */
+    const scopedConversation = (conversationId: string) => {
+      try {
+        return conversations.getConversation(conversationId, scope);
+      } catch (error) {
+        if (error instanceof ConversationScopeMismatchError) return null;
+        throw error;
+      }
+    };
+
+    try {
+      if (payload.action === "list") {
+        const limit = Math.min(Math.max(Number(payload.limit) || 50, 1), 200);
+        const query = typeof payload.query === "string" && payload.query.trim() ? payload.query.trim() : undefined;
+        const result = conversations.listConversations({ ...scope, limit, query });
+        const labelNames = new Map(conversations.listLabels(scope).map((label) => [label.label_id, label.name]));
+        respond({
+          items: result.items.map((row) => ({
+            conversationId: row.conversation_id,
+            title: row.title_override || row.title,
+            labelId: row.label_id ?? null,
+            labelName: row.label_id ? labelNames.get(row.label_id) ?? null : null,
+            messageCount: row.message_count,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at
+          })),
+          nextCursor: result.nextCursor
+        });
+        return;
+      }
+
+      if (payload.action === "rename") {
+        const items = Array.isArray(payload.items) ? payload.items.slice(0, 50) : [];
+        let renamed = 0;
+        const failed: string[] = [];
+        for (const item of items) {
+          const conversationId = String(item?.conversationId ?? "");
+          const title = String(item?.title ?? "").trim();
+          if (!conversationId || !title || title.length > 200 || !scopedConversation(conversationId)) {
+            failed.push(conversationId);
+            continue;
+          }
+          conversations.renameConversation({ conversationId, ...scope, title });
+          renamed += 1;
+        }
+        respond({ action: "rename", renamed, failed });
+        return;
+      }
+
+      if (payload.action === "label") {
+        const items = Array.isArray(payload.items) ? payload.items.slice(0, 50) : [];
+        const labelsByName = new Map(conversations.listLabels(scope).map((label) => [label.name, label]));
+        let assigned = 0;
+        const failed: string[] = [];
+        for (const item of items) {
+          const conversationId = String(item?.conversationId ?? "");
+          if (!conversationId || !scopedConversation(conversationId)) {
+            failed.push(conversationId);
+            continue;
+          }
+          try {
+            if (item?.labelName === null) {
+              conversations.setConversationLabel({ conversationId, ...scope, labelId: null });
+            } else {
+              const name = String(item?.labelName ?? "").trim();
+              if (!name || name.length > 40) {
+                failed.push(conversationId);
+                continue;
+              }
+              let label = labelsByName.get(name);
+              if (!label) {
+                label = conversations.createLabel({ labelId: `label_${nanoid(12)}`, ...scope, name });
+                labelsByName.set(name, label);
+              }
+              conversations.setConversationLabel({ conversationId, ...scope, labelId: label.label_id });
+            }
+            assigned += 1;
+          } catch {
+            failed.push(conversationId);
+          }
+        }
+        respond({ action: "label", assigned, failed });
+        return;
+      }
+
+      if (payload.action === "delete") {
+        if (payload.confirm !== true) {
+          respondError("删除对话必须携带 confirm=true（先经 confirmations.request 取得用户确认）");
+          return;
+        }
+        const ids = Array.isArray(payload.conversationIds)
+          ? payload.conversationIds.map((id) => String(id)).filter(Boolean).slice(0, 20)
+          : [];
+        if (!ids.length) {
+          respondError("conversationIds is required");
+          return;
+        }
+        let deleted = 0;
+        const failed: string[] = [];
+        for (const conversationId of ids) {
+          if (!scopedConversation(conversationId)) {
+            failed.push(conversationId);
+            continue;
+          }
+          conversations.softDeleteConversation({ conversationId, ...scope });
+          deleted += 1;
+        }
+        respond({ action: "delete", deleted, failed });
+        return;
+      }
+
+      respondError(`unknown organize action: ${String((payload as { action?: unknown }).action)}`);
+    } catch (error) {
+      respondError((error as Error).message || "conversation organize failed", "INTERNAL_ERROR");
+    }
   }
 }
 

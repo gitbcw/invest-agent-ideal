@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpCircle, Check, FlaskConical, Loader2, Package, Pencil, Plus, Power, PowerOff, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpCircle, Check, FlaskConical, Loader2, MessageCircle, Package, Pencil, Plus, Power, PowerOff, RefreshCw, Trash2, X } from "lucide-react";
 import type { CatalogSkillCardView, InstalledSkillCardView, SkillDetailView } from "@/lib/workspace-api";
 import { WorkspaceRequestError, editSkill, enableSkill, getSkill, installSkill, listInstalledSkills, listSkillCatalog, setSkillStatus, uninstallSkill } from "./api";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { semanticContextChatUrl } from "@/lib/semantic-context";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -460,10 +461,12 @@ function SkillInfoDialog({
             {trial.examples.map((example) => <button key={example} type="button" className="rounded-lg border border-[#dce7dd] bg-white px-3 py-2 text-left text-xs leading-5 text-[#3c443e] transition hover:border-[#52705f] hover:bg-[#f7fbf7]" onClick={() => appNavigate(`/chat?new=1&guide=skill-try&auto=1&prompt=${encodeURIComponent(example)}`)}>{example}</button>)}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-[#edf0ed] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ed] pt-3">
           <span className="text-[11px] text-[#8a938c]">当前版本 v{skill.versionNumber}</span>
-          {skill.isPrivateSkill ? (
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" className="btn-primary px-3 py-1.5 text-xs" onClick={() => appNavigate(semanticContextChatUrl({ kind: "skill", id: skill.skillId, versionId: skill.versionId, label: displaySkillName(skill) }))}><MessageCircle size={13} />在对话中继续</button>
+            {skill.isPrivateSkill ? (
+              <>
               <button
                 type="button"
                 className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition hover:opacity-80 ${skill.status === "disabled" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}
@@ -481,8 +484,9 @@ function SkillInfoDialog({
               >
                 <Trash2 size={13} />删除
               </button>
-            </div>
-          ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

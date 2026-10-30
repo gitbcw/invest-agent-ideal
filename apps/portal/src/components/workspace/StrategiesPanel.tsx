@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppNavigate } from "@/lib/app-navigation";
-import { BookOpenCheck, Crown, FileText, Loader2, Pencil, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { BookOpenCheck, Crown, FileText, Loader2, MessageCircle, Pencil, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { semanticContextChatUrl } from "@/lib/semantic-context";
 
 interface StrategyCard {
   strategyId: string;
@@ -326,7 +327,16 @@ export function StrategiesPanel() {
                 </button>
               </footer>
             ) : (
-              <footer className="flex justify-end border-t border-[#edf0ed] px-5 py-3">
+              <footer className="flex flex-wrap justify-end gap-2 border-t border-[#edf0ed] px-5 py-3">
+                {dialog.strategy.currentVersionId ? (
+                  <button
+                    type="button"
+                    onClick={() => appNavigate(semanticContextChatUrl({ kind: "strategy", id: dialog.strategy.strategyId, versionId: dialog.strategy.currentVersionId!, label: dialog.strategy.name }))}
+                    className="btn-primary h-9 px-4 text-sm"
+                  >
+                    <MessageCircle size={15} />在对话中继续
+                  </button>
+                ) : null}
                 {dialog.strategy.kind === "framework" ? null : !dialog.strategy.isPrimary ? (
                   <button
                     type="button"

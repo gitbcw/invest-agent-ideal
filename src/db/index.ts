@@ -1245,6 +1245,7 @@ export function initDb() {
   dropLegacyAlertsTable();
   ensureAgentSpaceTables();
   ensureAttentionAndPreferenceTables();
+  ensureAttentionTriageColumns();
   ensureNotificationPreferenceDeliveryMode();
   sqlite.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_platform_users_username ON platform_users(username);
@@ -2309,6 +2310,46 @@ function ensureAttentionAndPreferenceTables() {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (user_id, project_id, instance_id)
     );
+  `);
+  markMigration(migrationKey);
+}
+
+/**
+ * T-599：待处理分级。交付提醒和需要用户修复的事项不能共用一个红色计数。
+ * 这些是服务拥有的告知投影；原始运行、push 与审计事实仍分别存在其所属表。
+ */
+function ensureAttentionTriageColumns() {
+  const migrationKey = "attention_items_triage_v1";
+  if (hasMigration(migrationKey)) return;
+  ensureColumn("attention_items", "attention_bucket", "TEXT NOT NULL DEFAULT 'action_required'");
+  ensureColumn("attention_items", "delivery_reason", "TEXT");
+  ensureColumn("attention_items", "recommended_action", "TEXT NOT NULL DEFAULT 'review'");
+  ensureColumn("attention_items", "action_explanation", "TEXT");
+  ensureColumn("attention_items", "effective_until", "TEXT");
+  ensureColumn("attention_items", "acknowledged_at", "TEXT");
+  sqlite.exec(`
+    CREATE INDEX IF NOT EXISTS idx_attention_items_triage
+      ON attention_items(user_id, project_id, instance_id, status, attention_bucket, last_failed_at DESC);
+
+    UPDATE attention_items
+    SET attention_bucket='delivery_notice',
+        recommended_action='view_result',
+        action_explanation='成果已生成，微信通道未送达。请在网页查看完整内容；系统不会补发过期内容。'
+    WHERE kind='delivery_fallback'
+      AND EXISTS (
+        SELECT 1 FROM push_jobs
+        WHERE push_jobs.user_id=attention_items.user_id
+          AND push_jobs.project_id=attention_items.project_id
+          AND push_jobs.instance_id=attention_items.instance_id
+          AND push_jobs.origin_run_id=attention_items.run_id
+          AND push_jobs.last_error LIKE '%ret=-2%'
+      );
+
+    UPDATE attention_items
+    SET attention_bucket='action_required',
+        recommended_action='review',
+        action_explanation='微信未送达，原因记录不足。请查看详情确认是否需要处理。'
+    WHERE kind='delivery_fallback' AND action_explanation IS NULL;
   `);
   markMigration(migrationKey);
 }

@@ -64,6 +64,7 @@ import {
   resolvePortalAgent,
   resolveSkillInstallTarget,
 } from "../services/agent-space/portal-actions.js";
+import { requestPortalConversationOrganize } from "../portal/connector.js";
 import {
   createStrategy,
   editStrategy,
@@ -411,6 +412,14 @@ async function dispatchServiceTool(
     }
     case "conversation.history":
       return readConversationHistory(input, context);
+    case "conversation.list":
+      return organizeConversationsTool("list", input, context);
+    case "conversation.rename":
+      return organizeConversationsTool("rename", input, context);
+    case "conversation.label.assign":
+      return organizeConversationsTool("label", input, context);
+    case "conversation.delete":
+      return organizeConversationsTool("delete", input, context);
     case "assets.list":
       return listAssetsTool(input, context);
     case "assets.version.read":
@@ -1741,6 +1750,59 @@ async function readConversationHistory(input: Record<string, unknown> | undefine
       createdAt: row.createdAt,
     })),
   };
+}
+
+/**
+ * 2026-10-19 用户裁决：Agent 对话整理（列表/改名/标签/删除）。会话元数据住在
+ * Portal 镜像库，经 connector 反向通道（conversation.organize）由 Portal 侧按
+ * connector 注册身份反查 Portal 主体并逐条校验归属后写库；删除走绑定确认
+ * （prepareBoundConfirmation），Portal 侧另有 confirm 不变量、单次 20 条上限与软删除。
+ */
+async function organizeConversationsTool(
+  action: "list" | "rename" | "label" | "delete",
+  input: Record<string, unknown> | undefined,
+  context: ServiceToolContext,
+) {
+  const payload: Record<string, unknown> = { action };
+  let confirmation: Awaited<ReturnType<typeof prepareBoundConfirmation>> | null = null;
+  if (action === "list") {
+    payload.limit = clampInteger(input?.limit, 1, 200, 50);
+    const query = stringInput(input?.query);
+    if (query) payload.query = query;
+  } else if (action === "rename" || action === "label") {
+    payload.items = Array.isArray(input?.items) ? input.items : [];
+  } else {
+    // 服务层强制确认（2026-10-19：首轮验证中模型自行 confirm=true 跳过确认，
+    // 改为与 automation.delete 同款的绑定确认——无有效 confirmationId 无法执行）。
+    confirmation = await prepareBoundConfirmation(input, context, "conversation.delete");
+    const confirmedIds = Array.isArray(confirmation.payload.conversationIds)
+      ? (confirmation.payload.conversationIds as unknown[]).map((id) => String(id))
+      : [];
+    if (!confirmedIds.length) throw new Error("conversationIds is required");
+    payload.conversationIds = confirmedIds;
+    payload.confirm = true;
+  }
+  const data = await requestPortalConversationOrganize(context.instanceId, payload) as {
+    items?: unknown[];
+    nextCursor?: string | null;
+    renamed?: number;
+    assigned?: number;
+    deleted?: number;
+    failed?: string[];
+  };
+  // Portal 侧全部失败（deleted=0）时不消费确认，允许修正后重试。
+  if (confirmation && (data?.deleted ?? 0) > 0) await confirmation.consume();
+  const doneCount = action === "rename" ? data?.renamed : action === "label" ? data?.assigned : data?.deleted;
+  await audit(context, {
+    operation: action === "label" ? "conversation.label.assign" : `conversation.${action}`,
+    resourceType: "portal_conversation",
+    resourceId: context.instanceId,
+    requestBody: action === "delete" ? { conversationIds: payload.conversationIds } : undefined,
+    resultSummary: action === "list"
+      ? `listed ${data?.items?.length ?? 0} conversations`
+      : `${action} done=${doneCount ?? 0} failed=${data?.failed?.length ?? 0}`,
+  });
+  return { ok: true, userId: context.userId, instanceId: context.instanceId, ...data };
 }
 
 async function readPendingConfirmations(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
@@ -3449,6 +3511,7 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   "watch_rules.delete",
   "assets.delete",
   "automation.delete",
+  "conversation.delete",
   "skill.set_enabled",
   "skill.uninstall",
 ]);
@@ -3975,6 +4038,8 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     "watch_rules.delete": "watch_rule",
     "assets.delete": "user_asset",
     "automation.delete": "automation_task",
+    // 对话软删除按实例绑定（批量操作无单一资源 id，与 preferences.apply 同法）。
+    "conversation.delete": "portal_conversation",
     "skill.set_enabled": "agent_space_skill_installation",
     "skill.uninstall": "agent_space_skill_installation",
   };
@@ -3996,6 +4061,8 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
           ? stringInput(payload.assetId) || context.instanceId
         : operation === "automation.delete"
           ? stringInput(payload.taskId)
+          : operation === "conversation.delete"
+            ? context.instanceId
         : operation === "watch_rules.update"
           ? (payload.id === undefined || payload.id === null ? undefined : String(payload.id))
         : operation === "watch_rules.delete"

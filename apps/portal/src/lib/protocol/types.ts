@@ -151,6 +151,20 @@ export interface PortalAttachmentInput {
   downloadUrl?: string;
 }
 
+export type ConversationContextKind = "asset" | "strategy" | "skill" | "automation_task" | "attention";
+
+/**
+ * A user-selected Portal object carried into one or more chat turns. The
+ * connector re-resolves every id against its registered scope; label and
+ * versionId are display/input hints, never authorization.
+ */
+export interface ConversationContextRef {
+  kind: ConversationContextKind;
+  id: string;
+  versionId?: string;
+  label: string;
+}
+
 export interface ConversationGetRequest {
   userId: string;
   assistantId: string;
@@ -175,6 +189,7 @@ export interface ConversationChatRequest {
   userMessageId: string;
   text?: string;
   attachments?: PortalAttachmentInput[];
+  contextRefs?: ConversationContextRef[];
   idempotencyKey: string;
   clientSentAt: string;
   /** 用户选择的模型（网关模型 id）；不传或空 = 用服务端默认模型 */

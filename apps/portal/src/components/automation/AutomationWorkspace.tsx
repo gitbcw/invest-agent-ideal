@@ -66,6 +66,7 @@ import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { TaskDetailPanel } from "./TaskDetailPanel";
 import { PatrolShell } from "@/components/patrol/PatrolShell";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
+import { semanticContextChatUrl } from "@/lib/semantic-context";
 import {
   activateAutomation,
   batchAutomationAction,
@@ -1037,6 +1038,7 @@ function TaskRow({
         </button>
         {menuOpen ? (
           <div className="absolute right-0 top-10 z-20 w-36 rounded-xl border border-[#dfe6df] bg-white p-1.5 text-sm shadow-lg">
+            <Link href={semanticContextChatUrl({ kind: "automation_task", id: task.taskId, versionId: task.revision.revisionId, label: task.revision.name })} className="block rounded-lg px-3 py-2 hover:bg-[#f1f5f1]">在对话中继续</Link>
             {isTerminal ? <Link href={`/automations/new?copy=${encodeURIComponent(task.taskId)}`} className="block rounded-lg px-3 py-2 hover:bg-[#f1f5f1]">复制为新建任务</Link> : null}
             {!isTerminal ? <Link href={`/automations/new?edit=${encodeURIComponent(task.taskId)}`} className="block rounded-lg px-3 py-2 hover:bg-[#f1f5f1]">编辑任务</Link> : null}
             {!isTerminal ? <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-[#f1f5f1]" onClick={() => onAction(task.status === "active" ? "pause" : "activate")}>{task.status === "active" ? "暂停执行" : "启用执行"}</button> : null}

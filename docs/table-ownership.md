@@ -40,6 +40,7 @@
 | `conversation_tasks` | 旧会话任务草案表 | 保留作考古；conversation-task 草案系统已于 2026-06-23 删除 |
 | `conversation_task_runs` | （legacy）ACP 时代异步任务台账 | Mastra 运行时无写入方（轮次状态由 `conversation_turn_active` + `agent_traces` 承担），仅启动恢复逻辑读；保留作考古 |
 | `push_jobs` | 微信推送队列、会话失效后的等待重试内容 | 系统调度器职责；`message_kind`、`expires_at`、`origin_task_key`、受控 `retry_policy` 与 `terminal_reason` 是服务层权威状态；`awaiting_user` 在用户重新发起微信会话后自动重入队，不提供手动补发 |
+| `attention_items` | 用户可见的失败、恢复与交付提醒投影 | 服务层从自动化运行和投递事实生成；`attention_bucket` 等字段只负责处置语义与展示计数，不取代原始 run、push 或审计记录 |
 | `weixin_delivery_attempts` | 微信投递尝试、会话活性和手动探测证据 | 需要跨进程保留“距最近入站多久仍可投递”的可审计样本 |
 | `scheduled_task_runs` | 定时任务运行记录 | scheduler claim / 去重 / 状态审计；生成重试预算、租约、有效期、错误类别与稳定产物引用属于服务层，不写入 Workspace |
 | `automation_tasks` / `automation_task_revisions` | 用户自动化任务定义与不可变版本 | 服务层按 user/project/instance scope 权威保存；更新只追加 revision，启停和 next run 由服务控制 |

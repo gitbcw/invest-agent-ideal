@@ -3,6 +3,7 @@ import type {
   ArtifactKind,
   ArtifactPreviewMode,
   ConversationChannel,
+  ConversationContextRef,
   ConversationMessage,
 } from "@/lib/protocol";
 
@@ -79,6 +80,7 @@ export interface ChatMessageView {
   traceId?: string;
   createdAt: string;
   attachments?: AttachmentView[];
+  contextRefs?: ConversationContextRef[];
   artifacts?: ArtifactCardView[];
   inlineVisuals?: InlineSvgVisual[];
   /** Duration from the user's request to this completed assistant response. */
@@ -95,6 +97,7 @@ export function toView(msg: ConversationMessage): ChatMessageView {
   const attachments = normalizeAttachments(msg.metadata?.attachments);
   const artifacts = normalizeArtifacts(msg.metadata?.artifacts, msg);
   const inlineVisuals = normalizeInlineVisuals(msg.metadata?.inlineVisuals);
+  const contextRefs = normalizeContextRefs(msg.metadata?.contextRefs);
   const rawFeedback = msg.metadata?.userFeedback;
   const rawDuration = msg.metadata?.executionDurationMs;
   return {
@@ -106,6 +109,7 @@ export function toView(msg: ConversationMessage): ChatMessageView {
     traceId: msg.traceId,
     createdAt: msg.createdAt,
     attachments,
+    contextRefs,
     artifacts,
     inlineVisuals,
     ...(rawFeedback === "like" || rawFeedback === "dislike" ? { userFeedback: rawFeedback } : {}),
@@ -113,6 +117,24 @@ export function toView(msg: ConversationMessage): ChatMessageView {
       ? { executionDurationMs: rawDuration }
       : {}),
   };
+}
+
+export function normalizeContextRefs(value: unknown): ConversationContextRef[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const allowed = new Set(["asset", "strategy", "skill", "automation_task", "attention"]);
+  const refs = value.flatMap((item): ConversationContextRef[] => {
+    if (!item || typeof item !== "object") return [];
+    const data = item as Record<string, unknown>;
+    const kind = typeof data.kind === "string" && allowed.has(data.kind)
+      ? data.kind as ConversationContextRef["kind"]
+      : null;
+    const id = typeof data.id === "string" ? data.id.trim() : "";
+    const label = typeof data.label === "string" ? data.label.trim() : "";
+    const versionId = typeof data.versionId === "string" ? data.versionId.trim() : "";
+    if (!kind || !id || !label) return [];
+    return [{ kind, id, label, ...(versionId ? { versionId } : {}) }];
+  });
+  return refs.length > 0 ? refs.slice(0, 5) : undefined;
 }
 
 /** The runtime is the security authority; this only rejects malformed relay data. */

@@ -294,6 +294,32 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
       limit: z.number().int().min(1).max(50).optional().describe("Maximum messages to return, default 12."), },
   },
   {
+    id: "conversation.list",
+    description: "List the user's Portal conversations with their current titles, labels, message counts, and timestamps. Use this first when the user asks to organize/clean up their conversation records (整理对话记录), so you can see the full inventory before renaming, labeling, or deleting. Results are ordered by label then recency, matching the Portal sidebar.",
+    inputSchema: { limit: z.number().int().min(1).max(200).optional().describe("Maximum conversations to return, default 50."),
+      query: z.string().max(100).optional().describe("Optional title substring filter."), },
+  },
+  {
+    id: "conversation.rename",
+    description: "Rename one or more Portal conversations (sidebar titles only; message content is unchanged). Batch form accepts up to 50 items. Propose a consistent naming scheme to the user first (e.g. date + topic) and confirm it before large batches.",
+    inputSchema: { items: z.array(z.object({ conversationId: z.string().min(1), title: z.string().min(1).max(200) })).min(1).max(50)
+      .describe("conversationId comes from conversation.list; title replaces the sidebar title."), },
+  },
+  {
+    id: "conversation.label.assign",
+    description: "Assign Portal sidebar labels to conversations, creating missing labels by name (max 40 chars). Batch form accepts up to 50 items; labelName=null clears the label. Existing label groups include things like 复盘/个股/行情 — reuse them before inventing new ones.",
+    inputSchema: { items: z.array(z.object({ conversationId: z.string().min(1), labelName: z.string().min(1).max(40).nullable() })).min(1).max(50)
+      .describe("conversationId comes from conversation.list; labelName assigns (or creates) that label, null clears it."), },
+  },
+  {
+    id: "conversation.delete",
+    description: "Soft-delete Portal conversations (removes them from the sidebar; recoverable from the database, never auto-purged). DESTRUCTIVE, bound-confirmation flow: first call confirmations.request with operation=\"conversation.delete\" and payload {conversationIds:[...]}, show the draft to the user, and only execute with the returned confirmationId + confirmedByUser=true after the user explicitly agrees. Do NOT register the draft under any other operation (e.g. method_changes) — the service validates the binding and rejects mismatched confirmations. Hard limit of 20 conversations per call. Do not delete conversations that look merely stale — ask when unsure.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    inputSchema: { conversationIds: z.array(z.string().min(1)).min(1).max(20).describe("Conversation ids from conversation.list; must match the confirmations.request registration."),
+      confirmationId: z.string().min(1).describe("The confirmationId returned by confirmations.request (operation must be \"conversation.delete\")."),
+      confirmedByUser: z.boolean().describe("Must be true; the service validates the binding confirmation and rejects otherwise."), },
+  },
+  {
     id: "confirmations.pending",
     description: "Read pending service-owned confirmations for the current user, instance, and conversation. Use this before acting on ambiguous confirmation replies.",
     inputSchema: { conversationId: z.string().optional().describe("Conversation id to filter by. Defaults to the current MCP conversation context."),
@@ -302,7 +328,7 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
   {
     id: "confirmations.request",
     description: "Safe pre-write step: call this in the same turn when the user asks to change durable state. It only registers an exact draft and returns a confirmationId; it does not perform the durable write. Register the draft BEFORE asking the user to confirm: a confirmation message that predates this registration is rejected by the write tool. After this call, show the draft and wait for a later explicit user confirmation before calling the matching write tool. If the user's latest message is already an explicit confirmation and a matching draft was registered earlier, this returns reused=true with an instruction: call the write tool immediately (confirmationId only) — do NOT register again or ask the user to confirm again.",
-    inputSchema: { operation: z.enum(["portfolio.apply_changes", "onboarding.confirm_portfolio", "onboarding.confirm_step", "watchlist.add", "watchlist.add_many", "plans.set", "plans.watch_conditions", "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create", "watch_rules.update", "watch_rules.delete"]),
+    inputSchema: { operation: z.enum(["portfolio.apply_changes", "onboarding.confirm_portfolio", "onboarding.confirm_step", "watchlist.add", "watchlist.add_many", "plans.set", "plans.watch_conditions", "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create", "watch_rules.update", "watch_rules.delete", "assets.delete", "automation.delete", "conversation.delete", "skill.set_enabled", "skill.uninstall"]),
       payload: z.record(z.string(), z.unknown()),
       summary: z.string().optional(), },
     annotations: { readOnlyHint: false, destructiveHint: false },

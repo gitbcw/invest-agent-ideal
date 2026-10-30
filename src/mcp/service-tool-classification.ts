@@ -113,6 +113,14 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "strategy.create": "other-write",
   "strategy.edit": "other-write",
   "strategy.set_primary": "other-write",
+  // 2026-10-19 对话整理：list 只读（Portal 镜像元数据）；rename/label.assign
+  // 免确认写（元数据可逆、服务端按 connector 身份逐条校验归属）；delete 虽为
+  // 软删且走确认流，但与 assets.delete 同档归 other-write，不进 scheduled
+  // 授权基线——定时任务不得批量清理对话。
+  "conversation.list": "read",
+  "conversation.rename": "other-write",
+  "conversation.label.assign": "other-write",
+  "conversation.delete": "other-write",
 };
 
 /** 查表分类；未知工具默认归 other-write（保守）。 */
