@@ -1,8 +1,10 @@
 # 待办工作项清单（owner 口述，Agent 维护）
 
+> **阶段说明（2026-10-30）**：项目进入低成本维护观察期。本文保留既有工作项的事实与历史状态，但不再把候选项自动视为当前路线；主动开发只由新的真实使用、用户沟通反馈或 owner 明确重启决定触发。当前判断见 [current-state.md](./current-state.md)。
+
 > 本文档是 owner 与 Agent 之间的工作项台账：owner 口述需求记入，Agent 逐项实现并验收后关闭。
 > 新增项追加到文末；实现细节在设计确认后回填到对应小节。
-> 建档：2026-08-17（上线日）。当前批次围绕「模型选择体验 + 用量可观测」。
+> 建档：2026-08-17（上线日）。以下 W1–W8 保留各阶段结论，不代表维护观察期仍需逐项推进。
 
 ## W1 · 自动模型路由（设计已确认 2026-08-17）
 
@@ -144,16 +146,18 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
 
 ## W7+ · T-524 后续工作
 
-- **线上观察与兼容窗口收口**：mg、dyk、111 已进入新 Agent Space 灰度；继续采集自然调度、微信投递和旧入口计数。满足 [T-534](./agent-space-execution/T524-current-state-and-next-work.md) 的独立验收后，由 owner 决定是否关闭旧运行入口；不默认物理删除历史。
-- **本地 Agent 空间只读可视化**：并行在隔离数据库/回放数据上制作首版控制面，先展示 Agent、方法/版本、Skill 安装、任务依赖、运行依据与结果，owner 校对后再评估发布。
-- **W7 后产品决策**：205 个 owner-review、dyk 核心模型、111 策略拆分、默认 Skill 发布与后续 Portal 产品范围另行决策，不反向改变已冻结的生产切换口径。
+**状态**：**已收口（台账 2026-10-26 回填）**——设计冻结任务 T-524 与 mg/dyk/111 三批真实切换（T-531/532/533）于 2026-10-07 归档；兼容窗口收口 T-534 于 2026-10-13 完成并落地；本地只读可视化首版 T-536 于 2026-10-07 归档（产品化由 T-537~T-541 承接）；W7 后产品决策池 T-535 于 2026-10-13 经 owner 裁决撤池。
+
+- **线上观察与兼容窗口收口（已完成，2026-10-13）**：收口条件满足——旧 Workspace 默认加载=0、模型驱动双写=0、旧路径引用=0（`reports/daily` 判定为服务层资产链，无旧路径依赖）、灾备恢复路径可用。owner 10-13 批准后发布 release 20261013T020148Z-5a20a61c 在生产锁定装配模式：`AGENT_SPACE_ASSEMBLY_MODE` 非 `on` 一律视为 `on`，配置无法再重开 legacy 装配（旧入口唯一活体即配置回退分支，锁定即关闭）。旧 Workspace 文件保留 history-only；物理删除未做，如需执行另立任务并单独授权。报告：[T534-compatibility-window-closure.md](./agent-space-execution/T534-compatibility-window-closure.md)。
+- **本地 Agent 空间只读可视化（已归档，2026-10-07）**：本地只读原型首版已产出（`prototypes/agent-space-control-plane/`，脱敏回放数据，纯只读）。owner 产品讨论后裁决不将 Agent Space 控制面直接发布给普通用户，收敛为正式设计 `docs/agent-space-user-product-design.md` 并拆分 T-537~T-541 承接产品化实施，首版任务随之归档。
+- **W7 后产品决策（已撤池，2026-10-13）**：owner 裁决决策池不再作为独立任务持有。dyk 核心模型恢复与 111 策略拆分由体验期（T-560）反馈直接承接，何时拍板何时再立单项；Agent 空间产品化第一轮已由 T-537~T-541 落地；205 个 owner-review 候选的处置归入日常巡查/方法采用流程，不单开决策会。
 
 ## W8 · 本地镜像常态化与生产只读 MCP 桥接
 
-**状态**：本地镜像常态化入口已固化（2026-10-05）；生产 MCP 只读桥接已通过两套 MCP 的 discovery 与低成本只读调用，整体为 `Pass with caveats`，下一步进入 MG 真实数据主线复验。
+**状态**：本地镜像常态化入口已固化（2026-10-19）；默认启动前从 `latest-full` 的已验证全量备份重建本地副本，生产 MCP 只读桥接已通过两套 MCP 的 discovery 与低成本只读调用，整体为 `Pass with caveats`。MG 真实数据主线复验已收口（台账 2026-10-26 回填）：镜像闭环任务 T-558 于 2026-10-07 归档（隔离回放 73/73 checks，剩余真实运行未知项转由体验/生产观察承接）；T571 全持仓重型筛选（Partial）与「会话建立后的中途断开」（Unknown）两个残口不再作为待办跟踪，T574 完整策略判断偏慢不单独立项，后续如复发或需要再按需重开。T568~T574 验证记录文档保留原始判定状态作为证据存档，不随收口改写。
 
 - 默认测试入口：`node scripts/agent-space/p0/start-local-mirror.mjs`，健康检查：`npm run mirror:health`；操作和证据格式见 [本地镜像常态化测试手册](./agent-space-execution/local-mirror-test-playbook-20261005.md)。
-- 本地镜像默认 OFFLINE，仅用于交互、工作流和历史夹具验证；不能把镜像结果当作生产行情数据或真实投递证据。
+- 本地镜像以 `INVEST_AGENT_OFFLINE_MODE=true` 运行：scheduler、push 和微信恢复均关闭，但两个生产只读数据 MCP 保持接入。它用于交互、工作流和历史数据验证；不能把镜像结果当作生产投递证据。
 - 后续桥接目标：让本地镜像在明确的临时授权、只读范围和可撤销网络通道下调用生产侧两个 MCP 数据源；不把生产凭证写入仓库或长期环境文件，不开放生产写工具。
 - 验收必须分别证明：MCP discovery、单次只读工具调用、超时/断开降级、调用预算与审计；通过后再用于 MG 真实数据主线复核。
 - 2026-10-05/06 验证记录：[T568 生产 MCP 只读桥接](./agent-space-execution/T568-production-mcp-bridge-readonly-20261005.md)；[T569 MG 真实数据主线复验](./agent-space-execution/T569-mg-production-mcp-replay-20261005.md)；[T570 MCP 失败降级演练](./agent-space-execution/T570-mg-mcp-failure-degradation-20261005.md)；[T571 MG 重型真实数据筛选](./agent-space-execution/T571-mg-heavy-real-data-screening-20261005.md)；[T572 批量工具描述对照复验](./agent-space-execution/T572-batch-tool-description-replay-20261006.md)；[T573 股票与 ETF 混合资产边界复验](./agent-space-execution/T573-mixed-assets-batch-boundary-replay-20261006.md)。T572 纯股票批量调用通过，T573 混合资产分流通过；T571 全持仓重型流程仍为 `Partial`，已建立会话后的中途断开仍为 `Unknown`。
