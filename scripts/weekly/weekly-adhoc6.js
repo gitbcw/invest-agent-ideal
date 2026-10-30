@@ -2,7 +2,7 @@
 /* adhoc6b：样本补齐（content 列）+ 特殊模型 trace 状态 */
 const { DatabaseSync } = require('node:sqlite');
 const DB = 'data/runtime.db';
-const WB = '2026-10-02T16:00:00.000Z', WE = '2026-10-09T12:10:00.000Z';
+const WB = '2026-10-16T16:00:00.000Z', WE = '2026-10-23T12:15:00.000Z';
 function q(sql, p = []) { const db = new DatabaseSync(DB, { readOnly: true }); const r = db.prepare(sql).all(...p); db.close(); return r; }
 
 console.log('[MG msgs all]');
