@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { test } from "node:test";
+import { z } from "zod";
 
 import {
   DeepseekReasoningCompatProcessor,
@@ -7,6 +9,7 @@ import {
   isDeepseekModel,
 } from "../src/mastra/deepseek-reasoning-compat.js";
 import { createModelGateway } from "../src/mastra/model-gateway.js";
+import { runMastraTurn } from "../src/mastra/run-turn.js";
 
 /**
  * 回归背景：2026-09-18 生产事故（111 daily-review 19:00 失败，2026-09-15 mg 同源）。
@@ -61,17 +64,24 @@ test("tool-call assistant with empty-string reasoning part gets a non-empty plac
   assert.ok((reasoning[0]?.text ?? "").length > 0, "empty reasoning text must be replaced with non-empty placeholder");
 });
 
-test("usable reasoning text and tool-call-free assistants are left untouched", () => {
+test("usable reasoning text and non-array content are left untouched", () => {
   const withReasoning = [assistantMessage([{ type: "reasoning", text: "思考中" }, toolCallPart])];
   assert.equal(ensureDeepseekReasoningPlaceholders(withReasoning), undefined);
-
-  const textOnly = [assistantMessage([{ type: "text", text: "回答" }])];
-  assert.equal(ensureDeepseekReasoningPlaceholders(textOnly), undefined);
 
   const stringContent = [assistantMessage("纯文本回答")];
   assert.equal(ensureDeepseekReasoningPlaceholders(stringContent), undefined);
 
   assert.equal(ensureDeepseekReasoningPlaceholders("not-an-array"), undefined);
+});
+
+test("text-only assistant left by history filtering gains a reasoning placeholder (T-640)", () => {
+  const prompt = [assistantMessage([{ type: "text", text: "先读取数据" }])];
+  const patched = ensureDeepseekReasoningPlaceholders(prompt);
+  assert.ok(patched);
+  const parts = patched[0].content as Array<{ type: string; text?: string }>;
+  assert.equal(parts[0]?.type, "reasoning");
+  assert.equal(parts[0]?.text, " ");
+  assert.deepEqual(parts[1], { type: "text", text: "先读取数据" });
 });
 
 test("processor only rewrites prompts for deepseek models", () => {
@@ -157,4 +167,63 @@ test("deepseek instance patches reasoning_content on its own outbound wire body 
   );
   assert.ok(assistantWithToolCalls, "wire body contains the assistant tool_calls message");
   assert.equal(assistantWithToolCalls.reasoning_content, " ", "guard patched the exact message DeepSeek rejects");
+});
+
+test("deepseek tool-history filtering cannot emit an assistant without reasoning (T-640)", async () => {
+  let requestCount = 0;
+  let toolExecutions = 0;
+  const server = http.createServer((request, response) => {
+    let raw = "";
+    request.on("data", (chunk: Buffer) => { raw += chunk.toString(); });
+    request.on("end", () => {
+      const body = JSON.parse(raw) as { messages?: Array<Record<string, unknown>> };
+      requestCount += 1;
+      const invalid = body.messages?.find((message) =>
+        message.role === "assistant"
+        && !(typeof message.reasoning_content === "string" && message.reasoning_content.length > 0));
+      if (invalid) {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "The `reasoning_content` in the thinking mode must be passed back to the API." } }));
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      if (requestCount <= 7) {
+        const textDelta = requestCount === 1 ? '"content":"working",' : "";
+        response.write(`data: {"id":"local","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{${textDelta}"tool_calls":[{"index":0,"id":"call_${requestCount}","type":"function","function":{"name":"probe","arguments":"{}"}}]},"finish_reason":null}]}\n\n`);
+        response.write('data: {"id":"local","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n');
+      } else {
+        response.write('data: {"id":"local","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{"content":"done"},"finish_reason":null}]}\n\n');
+        response.write('data: {"id":"local","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n');
+      }
+      response.end("data: [DONE]\n\n");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  try {
+    const result = await runMastraTurn({
+      conversationId: `t640-filter-${Date.now()}`,
+      text: "call the tool seven times, then finish",
+      model: "deepseek-flash",
+      timeoutMs: 5_000,
+      maxSteps: 10,
+    }, {
+      gateway: { provider: "gateway", baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "local-test-key" },
+      agentOptions: {
+        tools: {
+          probe: {
+            description: "Return a fixed successful probe result",
+            inputSchema: z.object({}),
+            execute: async () => { toolExecutions += 1; return { ok: true }; },
+          },
+        },
+      },
+    });
+    assert.equal(result.text, "done");
+    assert.equal(toolExecutions, 7);
+    assert.equal(requestCount, 8, "the eighth request exercises the first filtered tool-history step");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
