@@ -16,7 +16,7 @@ import { createMastraToolMap, filterServiceToolsByGrant } from "../mastra/tools/
 import { classifyThinkingDepth, THINKING_DEPTH_MODELS, type ThinkingDepthDecision } from "../services/thinking-depth-router.js";
 import { getMastraBindings } from "../mastra/bindings.js";
 import { runMastraTurn } from "../mastra/run-turn.js";
-import { isModelDisabled, recordModelFeedback, resolveAutoModel } from "../services/model-health.js";
+import { isModelAttributableFailure, isModelDisabled, recordModelFeedback, resolveAutoModel } from "../services/model-health.js";
 import { createRegisteredMastraWorkspace } from "../mastra/workspace-registry.js";
 import { buildAgentSpaceTurnOptions, isAgentSpaceAssemblyModeEnabled } from "./agent-space-context.js";
 import { resolveExternalMastraToolsets, withExternalToolCallObserver } from "../mastra/external-mcp.js";
@@ -265,6 +265,10 @@ export function createRuntimeAgent(): RuntimeAgent {
       let promptTextForTrace: string | undefined;
       // 思考深度路由决策要同时落成功/失败轨迹：声明提升到 try 外。
       let thinkingRouter: ThinkingDepthDecision | undefined;
+      // 2026-11-05 坏证据去重：轮内兜底 catch 已对失败 attempt 记过模型反馈时置
+      // true，外层 trace 落库不再重复记——一次失败最多一条坏证据（此前同一失败
+      // 被两处各记一次，单次故障即凑满 consecutiveBad=2 直接触发降级）。
+      let modelFeedbackRecordedForTurn = false;
 
       try {
         if (cancelSignal?.aborted) throw new Error("TASK_CANCELLED");
@@ -618,7 +622,13 @@ export function createRuntimeAgent(): RuntimeAgent {
                 break;
               } catch (error) {
                 const errorText = formatUnknownError(error);
-                recordModelFeedback(attemptModel, { ok: false });
+                // 2026-11-05 归因过滤：取消/并发锁/工具预算强制收尾不是模型上游
+                // 故障，不记坏证据（11-04 晚 glm 因取数收尾被误降级 16 小时）。
+                // 归因成立的失败在此记账并置位去重标记，外层 trace 不再重复记。
+                if (isModelAttributableFailure(errorText)) {
+                  recordModelFeedback(attemptModel, { ok: false, firstTokenMs: (error as { firstTokenMs?: number }).firstTokenMs });
+                  modelFeedbackRecordedForTurn = true;
+                }
                 excluded.push(attemptModel);
                 const next = resolveAutoModel({ hasImage: hasImageTurn, exclude: excluded });
                 const canRetry = attempt < AUTO_FALLBACK_MAX
@@ -721,6 +731,8 @@ export function createRuntimeAgent(): RuntimeAgent {
           toolPayloads: (error as { toolPayloads?: import("../mastra/types.js").MastraToolPayload[] }).toolPayloads,
           firstTokenMs: (error as { firstTokenMs?: number }).firstTokenMs,
           modelSource,
+          // 轮内兜底已记账的失败不重复记（见 modelFeedbackRecordedForTurn 声明处）。
+          modelFeedbackRecorded: modelFeedbackRecordedForTurn,
         });
         const partialText = typeof (error as { partialText?: unknown }).partialText === "string"
           ? (error as { partialText: string }).partialText.trim()

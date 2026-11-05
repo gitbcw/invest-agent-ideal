@@ -5,7 +5,7 @@ import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib
 import { redactSensitiveText } from "../lib/customer-output.js";
 import type { MastraToolPayload } from "../mastra/types.js";
 import { computeModelCost } from "../services/model-pricing.js";
-import { recordModelFeedback } from "../services/model-health.js";
+import { isModelAttributableFailure, recordModelFeedback } from "../services/model-health.js";
 
 const TEXT_LIMIT = 8000;
 const ERROR_LIMIT = 1200;
@@ -59,6 +59,12 @@ export interface AgentTraceInput {
   elapsedMs?: number;
   firstTokenMs?: number;
   usage?: AgentTokenUsage;
+  /**
+   * 2026-11-05 坏证据去重：true 表示该失败的模型反馈已由轮内兜底 catch 记过
+   * （agent.ts modelFeedbackRecordedForTurn），此处落库不再重复记，一次失败最
+   * 多一条坏证据。成功轮不受影响。
+   */
+  modelFeedbackRecorded?: boolean;
 }
 
 function truncate(value: unknown, limit = TEXT_LIMIT) {
@@ -146,8 +152,14 @@ export async function recordAgentTrace(input: AgentTraceInput) {
       usageRaw: serializeJsonForStorage(usageRawEnvelope, 2000),
       createdAt: new Date().toISOString(),
     });
-    // W1: 每条 trace 即模型健康反馈（成败 + 首字延迟）。
-    recordModelFeedback(input.agentModel, { ok: input.status === "success", firstTokenMs: input.firstTokenMs });
+    // W1: 每条 trace 即模型健康反馈（成败 + 首字延迟）。2026-11-05 修正：
+    // 失败坏证据先过归因过滤（取消/并发锁/工具预算收尾不算模型头上，见
+    // model-health.isModelAttributableFailure），且轮内兜底已记过账的失败不重
+    // 复计——此前同一失败被兜底 catch 与 trace 各记一次，单次上游故障即凑满
+    // consecutiveBad=2 触发降级，误伤整条链路。
+    if (input.status === "success" || (!input.modelFeedbackRecorded && isModelAttributableFailure(input.errorMessage))) {
+      recordModelFeedback(input.agentModel, { ok: input.status === "success", firstTokenMs: input.firstTokenMs });
+    }
     // T-459 TRACE 载荷：仅自动化 run（runId 存在）落库；交互会话不落。
     // 观测写入绝不能让主链路失败，与 trace 本身同一纪律。
     if (input.runId && input.toolPayloads && input.toolPayloads.length > 0) {
