@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import type { RuntimeAgent } from "../src/runtime/agent.js";
+
+test("Portal receipts use committed rule IDs and bound downloadable files", async (t) => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), "portal-turn-receipts-"));
+  t.after(() => rm(tempRoot, { recursive: true, force: true }));
+  process.env.NODE_ENV = "test";
+  process.env.DB_PATH = path.join(tempRoot, "runtime.db");
+  process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+  process.env.RUNTIME_DATA_ROOT = path.join(tempRoot, "runtime");
+  process.env.INVEST_AGENT_SANDBOX_SECRET_FILE = path.join(tempRoot, ".sandbox-secret");
+
+  const { initDb } = await import("../src/db/index.js");
+  const { ensureWorkspace, resolveWorkspacePath } = await import("../src/lib/workspace.js");
+  const { appendConversationMessage, chatViaConversationLog, getConversationMessage } = await import("../src/services/conversation-log.js");
+  const { readConversationArtifactPayload } = await import("../src/services/conversation-artifacts.js");
+  const { listWatchRules } = await import("../src/services/watch-rules.js");
+  const { callServiceTool } = await import("../src/mcp/service-tools-core.js");
+  const { findInProcessTool } = await import("../src/mastra/tools/index.js");
+  const scope = { userId: "receipt-user", instanceId: "invest-agent-receipt-user", projectId: "invest-agent" };
+  const conversationId = "web_receipt_test";
+  initDb();
+  await ensureWorkspace({ ...scope, tenantId: scope.userId });
+  const toolContext = { ...scope, conversationId, workspacePath: resolveWorkspacePath(scope.userId), channel: "web" };
+  const chat = (text: string, reply: (traceId: string) => Promise<string>) => chatViaConversationLog({
+    scope,
+    ...scope,
+    conversationId,
+    text,
+    agent: {
+      handleMessage: async (message) => ({
+        content: { type: "text", text: await reply(message.id) },
+        finished: true,
+      }),
+    } as RuntimeAgent,
+  });
+
+  await t.test("a stale failure does not override successful rule creation, including a duplicate retry", async () => {
+    appendConversationMessage({ scope, conversationId, channel: "web", role: "user", content: "准备盯盘提醒" });
+    const drafts: string[] = [];
+    for (let index = 0; index < 14; index++) {
+      const draft = await callServiceTool("confirmations.request", {
+        operation: "watch_rules.create",
+        payload: { stockCode: String(600000 + index), ruleType: "price_cross", params: { operator: ">=", value: 10 } },
+        summary: "创建价格提醒",
+      }, toolContext) as { confirmationId: string };
+      drafts.push(draft.confirmationId);
+    }
+
+    const result = await chat("确认", async (traceId) => {
+      const context = { ...toolContext, traceId };
+      await assert.rejects(() => callServiceTool("watch_rules.create", {
+        confirmedByUser: true,
+        confirmationId: drafts[0],
+        stockCode: "600000",
+        ruleType: "price_cross",
+        params: { operator: ">=", value: 99 },
+      }, context), /payload mismatch/);
+
+      const tool = findInProcessTool("watch_rules.create");
+      assert.ok(tool);
+      for (const confirmationId of drafts) {
+        const request = { confirmationId, confirmedByUser: true };
+        const outcome = await tool.execute(request, context) as { ok: boolean };
+        assert.equal(outcome.ok, true);
+      }
+      await assert.rejects(() => callServiceTool(tool.id, {
+        confirmationId: drafts[0], confirmedByUser: true,
+      }, context), /confirmation/);
+      return "**12 条提醒已创建生效，另外 2 条需要你再确认。**\n\n触发条件是价格达到阈值。";
+    });
+
+    assert.equal((await listWatchRules(scope.userId, scope.instanceId)).length, 14);
+    assert.match(result.assistantMessage.content, /本轮已创建 14 条盯盘规则/);
+    assert.match(result.assistantMessage.content, /触发条件/);
+    assert.doesNotMatch(result.assistantMessage.content, /12 条|再确认/);
+    assert.equal(getConversationMessage(result.assistantMessage.messageId)?.content, result.assistantMessage.content);
+  });
+
+  await t.test("a missing file cannot produce a downloadable or mobile delivery receipt", async () => {
+    const result = await chat("把表格发给我手机", async (traceId) => {
+      const publish = await callServiceTool("artifacts.publish", {
+        relativePath: "deliveries/missing.xlsx", existingFileRequest: true,
+      }, { ...toolContext, traceId }) as { ok: boolean; error: string };
+      assert.deepEqual([publish.ok, publish.error], [false, "artifact_not_found"]);
+      return "表格已经作为附件卡片挂在上一条回复下方。文件已发送到微信。";
+    });
+    assert.match(result.assistantMessage.content, /本轮未生成可下载附件/);
+    assert.match(result.assistantMessage.content, /没有手机端文件发送回执/);
+    assert.doesNotMatch(result.assistantMessage.content, /已经作为附件卡片|已发送到微信/);
+    assert.equal(result.assistantMessage.metadata?.artifacts, undefined);
+  });
+
+  await t.test("a real XLSX is bound and readable while the mobile claim remains unverified", async () => {
+    let artifactId = "";
+    const result = await chat("生成一张表", async (traceId) => {
+      const spreadsheet = await callServiceTool("spreadsheet.create", {
+        fileName: "receipt.xlsx", columns: ["价格"], rows: [[10]],
+      }, { ...toolContext, traceId }) as { artifact: { artifactId: string } };
+      artifactId = spreadsheet.artifact.artifactId;
+      return "文件可直接下载，已发到手机端。";
+    });
+    const cards = result.assistantMessage.metadata?.artifacts as { artifactId: string }[];
+    assert.deepEqual(cards.map((card) => card.artifactId), [artifactId]);
+    assert.match(result.assistantMessage.content, /本轮文件可从下方附件下载/);
+    assert.doesNotMatch(result.assistantMessage.content, /已发到手机/);
+    const download = await readConversationArtifactPayload({ ...scope, artifactId });
+    assert.equal(Buffer.from(download.payload.base64, "base64").subarray(0, 2).toString(), "PK");
+  });
+});

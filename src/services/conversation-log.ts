@@ -19,6 +19,7 @@ import {
   type StoredAttachment,
 } from "../lib/attachment-store.js";
 import { findArtifactsForMessage, findArtifactsForTurn, type ConversationArtifactRecord } from "./conversation-artifacts.js";
+import { renderPortalTurnReceipts } from "./portal-turn-receipts.js";
 import { getCurrentTurnId, markTurnStart, markTurnEnd } from "./conversation-turns.js";
 import { registerAttachment, ATTACHMENT_RETENTION_MS } from "./file-retention.js";
 import {
@@ -1205,48 +1206,66 @@ async function chatViaConversationLogOnce(input: {
     conversationId: input.conversationId,
   };
   const persistResponse = async (response: AgentResponse, automationFailure: boolean, messageId?: string): Promise<ConversationChatResult> => {
-    const assistantText = response.content.text ?? "处理完成，但没有生成文本回复。";
+    const draftText = response.content.text ?? "处理完成，但没有生成文本回复。";
     const inlineVisuals = Array.isArray(response.data?.inlineVisuals) ? response.data.inlineVisuals : undefined;
-    const assistantMessage = appendConversationMessage({
-      scope: persistenceScope,
-      conversationId: input.conversationId,
-      channel: "web",
-      role: "assistant",
-      content: assistantText,
-      ...(automationFailure ? { status: "failed" as const } : {}),
-      ...(messageId ? { messageId } : {}),
-      // T-199 历史回看：assistant 消息的 trace_id 就是本轮 requestId（trace.get 的键）。
-      traceId: requestId,
-      requestId,
-    metadata: (() => {
-      const responseError = executionResponseError(response);
-      return {
-        ...(inlineVisuals && inlineVisuals.length > 0 ? { inlineVisuals } : {}),
-        executionDurationMs: Math.max(0, Date.now() - turnStartedAtMs),
-        ...(responseError ? {
-          executionStatus: "failed",
-          executionErrorCode: responseError.code,
-          executionErrorCategory: responseError.category,
-          executionRetryable: responseError.retryable,
-        } : {}),
-        // T-395：busy 提示行不是失败行（executionStatus 不落 failed），但错误码
-        // 仍随 metadata 留档，巡查/回看可辨「这条输入从未被执行」的原因。
-        ...(!responseError && typeof response.data?.executionErrorCode === "string"
-          ? { executionErrorCode: response.data.executionErrorCode }
-          : {}),
-      };
-    })(),
-    });
     const responseError = executionResponseError(response);
-    const artifacts = responseError?.category === "cancelled"
-      ? []
-      : attachArtifactsToAssistantMessage({
+    const { assistantMessage, assistantText } = sqlite.transaction(() => {
+      const assistantMessage = appendConversationMessage({
+        scope: persistenceScope,
         conversationId: input.conversationId,
-        assistantMessageId: assistantMessage.messageId,
-        userId: scope.userId,
-        instanceId: runtime?.instanceId || scope.instanceId,
-        turnId: requestId,
+        channel: "web",
+        role: "assistant",
+        content: draftText,
+        ...(automationFailure ? { status: "failed" as const } : {}),
+        ...(messageId ? { messageId } : {}),
+        // T-199 历史回看：assistant 消息的 trace_id 就是本轮 requestId（trace.get 的键）。
+        traceId: requestId,
+        requestId,
+        metadata: {
+          ...(inlineVisuals && inlineVisuals.length > 0 ? { inlineVisuals } : {}),
+          executionDurationMs: Math.max(0, Date.now() - turnStartedAtMs),
+          ...(responseError ? {
+            executionStatus: "failed",
+            executionErrorCode: responseError.code,
+            executionErrorCategory: responseError.category,
+            executionRetryable: responseError.retryable,
+          } : {}),
+          // T-395：busy 提示行不是失败行（executionStatus 不落 failed），但错误码
+          // 仍随 metadata 留档，巡查/回看可辨「这条输入从未被执行」的原因。
+          ...(!responseError && typeof response.data?.executionErrorCode === "string"
+            ? { executionErrorCode: response.data.executionErrorCode }
+            : {}),
+        },
       });
+      const artifacts = responseError?.category === "cancelled"
+        ? []
+        : attachArtifactsToAssistantMessage({
+          conversationId: input.conversationId,
+          assistantMessageId: assistantMessage.messageId,
+          userId: scope.userId,
+          instanceId: runtime?.instanceId || scope.instanceId,
+          turnId: requestId,
+        });
+      const assistantText = responseError?.category === "cancelled" || automationConversation
+        ? draftText
+        : renderPortalTurnReceipts({
+          ...turnScope,
+          projectId: persistenceScope.projectId,
+          turnId: requestId,
+          startedAt: new Date(turnStartedAtMs).toISOString(),
+          text: draftText,
+          artifacts: artifacts ?? [],
+        });
+      if (assistantText !== draftText) {
+        sqlite.prepare("UPDATE conversation_messages SET content = ? WHERE message_id = ?")
+          .run(assistantText, assistantMessage.messageId);
+        refreshSession({ conversationId: input.conversationId, preview: clipPreview(assistantText), now: assistantMessage.createdAt });
+      }
+      return {
+        assistantMessage: withArtifactMetadata({ ...assistantMessage, content: assistantText }, artifacts),
+        assistantText,
+      };
+    })();
     if (!responseError) {
       scheduleConversationWorkingStateRefresh({
         conversationId: input.conversationId,
@@ -1269,7 +1288,7 @@ async function chatViaConversationLogOnce(input: {
     return {
       conversationId: input.conversationId,
       userMessage,
-      assistantMessage: withArtifactMetadata(assistantMessage, artifacts),
+      assistantMessage,
       traceId: requestId,
     };
   };

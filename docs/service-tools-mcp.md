@@ -112,7 +112,7 @@ Write tools:
 - `method_changes.apply`
 - `preferences.apply`
 - `reviews.save`
-- `watch_rules.create`
+- `watch_rules.create`：用户确认后可只传 `confirmationId` 和 `confirmedByUser=true`，由服务端执行原草案。网页按本轮实际写入的规则 ID 生成回执。
 - `watch_rules.update`（2026-10-27）：修改既有盯盘规则（params 整体替换、cooldown、notification、stockName/targetScope、`enabled`；`enabled:false` 即停用不删除）。绑定确认流——先 `confirmations.request` 登记 `{id, ...changes}` 草案（登记期即做存在性 + 合并后业务校验，保证草案可执行），执行须带 confirmationId + confirmedByUser=true；与 Portal 盯盘规则页、沙盒 `PATCH /api/sandbox/watch-rules/:id` 共用同一服务函数；不进定时授权基线。
 - `watch_rules.delete`（2026-10-27）：批量永久删除盯盘规则（单次 ≤20 条，硬删，与 Portal 盯盘规则页同语义）。绑定确认流——先 `confirmations.request` 登记 `{ids:[...]}` 草案（登记期逐条校验 id 存在且属于当前 scope，任一无效整批打回），执行须带 confirmationId + confirmedByUser=true；ids 在登记与执行两侧统一去重升序，顺序/字符串形态差异不构成另一个草案；不进定时授权基线。
 - `assets.version.commit`：普通对话可直接提交同 scope 既有产物的新版本；`expectedVersionId` 仍强制 compare-and-swap、并校验 checksum、MIME 和幂等键。受控自动化 run 仅能写入绑定 output。
@@ -156,7 +156,7 @@ Artifact publication tool:
 - `strategy.read`：读取策略当前已采用版本的全文；用户点名非主策略本轮生效（用 XX 策略分析/模拟）或需要复核/引用策略规则时使用。
 - `strategy.set_primary`：切换主策略（此后每轮常驻生效的规则）；重大变更：先经 `confirmations.request` 登记确切 strategyId，等用户显式确认后再带 confirmationId 与 confirmedByUser=true 调用。
 
-`artifacts.publish` registers an already-created scoped workspace file and returns a first-class artifact descriptor for Portal message metadata. Ordinary Portal delivery uses `deliveries/` and remains temporary; set `saveToMyFiles=true` only after the user explicitly asks for a formal report or asks to retain the file. `reports/` is reserved for Workspace-native reports, while `config/` remains a development-phase raw workspace delivery surface. Config artifacts are conversation-only and are not promoted into the user library. A successful `portfolio.apply_changes` also publishes `config/portfolio.yaml` automatically in the same turn. The Agent must not claim that a file is available unless publication succeeds. The tool rejects absolute paths, parent traversal, escaping symlinks, unsupported or forged MIME content, oversized files, unsafe SVG, and cross-scope reads. It does not create or edit the file and cannot select another user scope.
+`artifacts.publish` registers an already-created scoped workspace file and returns a first-class artifact descriptor for Portal message metadata. Ordinary Portal delivery uses `deliveries/` and remains temporary; set `saveToMyFiles=true` only after the user explicitly asks for a formal report or asks to retain the file. `reports/` is reserved for Workspace-native reports, while `config/` remains a development-phase raw workspace delivery surface. Config artifacts are conversation-only and are not promoted into the user library. A successful `portfolio.apply_changes` also publishes `config/portfolio.yaml` automatically in the same turn. Portal generates a download receipt after binding the artifact to the reply. This receipt covers Portal downloads only. The tool rejects absolute paths, parent traversal, escaping symlinks, unsupported or forged MIME content, oversized files, unsafe SVG, and cross-scope reads. It does not create or edit the file and cannot select another user scope.
 
 ## Verification
 

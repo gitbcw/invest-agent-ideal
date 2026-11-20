@@ -2799,6 +2799,15 @@ async function publishArtifact(input: Record<string, unknown> | undefined, conte
   } catch (error) {
     // 结构化拒绝（而非抛出）：执行代理依赖错误文本自纠——参照 spreadsheet.transform
     // 的 catch 范式，裸异常会让它误判工具不可用并放弃本轮交付。
+    if (error instanceof ConversationArtifactError
+      && (error.code === "ARTIFACT_NOT_FROM_CURRENT_TURN" || error.code === "ARTIFACT_NOT_FOUND")) {
+      await audit(context, {
+        operation: "artifacts.publish",
+        resourceType: "conversation_artifact",
+        resultSummary: error.code,
+        status: "error",
+      }).catch(() => undefined);
+    }
     if (error instanceof ConversationArtifactError && error.code === "ARTIFACT_NOT_FROM_CURRENT_TURN") {
       return {
         ok: false,
