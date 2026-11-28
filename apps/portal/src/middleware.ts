@@ -12,25 +12,8 @@ export async function middleware(request: NextRequest) {
   const session = await readSessionFromRequest(token);
 
   // `middleware` 只能校验 JWT，不能在 Edge runtime 查询 portal_users。
-  // /login 由页面层复核用户仍在当前 Portal 后再跳转，避免镜像重建后
-  // 一个签名仍有效、但主体已不存在的旧 cookie 在 /login 与 /chat 之间循环。
-  if (session && pathname === "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/chat";
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
-
-  // 未登录访问根路径 -> 直接 307 到 /login。page.tsx 的 redirect("/chat")
-  // 会被静态化成 RSC payload（307 无 Location），弱网/内置浏览器要等框架 JS
-  // 加载完才跳转，用户看到的是一直加载中；这里必须发真 HTTP 重定向。
-  if (!session && pathname === "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
-
+  // / 与 /login 由页面层复核用户是否仍在当前 Portal；根路径直接渲染对应内容，
+  // 避免镜像重建后的旧 cookie 造成循环，也避免内置浏览器依赖跳转才能看到内容。
   // 未登录访问受保护路径 -> 跳登录
   if (!session && PROTECTED_PREFIXES.some((p) => pathname.startsWith(p))) {
     if (pathname.startsWith("/api/")) {

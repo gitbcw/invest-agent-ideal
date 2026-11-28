@@ -1,6 +1,8 @@
-import { redirect } from "next/navigation";
+import { getCurrentSession } from "@/lib/auth";
+import ChatPage from "./chat/page";
+import LoginPage from "./login/page";
 
-export default function HomePage() {
-  // middleware 会处理重定向,这里仅做兜底
-  redirect("/chat");
+export default async function HomePage() {
+  const session = await getCurrentSession();
+  return session ? <ChatPage /> : <LoginPage />;
 }
