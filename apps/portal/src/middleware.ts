@@ -21,6 +21,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // 未登录访问根路径 -> 直接 307 到 /login。page.tsx 的 redirect("/chat")
+  // 会被静态化成 RSC payload（307 无 Location），弱网/内置浏览器要等框架 JS
+  // 加载完才跳转，用户看到的是一直加载中；这里必须发真 HTTP 重定向。
+  if (!session && pathname === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   // 未登录访问受保护路径 -> 跳登录
   if (!session && PROTECTED_PREFIXES.some((p) => pathname.startsWith(p))) {
     if (pathname.startsWith("/api/")) {
