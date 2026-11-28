@@ -1,0 +1,201 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const DEFAULT_CREDENTIALS_PATH = "/Users/combo/MyFile/my-data/combo-ai-os/.dsh-home/.credentials.yaml";
+const TEXT_CHUNK_LIMIT = 5000;
+const TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken";
+const API_BASE_URL = "https://api.sgroup.qq.com";
+
+export type QqDeliveryResult =
+  | { ok: true; reason: "sent"; sentChunks: number }
+  | { ok: false; reason: "qq_not_configured" | "qq_api_error"; errorMessage: string; sentChunks: number };
+
+interface QqBotConfig {
+  appId: string;
+  appSecret: string;
+  userOpenid: string;
+}
+
+interface QqSendOptions {
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+}
+
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+function parseCredentialFile(text: string): { appId?: string; appSecret?: string; userOpenid?: string } {
+  const fields: Record<string, string> = {};
+  let inRecord = false;
+  let recordIndent = -1;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent <= 1) {
+      inRecord = false;
+      continue;
+    }
+    const key = line.trim().split(":")[0];
+    if (indent === 2 && key.startsWith("dsh-qq-plugin/app-")) {
+      inRecord = true;
+      recordIndent = indent;
+      continue;
+    }
+    if (inRecord && indent > recordIndent) {
+      const match = line.trim().match(/^(\w+):\s*(.*)$/);
+      if (match?.[2]) fields[match[1]] = match[2].replace(/^["']|["']$/g, "");
+    }
+  }
+  return fields;
+}
+
+function configuredOpenid(userId: string, env: NodeJS.ProcessEnv): string | undefined {
+  const mapText = env.QQ_BOT_USER_OPENID_MAP?.trim();
+  if (mapText) {
+    const parsed: unknown = JSON.parse(mapText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("QQ_BOT_USER_OPENID_MAP must be a JSON object");
+    }
+    const mapped = (parsed as Record<string, unknown>)[userId];
+    if (typeof mapped === "string" && mapped.trim()) return mapped.trim();
+  }
+  return env.QQ_BOT_USER_OPENID?.trim() || undefined;
+}
+
+function stateOpenid(statePath: string, credentialOpenid?: string): string | undefined {
+  try {
+    const state = JSON.parse(readFileSync(statePath, "utf8")) as {
+      accounts?: Record<string, { enabled?: boolean; userOpenid?: string }>;
+    };
+    for (const account of Object.values(state.accounts ?? {})) {
+      if (account.enabled && account.userOpenid && (!credentialOpenid || account.userOpenid === credentialOpenid)) {
+        return account.userOpenid;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function resolveConfig(userId: string, env: NodeJS.ProcessEnv): QqBotConfig {
+  const credentialsPath = env.QQ_BOT_CREDENTIALS_PATH?.trim() || DEFAULT_CREDENTIALS_PATH;
+  let appId = env.QQ_BOT_APP_ID?.trim();
+  let appSecret = env.QQ_BOT_APP_SECRET?.trim();
+  let credentialOpenid: string | undefined;
+  if (!appId && !appSecret) {
+    const file = parseCredentialFile(readFileSync(credentialsPath, "utf8"));
+    appId = file.appId;
+    appSecret = file.appSecret;
+    credentialOpenid = file.userOpenid;
+  }
+  if (!appId || !appSecret) throw new Error("QQ bot app credentials are not configured");
+
+  const userOpenid = configuredOpenid(userId, env)
+    ?? stateOpenid(env.QQ_BOT_STATE_PATH?.trim() || path.join(path.dirname(credentialsPath), "qq", "state.json"), credentialOpenid)
+    ?? credentialOpenid;
+  if (!userOpenid) throw new Error(`QQ bot recipient is not configured for user ${userId}`);
+  return { appId, appSecret, userOpenid };
+}
+
+async function responseJson(response: Response): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+async function fetchWithTimeout(fetchImpl: typeof fetch, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function accessToken(config: QqBotConfig, fetchImpl: typeof fetch): Promise<string> {
+  const cached = tokenCache.get(config.appId);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
+  const response = await fetchWithTimeout(fetchImpl, TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ appId: config.appId, clientSecret: config.appSecret }),
+  }, 10_000);
+  const data = await responseJson(response);
+  if (!response.ok) throw new Error(`QQ token request failed with HTTP ${response.status}`);
+  if (typeof data.access_token !== "string" || !data.access_token) {
+    throw new Error("QQ token response did not contain an access token");
+  }
+  const expiresIn = typeof data.expires_in === "number" ? data.expires_in : Number(data.expires_in) || 7200;
+  tokenCache.set(config.appId, { token: data.access_token, expiresAt: Date.now() + expiresIn * 1000 });
+  return data.access_token;
+}
+
+export function chunkQqText(text: string): string[] {
+  const chunks: string[] = [];
+  for (let offset = 0; offset < text.length; offset += TEXT_CHUNK_LIMIT) {
+    chunks.push(text.slice(offset, offset + TEXT_CHUNK_LIMIT));
+  }
+  return chunks.length > 0 ? chunks : [text];
+}
+
+export async function sendQqTextMessage(input: {
+  userId: string;
+  message: string;
+  sentChunks?: number;
+}, options: QqSendOptions = {}): Promise<QqDeliveryResult> {
+  const sentChunks = input.sentChunks ?? 0;
+  let config: QqBotConfig;
+  try {
+    config = resolveConfig(input.userId, options.env ?? process.env);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: "qq_not_configured",
+      errorMessage: error instanceof Error ? error.message : String(error),
+      sentChunks,
+    };
+  }
+  if (!input.message.trim()) {
+    return { ok: false, reason: "qq_api_error", errorMessage: "QQ message content must not be empty", sentChunks };
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let completed = sentChunks;
+  try {
+    const token = await accessToken(config, fetchImpl);
+    const chunks = chunkQqText(input.message);
+    for (const chunk of chunks.slice(sentChunks)) {
+      const response = await fetchImpl(`${API_BASE_URL}/v2/users/${encodeURIComponent(config.userOpenid)}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `QQBot ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ content: chunk, msg_type: 0 }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) {
+        const data = await responseJson(response);
+        const code = typeof data.code === "number" || typeof data.code === "string" ? ` code=${data.code}` : "";
+        return {
+          ok: false,
+          reason: "qq_api_error",
+          errorMessage: `QQ message request failed with HTTP ${response.status}${code}`,
+          sentChunks: completed,
+        };
+      }
+      completed += 1;
+    }
+    return { ok: true, reason: "sent", sentChunks: completed };
+  } catch (error) {
+    const message = error instanceof Error && error.name === "TimeoutError"
+      ? "QQ request timed out"
+      : error instanceof Error ? error.message : String(error);
+    return { ok: false, reason: "qq_api_error", errorMessage: message.slice(0, 300), sentChunks: completed };
+  }
+}

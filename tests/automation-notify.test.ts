@@ -28,6 +28,7 @@ interface NotifyJobRow {
   message_kind: string;
   idempotency_key: string | null;
   source: string;
+  channel: string;
   origin_task_key: string | null;
   origin_run_id: string | null;
   expires_at: string | null;
@@ -40,7 +41,7 @@ interface NotifyJobRow {
 function notifyJobs(taskId?: string): NotifyJobRow[] {
   const { db } = requireFixtureSync();
   const rows = db.sqlite.prepare(`
-    SELECT id, message_kind, idempotency_key, source, origin_task_key, origin_run_id, expires_at, next_retry_at, created_at, message, user_id
+    SELECT id, message_kind, idempotency_key, source, channel, origin_task_key, origin_run_id, expires_at, next_retry_at, created_at, message, user_id
     FROM push_jobs
     WHERE message_kind IN ('automation_failure', 'automation_recovery')
     ORDER BY created_at ASC, id ASC
@@ -102,6 +103,7 @@ test("first scheduled failure enqueues exactly one automation_failure job with t
   assert.equal(job.message_kind, "automation_failure");
   assert.equal(job.idempotency_key, `automation:${task.taskId}:failure:${result.run.runId}`);
   assert.equal(job.source, "automation");
+  assert.equal(job.channel, "qq", "automation failure reminders default to QQ");
   assert.equal(job.origin_task_key, task.taskId);
   assert.equal(job.origin_run_id, null, "notify job must not attach originRunId (delivery_status semantics belong to summary jobs)");
   assert.equal(job.user_id, baseScope.userId);

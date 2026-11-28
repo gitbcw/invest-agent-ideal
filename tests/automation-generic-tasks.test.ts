@@ -70,16 +70,13 @@ test("generic automation prompt defaults to provisional public values and avoids
   assert.match(runnerSource, /不得为了证明执行过而写入空值、零值、估算值或无意义状态行/);
 });
 
-test("delivery-enabled generic tasks must produce a WeChat-renderable Markdown summary", async () => {
-  // The migrated scheduled briefs (market-watch / daily review) push
-  // result_summary straight to WeChat; a0f7997 covered only the legacy
-  // scheduler prompts, so the generic runner template needs the same rule.
+test("delivery-enabled generic tasks must produce a channel-neutral mobile summary", async () => {
   const source = await import("node:fs/promises");
   const runnerSource = await source.readFile(new URL("../src/services/generic-automation-runner.ts", import.meta.url), "utf8");
   assert.match(runnerSource, /revision\.delivery\.mode === "none"/);
-  assert.match(runnerSource, /summary 会直接作为微信消息正文发送给用户/);
-  assert.match(runnerSource, /必须使用适合微信阅读且可由微信渲染的简洁 Markdown/);
-  assert.match(runnerSource, /不要写成无格式的连续纯文本/);
+  assert.match(runnerSource, /summary 会直接作为自动化通知正文发送给用户（默认 QQ，可配置微信）/);
+  assert.match(runnerSource, /必须使用适合手机阅读的简洁文本和清晰分段/);
+  assert.match(runnerSource, /不要写成无格式的连续长文本/);
   assert.match(runnerSource, /禁止输出 Markdown 表格/);
 });
 
@@ -811,6 +808,7 @@ test("generic runner pushes idempotently and does not commit malformed output", 
   const pushCount = (await import("../src/db/index.js")).sqlite.prepare("SELECT COUNT(*) AS count FROM push_jobs WHERE idempotency_key = ?").get(`automation:${pushed.run.runId}:delivery`) as { count: number };
   assert.equal(pushCount.count, 1);
   const pushQueue = await import("../src/services/push-queue.js");
+  assert.equal((await pushQueue.getPushJob(pushed.run.pushJobId!))?.channel, "qq", "automation summaries default to QQ");
   await pushQueue.processDuePushJobs(async () => true, { limit: 20 });
   const delivered = await automation.getAutomationTaskRun({ ...scope, runId: pushed.run.runId });
   assert.equal(delivered?.deliveryStatus, "sent");

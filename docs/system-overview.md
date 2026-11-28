@@ -6,7 +6,7 @@ This page is the 10-minute map for Invest Agent. It explains the current runtime
 
 ## What This System Is
 
-Invest Agent is a web-portal-first AI investment assistant; WeChat serves as the push channel and a lightweight conversation channel. In the current product semantics, one user maps to one investment assistant and one workspace. `instanceId` still exists in code and SQLite as an internal compatibility and isolation key, but the user-facing product should not present a multi-instance selector.
+Invest Agent is a web-portal-first AI investment assistant; QQ is the default automation-notification channel, while WeChat remains a lightweight conversation channel and an optional push channel. In the current product semantics, one user maps to one investment assistant and one workspace. `instanceId` still exists in code and SQLite as an internal compatibility and isolation key, but the user-facing product should not present a multi-instance selector.
 
 The current main path is intentionally simple:
 
@@ -72,6 +72,12 @@ The service is the machine room. Keep these responsibilities in code and SQLite/
 - Local HTTP APIs used by Platform, portal connector, operations, and compatibility callers. They are not exposed in workspace prompts or skills.
 - `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to Codex ACP sessions — it carries confirmed writes (portfolio changes, onboarding, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
 - Canonical conversation log for user-visible web and WeChat history.
+
+### Automation notification channels
+
+New push jobs with `source=automation` default to `channel=qq`; this covers result summaries and failure/recovery reminders without changing each task's `none`, summary, or conditional-delivery policy. Set `AUTOMATION_PUSH_CHANNEL=weixin-mobile` (or `wechat`) to route new automation jobs back to WeChat. Existing jobs keep their persisted channel, and non-automation pushes remain on WeChat. `INVEST_AGENT_OFFLINE_MODE=true` blocks both external channels.
+
+QQ uses the official Bot C2C proactive-message API. Credentials are resolved only at runtime, never committed: set `QQ_BOT_APP_ID` and `QQ_BOT_APP_SECRET`, or leave both unset to read `QQ_BOT_CREDENTIALS_PATH` (default `/Users/combo/MyFile/my-data/combo-ai-os/.dsh-home/.credentials.yaml`). Recipients can be mapped per Invest Agent user with the JSON object `QQ_BOT_USER_OPENID_MAP`; `QQ_BOT_USER_OPENID` is the shared fallback. Without either recipient setting, the sender reads the enabled account from `QQ_BOT_STATE_PATH` (default `qq/state.json` beside the credential file), then the credential record's `userOpenid`. Production must provide these settings through its own runtime environment or readable credential files; missing QQ configuration fails the job permanently instead of waiting for a WeChat conversation.
 
 Do not reintroduce service-level triage, fast-lane classification, onboarding short-circuiting, review intent detection, or context-packet wrapping for normal WeChat messages. Those behaviors belong in workspace AGENTS.md, skills, and user config.
 

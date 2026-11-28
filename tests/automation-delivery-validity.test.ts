@@ -9,6 +9,7 @@ process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(root, "automation.db");
 process.env.WORKSPACE_ROOT = path.join(root, "workspaces");
 process.env.RUNTIME_DATA_ROOT = path.join(root, "runtime");
+process.env.AUTOMATION_PUSH_CHANNEL = "weixin-mobile";
 process.once("exit", () => rmSync(root, { recursive: true, force: true }));
 
 const baseScope = { userId: "validity-user", projectId: "invest-agent", instanceId: "validity-instance" };

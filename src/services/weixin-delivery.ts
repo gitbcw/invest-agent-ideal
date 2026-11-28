@@ -90,6 +90,7 @@ export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId:
     .where(and(
       eq(pushJobs.userId, userId),
       eq(pushJobs.instanceId, instanceId),
+      eq(pushJobs.channel, "weixin-mobile"),
       eq(pushJobs.status, "awaiting_user"),
       lte(pushJobs.expiresAt, now),
     ));
@@ -101,6 +102,7 @@ export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId:
     .where(and(
       eq(pushJobs.userId, userId),
       eq(pushJobs.instanceId, instanceId),
+      eq(pushJobs.channel, "weixin-mobile"),
       inArray(pushJobs.source, ["scheduler", "onboarding_commit", "automation"]),
       eq(pushJobs.status, "awaiting_user"),
       gt(pushJobs.expiresAt, now),

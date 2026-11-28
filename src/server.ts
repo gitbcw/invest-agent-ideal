@@ -14,8 +14,8 @@ import { registerSandboxRoutes } from "./routes/sandbox.js";
 import { registerExternalMcpObserverRoutes } from "./routes/external-mcp-observer.js";
 import { assertPlatformPartnerKeySafety, autoStartPlatformWeixinListeners, projectWeixinManagerForInstance, registerPlatformRoutes } from "./routes/platform.js";
 import { ensureBuiltInIndicatorDefinitions } from "./handlers/indicator-definitions.js";
-import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend } from "./services/push-queue.js";
-import type { WeixinDeliveryResult } from "./services/weixin-delivery.js";
+import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
+import { sendQqTextMessage } from "./channels/qq-bot.js";
 import { ensureBuiltInAiProjects } from "./platform/project-registry.js";
 import { DEFAULT_PROJECT_ID, instanceIdFromRequest, userIdFromRequest } from "./lib/user-context.js";
 import { ensureDefaultProjectForUser } from "./platform/project-registry.js";
@@ -37,9 +37,21 @@ function isOfflineMode() {
   return process.env.INVEST_AGENT_OFFLINE_MODE === "true";
 }
 
-async function sendPushJob(job: { userId: string; backend: PushBackend; message: string; instanceId?: string; sentChunks?: number | null }): Promise<WeixinDeliveryResult> {
+async function sendPushJob(job: {
+  userId: string;
+  backend: PushBackend;
+  channel: PushChannel;
+  message: string;
+  instanceId?: string;
+  sentChunks?: number | null;
+}): Promise<PushDeliveryResult> {
   if (isOfflineMode()) {
-    return { ok: false, reason: "wechat_api_error", errorMessage: "offline mode blocks external delivery" };
+    return job.channel === "qq"
+      ? { ok: false, reason: "qq_api_error", errorMessage: "offline mode blocks external delivery", sentChunks: job.sentChunks ?? 0 }
+      : { ok: false, reason: "wechat_api_error", errorMessage: "offline mode blocks external delivery" };
+  }
+  if (job.channel === "qq") {
+    return sendQqTextMessage({ userId: job.userId, message: job.message, sentChunks: job.sentChunks ?? 0 });
   }
   if (job.instanceId) {
     try {

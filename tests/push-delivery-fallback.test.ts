@@ -46,6 +46,7 @@ test("summary push hitting closed WeChat window registers a delivery_fallback at
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
+    channel: "weixin-mobile",
     messageKind: "automation_summary",
     originTaskKey: task.taskId,
     originRunId: "atrun-fallback-awaiting",
@@ -88,6 +89,7 @@ test("summary push hitting closed WeChat window registers a delivery_fallback at
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
+    channel: "weixin-mobile",
     messageKind: "automation_failure",
     originRunId: "atrun-fallback-nosummary",
     message: "【定时任务失败】",
@@ -119,6 +121,7 @@ test("opening the fallback conversation seeds the full summary content", async (
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
+    channel: "weixin-mobile",
     messageKind: "automation_summary",
     originTaskKey: task.taskId,
     originRunId: "atrun-fallback-conv",

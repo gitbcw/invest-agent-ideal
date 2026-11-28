@@ -8,9 +8,11 @@ import { hasActiveWeixinComplexTask } from "../channels/weixin-activity.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";
 import { recordWeixinDeliveryAttempt, type WeixinDeliveryResult } from "./weixin-delivery.js";
 import { recordDeliveryFallbackAttention, resolveDeliveryFallbackAttentionByRun } from "./attention-items.js";
+import type { QqDeliveryResult } from "../channels/qq-bot.js";
 
 export type PushBackend = "mastra";
-export type PushChannel = "weixin-mobile";
+export type PushChannel = "weixin-mobile" | "qq";
+export type PushDeliveryResult = WeixinDeliveryResult | QqDeliveryResult;
 
 export interface PushJobInput {
   userId?: string;
@@ -41,7 +43,7 @@ export type PushSender = (job: {
   message: string;
   /** 该 job 此前已成功发出的分片数；发送方应跳过这些分片（T-452）。 */
   sentChunks: number;
-}) => Promise<boolean | WeixinDeliveryResult>;
+}) => Promise<boolean | PushDeliveryResult>;
 
 const RETRY_DELAYS_MS = [
   60 * 1000,
@@ -53,17 +55,26 @@ const RETRY_DELAYS_MS = [
 
 const USER_ACTIVE_DEFER_MS = 2 * 60 * 1000;
 const PUSH_PROCESSING_LEASE_MS = 2 * 60 * 1000;
-// automation（typed 定时任务）与 scheduler/onboarding 一样可安全滞留：撞上
-// context_expired 等"等用户来消息"类失败时挂起为 awaiting_user 等会话恢复，
-// 而不是烧完重试判死。8-06 引入 automation source 时漏同步本清单与
-// weixin-delivery 的 resume 过滤器（T-414：mg 持仓复盘推送 ret=-2 5 连败）。
+// 微信的 context_expired 等"等用户来消息"类失败可挂起为 awaiting_user；
+// QQ 官方主动消息没有这条会话窗口，不走恢复挂起。
 const DEFERABLE_SOURCES = new Set(["scheduler", "onboarding_commit", "automation"]);
-// automation 推送默认业务有效期：awaiting_user 只恢复"明确未过期"的 job
+// automation 推送默认业务有效期：awaiting_user 只恢复"明确未过期"的微信 job
 // （resumeAwaitingWeixinDeliveries 的 gt(expiresAt, now) 谓词），无窗口会永远滞留。
 const envAutomationValidityMs = Number(process.env.AUTOMATION_PUSH_VALIDITY_MS);
 const AUTOMATION_PUSH_VALIDITY_MS = Number.isFinite(envAutomationValidityMs) && envAutomationValidityMs > 0
   ? envAutomationValidityMs
   : 24 * 60 * 60 * 1000;
+
+export function resolvePushChannel(
+  source: string | undefined,
+  explicitChannel?: PushChannel,
+  env: NodeJS.ProcessEnv = process.env,
+): PushChannel {
+  if (explicitChannel) return explicitChannel;
+  if (source !== "automation") return "weixin-mobile";
+  const configured = env.AUTOMATION_PUSH_CHANNEL?.trim().toLowerCase();
+  return configured === "weixin-mobile" || configured === "wechat" ? "weixin-mobile" : "qq";
+}
 
 export async function enqueuePushJob(input: PushJobInput) {
   if (input.idempotencyKey) {
@@ -71,12 +82,13 @@ export async function enqueuePushJob(input: PushJobInput) {
     if (existing) return existing;
   }
   const now = new Date().toISOString();
+  const channel = resolvePushChannel(input.source, input.channel);
   const record = {
     id: randomUUID(),
     userId: input.userId || DEFAULT_USER_ID,
     projectId: input.projectId || DEFAULT_PROJECT_ID,
     instanceId: input.instanceId || DEFAULT_INSTANCE_ID,
-    channel: input.channel || "weixin-mobile",
+    channel,
     backend: input.backend || "mastra",
     source: input.source || "scheduler",
     idempotencyKey: input.idempotencyKey,
@@ -88,9 +100,7 @@ export async function enqueuePushJob(input: PushJobInput) {
     originRunId: input.originRunId,
     retryPolicy: input.retryPolicy,
     terminalReason: null,
-    message: input.channel === undefined || input.channel === "weixin-mobile"
-      ? sanitizeWeixinCustomerText(input.message)
-      : input.message,
+    message: channel === "weixin-mobile" ? sanitizeWeixinCustomerText(input.message) : input.message,
     status: "pending",
     attempts: 0,
     maxAttempts: input.maxAttempts ?? 5,
@@ -151,6 +161,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
     }
 
     if (
+      job.channel === "weixin-mobile" &&
       DEFERABLE_SOURCES.has(job.source) &&
       hasActiveWeixinComplexTask({ userId: job.userId, instanceId: job.instanceId })
     ) {
@@ -171,16 +182,22 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
         message: job.message,
         sentChunks: job.sentChunks ?? 0,
       });
-      const result: WeixinDeliveryResult = typeof senderResult === "boolean"
-        ? { ok: senderResult, reason: senderResult ? "sent" : "wechat_api_error" }
+      const result: PushDeliveryResult = typeof senderResult === "boolean"
+        ? senderResult
+          ? { ok: true, reason: "sent" }
+          : job.channel === "qq"
+            ? { ok: false, reason: "qq_api_error", errorMessage: "QQ send failed", sentChunks: job.sentChunks ?? 0 }
+            : { ok: false, reason: "wechat_api_error" }
         : senderResult;
-      await recordWeixinDeliveryAttempt({
-        userId: job.userId,
-        instanceId: job.instanceId,
-        pushJobId: job.id,
-        source: job.source,
-        result,
-      });
+      if (job.channel === "weixin-mobile") {
+        await recordWeixinDeliveryAttempt({
+          userId: job.userId,
+          instanceId: job.instanceId,
+          pushJobId: job.id,
+          source: job.source,
+          result: result as WeixinDeliveryResult,
+        });
+      }
       if (result.ok) {
         await db
           .update(pushJobs)
@@ -197,7 +214,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
         sent += 1;
         continue;
       }
-      if (isWaitingExternal(result.reason) && DEFERABLE_SOURCES.has(job.source)) {
+      if (job.channel === "weixin-mobile" && isWaitingExternal(result.reason) && DEFERABLE_SOURCES.has(job.source)) {
         await markAwaitingUser(job.id, attempts, result.errorMessage || result.reason, result.sentChunks ?? job.sentChunks ?? 0);
         // T-584 送达兜底：复盘成果挂起（微信窗口关闭）即登记 Portal 待处理
         // 落点；resume 补发成功后由 syncAutomationDelivery 自动收口。登记失败
@@ -239,13 +256,15 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
       await syncAutomationDelivery(job, outcome === "retry" ? "pending" : "failed");
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      await recordWeixinDeliveryAttempt({
-        userId: job.userId,
-        instanceId: job.instanceId,
-        pushJobId: job.id,
-        source: job.source,
-        result: { ok: false, reason: "wechat_api_error", errorMessage },
-      });
+      if (job.channel === "weixin-mobile") {
+        await recordWeixinDeliveryAttempt({
+          userId: job.userId,
+          instanceId: job.instanceId,
+          pushJobId: job.id,
+          source: job.source,
+          result: { ok: false, reason: "wechat_api_error", errorMessage },
+        });
+      }
       const outcome = await markFailed({
         id: job.id,
         attempts,
@@ -301,12 +320,12 @@ async function deferJob(id: string, delayMs: number, reason: string) {
 
 type DeliveryErrorClass = "transient" | "permanent" | "unknown";
 
-function classifyDeliveryFailure(reason: WeixinDeliveryResult["reason"]): DeliveryErrorClass {
-  if (reason === "no_connected_account") return "permanent";
-  return reason === "wechat_api_error" ? "transient" : "unknown";
+function classifyDeliveryFailure(reason: PushDeliveryResult["reason"]): DeliveryErrorClass {
+  if (reason === "no_connected_account" || reason === "qq_not_configured") return "permanent";
+  return reason === "wechat_api_error" || reason === "qq_api_error" ? "transient" : "unknown";
 }
 
-function isWaitingExternal(reason: WeixinDeliveryResult["reason"]): boolean {
+function isWaitingExternal(reason: PushDeliveryResult["reason"]): boolean {
   return ["context_expired", "session_expired", "no_recent_conversation", "account_mismatch"].includes(reason);
 }
 

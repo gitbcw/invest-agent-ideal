@@ -17,8 +17,8 @@ interface Preferences {
 }
 
 const NOTIFICATION_CATEGORIES = [
-  { value: "failure", label: "任务失败时提醒我", description: "任务第一次失败时，通过微信提醒" },
-  { value: "recovery", label: "任务恢复后提醒我", description: "任务从失败恢复后，通过微信提醒" },
+  { value: "failure", label: "任务失败时提醒我", description: "任务第一次失败时，通过通知通道提醒" },
+  { value: "recovery", label: "任务恢复后提醒我", description: "任务从失败恢复后，通过通知通道提醒" },
 ] as const;
 
 /** 推送任务（2026-10-09 owner 裁决）：向导第三步配置的四项系统推送任务在
@@ -257,7 +257,7 @@ export function SettingsShell() {
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#304936]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#dcecdf] text-xs text-[#52705f]">2</span>新建定时任务的结果</div>
                 </div>
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#dce7dd] bg-white px-3 py-3">
-                  <span className="text-xs font-medium text-[#303632]">默认将结果摘要发送到微信</span>
+                  <span className="text-xs font-medium text-[#303632]">默认发送结果通知（通道默认为 QQ，可由管理员配置）</span>
                   <input
                     type="checkbox"
                     className="h-4 w-8 shrink-0 accent-[#52705f]"

@@ -850,11 +850,11 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
         ...(input.task.revision.delivery.mode === "none"
           ? []
           : [
-              // summary doubles as the WeChat push body for delivery-enabled
-              // tasks (a0f7997 covered the legacy scheduler prompts only).
-              "本任务的结果会推送微信：summary 会直接作为微信消息正文发送给用户，必须使用适合微信阅读且可由微信渲染的简洁 Markdown；使用 `**重点**` 和清晰分段，并按内容需要使用列表或短标题，不要写成无格式的连续纯文本；禁止输出 Markdown 表格（微信不渲染表格）。若按任务约定本轮不推送（如输出 NO_PUSH），summary 简要说明原因即可。",
+              // summary doubles as the automation notification body; the queue
+              // selects QQ by default and can be configured back to WeChat.
+              "本任务的结果会发送通知：summary 会直接作为自动化通知正文发送给用户（默认 QQ，可配置微信），必须使用适合手机阅读的简洁文本和清晰分段，按内容需要使用列表或短标题，不要写成无格式的连续长文本；禁止输出 Markdown 表格（通知通道不保证渲染表格）。若按任务约定本轮不推送（如输出 NO_PUSH），summary 简要说明原因即可。",
               ...(input.task.revision.delivery.mode === "wechat_on_condition"
-                ? ["本任务按条件推送：最终 JSON 必须显式包含 shouldNotify 字段且只能是 boolean——true 表示本轮应把 summary 作为微信消息推送给用户，false 表示本轮不推送、仅留档。省略该字段或给非 boolean 值会导致本轮运行被判无效。"]
+                ? ["本任务按条件推送：最终 JSON 必须显式包含 shouldNotify 字段且只能是 boolean——true 表示本轮应把 summary 作为自动化通知发送给用户，false 表示本轮不推送、仅留档。省略该字段或给非 boolean 值会导致本轮运行被判无效。"]
                 : []),
             ]),
       ].join("\n"),
@@ -1372,7 +1372,7 @@ export function degradedSummaryMessage(summary: string, taskName: string): strin
 
 /** 复盘类任务的推送正文取发布后落库的 pushBrief（reviews.save 的 summary 字段），
  * 而不是运行总结：模型的最终回复是面向审计的元叙述（「已完成并通过 reviews.save
- * 发布（artifactId=…）」），直接推送会把工具名/artifactId 带进微信消息。发布门禁
+ * 发布（artifactId=…）」），直接推送会把工具名/artifactId 带进用户通知。发布门禁
  * （hasReviewArtifactPublication）已保证该记录存在；读取失败时回退运行总结。 */
 async function readPublishedReviewPushBrief(
   scope: AutomationScope,

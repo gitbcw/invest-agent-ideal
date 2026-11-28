@@ -541,7 +541,7 @@ function TaskListView({
       ].join("、");
       if (
         !window.confirm(
-          `确认启用 ${items.length} 个任务？执行频率包括 ${frequenciesSummary}；其中 ${withAssets} 个会读取资料，${withOutputUpdates} 个会更新已有产物，${withPush} 个会推送到微信。`,
+          `确认启用 ${items.length} 个任务？执行频率包括 ${frequenciesSummary}；其中 ${withAssets} 个会读取资料，${withOutputUpdates} 个会更新已有产物，${withPush} 个会推送通知。`,
         )
       )
         return;
@@ -743,7 +743,7 @@ function TaskListView({
                 >
                   <option value="">全部投递方式</option>
                   <option value="none">不推送</option>
-                  <option value="wechat_summary">推送到微信</option>
+                  <option value="wechat_summary">推送通知</option>
                   <option value="wechat_on_condition">满足条件时推送</option>
                 </select>
               </label>
@@ -1201,7 +1201,7 @@ function RunRow({ run }: { run: AutomationTaskRun }) {
           ) : null}
           {run.deliveryStatus && run.deliveryStatus !== "not_requested" ? (
             <span className="rounded bg-[#f5f5f2] px-1.5 py-0.5">
-              微信：{deliveryStatusLabel(run.deliveryStatus)}
+              通知：{deliveryStatusLabel(run.deliveryStatus)}
             </span>
           ) : null}
         </div>
@@ -1389,7 +1389,7 @@ function RunListViewFiltered({
                 </select>
               </label>
               <label className="mt-3 block text-sm">
-                <span className="block font-medium">微信投递</span>
+                <span className="block font-medium">通知投递</span>
                 <select
                   className="input-base mt-1 h-9 w-full text-sm"
                   value={deliveryStatuses[0] || ""}
@@ -2075,10 +2075,10 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
                 </span>
                   <span>
                   <span className="block text-sm font-medium">
-                    执行结果推送到微信
+                    发送执行结果通知
                   </span>
                   <span className="mt-1 block text-xs leading-5 text-[#7b887e]">
-                    开启后，任务完成时会把结果摘要发送到已绑定的微信。
+                    开启后，任务完成时会通过通知通道发送结果摘要（默认 QQ）。
                   </span>
                   <span className="mt-1 block text-[11px] leading-5 text-[#8a958c]">
                     关闭设置页的提醒不会改变这里的任务配置，也不会删除网页端运行结果。
@@ -2810,7 +2810,7 @@ function RunDetailViewAccurate({
             }
           />
           <InfoBlock
-            title="微信投递"
+            title="通知投递"
             icon={<Send size={16} />}
             text={deliveryStatusLabel(run.deliveryStatus)}
           />
@@ -3106,8 +3106,8 @@ function endDateForQuery(value: string) {
 function deliveryLabel(delivery: AutomationTask["revision"]["delivery"]) {
   if (!delivery || delivery.mode === "none") return "不推送";
   return delivery.mode === "wechat_summary"
-    ? "完成后推送到微信"
-    : "有重要变化时推送到微信";
+    ? "完成后推送通知"
+    : "有重要变化时推送通知";
 }
 function deliveryStatusLabel(status: AutomationTaskRun["deliveryStatus"]) {
   return (

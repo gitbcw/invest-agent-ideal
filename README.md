@@ -1,6 +1,6 @@
 # Invest Agent
 
-Invest Agent is a Portal-first investment decision assistant with WeChat as a push and lightweight conversation channel. Each user has one assistant scope carrying holdings, watchlist, strategy, plans, review artifacts, and investment-method Skills.
+Invest Agent is a Portal-first investment decision assistant with QQ as the default automation-notification channel and WeChat as a lightweight conversation channel and optional push channel. Each user has one assistant scope carrying holdings, watchlist, strategy, plans, review artifacts, and investment-method Skills.
 
 The runtime deliberately separates reasoning from deterministic execution:
 
@@ -42,6 +42,8 @@ The local development service defaults to port `22655`:
 
 - Platform: `http://localhost:22655/platform`
 - Health: `http://localhost:22655/health`
+
+Automation notifications default to QQ. Use `AUTOMATION_PUSH_CHANNEL=weixin-mobile` to switch new automation jobs back to WeChat. Configure `QQ_BOT_APP_ID` / `QQ_BOT_APP_SECRET` or runtime credential-file and recipient settings as shown in `.env.example`; never commit real credentials. Channel behavior is documented in [docs/system-overview.md](./docs/system-overview.md#automation-notification-channels).
 
 Run the standard verification gate before handing off changes:
 

@@ -16,8 +16,8 @@ import { enqueuePushJob } from "./push-queue.js";
  * （最新通知 job 为 failure）；manual 不通知；模板正文不跑模型；查询式决策，
  * 可安全重复调用（幂等键含 runId）。
  *
- * T-539 调整（设计 §7）：attention_items 是失败告知的服务拥有事实——无论微信
- * 偏好如何都写入并自动恢复；微信只是同一事项的提醒投影，受通知偏好 gate
+ * T-539 调整（设计 §7）：attention_items 是失败告知的服务拥有事实——无论通知
+ * 偏好如何都写入并自动恢复；QQ/微信只是同一事项的提醒投影，受通知偏好 gate
  * （失败提醒可关、恢复默认静默）。偏好不改变任务终态/失败事实/重试语义。
  */
 
@@ -181,11 +181,11 @@ export async function notifyAutomationRunTerminal(input: {
     `).get(input.taskId, scope.userId, scope.projectId, scope.instanceId) as { consecutive_failures: number } | undefined;
     const failures = Number(task?.consecutive_failures ?? 0);
     if (failures !== 1) {
-      // 连败非首条：不重复发微信，但去重更新既有 open 事项的计数与系统状态。
+      // 连败非首条：不重复提醒，但去重更新既有 open 事项的计数与系统状态。
       if (failures > 1) recordAutomationFailureAttention({ scope, taskId: input.taskId, runId: run.runId, errorCategory: run.errorCategory });
       return { notified: null, reason: `consecutive_failures_${failures}` };
     }
-    // 失败告知事实：无论微信偏好如何都写入（网页完整告知的事实源）。
+    // 失败告知事实：无论提醒偏好如何都写入（网页完整告知的事实源）。
     recordAutomationFailureAttention({ scope, taskId: input.taskId, runId: run.runId, errorCategory: run.errorCategory });
     const preferences = getNotificationPreferences(scope);
     if (!preferences.wechatFailureEnabled || !categoryEnabled(preferences.categories, "failure")) {

@@ -174,6 +174,7 @@ test("automation push hitting context_expired parks as awaiting_user with a defa
     userId: "automation-awaiting-user",
     instanceId: "invest-agent-automation-awaiting",
     source: "automation",
+    channel: "weixin-mobile",
     messageKind: "automation_summary",
     message: "复盘推送等待用户回到微信会话",
   });
@@ -195,6 +196,7 @@ test("automation awaiting_user job resumes and sends after the user conversation
     userId: "automation-resume-user",
     instanceId: "invest-agent-automation-resume",
     source: "automation",
+    channel: "weixin-mobile",
     messageKind: "automation_summary",
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
     message: "会话恢复后补投的复盘推送",
