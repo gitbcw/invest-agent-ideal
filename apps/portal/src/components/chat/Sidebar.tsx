@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { AlarmClock, BellRing, Check, ChevronDown, ChevronRight, Files, Folder, FolderPlus, MessageCircle, Package, PanelLeftClose, PanelLeftOpen, Pencil, Search, Settings, ShieldCheck, SquarePen, Tag, Trash2, X } from "lucide-react";
+import { AlarmClock, BarChart3, BellRing, Check, ChevronDown, ChevronRight, Files, Folder, FolderPlus, MessageCircle, Package, PanelLeftClose, PanelLeftOpen, Pencil, Search, Settings, ShieldCheck, SquarePen, Tag, Trash2, X } from "lucide-react";
 
 import type { ConversationListItem } from "./types";
 import { UserMenu } from "./UserMenu";
@@ -33,9 +33,10 @@ interface SidebarProps {
   onDropConversation: (conversation: ConversationListItem, labelId: string | null) => void;
   onDropConversationOrder: (conversation: ConversationListItem, target: ConversationListItem) => void;
   username: string;
-  activeDestination?: "automations" | "assets" | "strategies" | "patrol" | "workspace" | "attention" | "settings";
+  activeDestination?: "automations" | "assets" | "strategies" | "patrol" | "review" | "workspace" | "attention" | "settings";
   onOpenAutomations: () => void;
   onOpenAssets: () => void;
+  onOpenReview?: () => void;
   onOpenWorkspace?: () => void;
   onOpenAttention?: () => void;
   onOpenSettings?: () => void;
@@ -70,6 +71,7 @@ export function Sidebar({
   activeDestination,
   onOpenAutomations,
   onOpenAssets,
+  onOpenReview,
   onOpenWorkspace,
   onOpenAttention,
   onOpenSettings,
@@ -208,6 +210,15 @@ export function Sidebar({
               <>
                 <button
                   type="button"
+                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "review" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
+                  aria-label="复盘"
+                  title="复盘"
+                  onClick={onOpenReview}
+                >
+                  <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
                   className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "automations" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
                   aria-label="定时任务"
                   title="定时任务"
@@ -320,6 +331,14 @@ export function Sidebar({
               {typeof attentionCount === "number" && attentionCount > 0 ? (
                 <span className="ml-auto rounded-full bg-[#e5484d] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">{attentionCount > 99 ? "99+" : attentionCount}</span>
               ) : null}
+            </button>
+            <button
+              type="button"
+              className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "review" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
+              onClick={onOpenReview}
+            >
+              <BarChart3 size={16} strokeWidth={1.8} aria-hidden="true" />
+              复盘
             </button>
             <button
               type="button"

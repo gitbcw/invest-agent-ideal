@@ -1252,6 +1252,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         username={initialUser.username}
         onOpenAutomations={() => appNavigate("/automations")}
         onOpenAssets={() => appNavigate("/assets")}
+        onOpenReview={() => appNavigate("/review")}
         attentionCount={attentionCount}
         onOpenManual={() => appNavigate("/manual")}
         onOpenUsage={() => appNavigate("/usage")}

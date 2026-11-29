@@ -79,6 +79,7 @@ import {
   updateNotificationPreferences,
 } from "../services/attention-items.js";
 import { getAutomationTaskDetail } from "../services/automation-detail.js";
+import { getReviewRowDetail, getReviewTableRows, listReviewTables } from "../services/review-table.js";
 import { listProjectSkillPreviews } from "../services/agent-space/project-skills.js";
 import {
   clearMethodWorkingCopy,
@@ -197,6 +198,9 @@ const TYPES = {
   PREFERENCE_SET: "preference.set",
   ATTENTION_OPEN_CONVERSATION: "attention.open_conversation",
   ATTENTION_RESOLVE: "attention.resolve",
+  REVIEW_TABLES_LIST: "review.tables.list",
+  REVIEW_TABLE_GET: "review.table.get",
+  REVIEW_ROW_GET: "review.row.get",
   STATE_CANDIDATES_LIST: "state.candidates.list",
   STATE_CANDIDATE_APPROVE: "state.candidate.approve",
   STATE_CANDIDATE_REJECT: "state.candidate.reject",
@@ -327,7 +331,7 @@ function withProtocolVersion(response: PortalResponse, requested: string): Porta
 }
 
 function requiresCurrentProtocol(type: string, payload: any): boolean {
-  if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type === TYPES.AUTOMATION_DETAIL || type === TYPES.AUTOMATION_MIGRATE_LEGACY) return true;
+  if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type.startsWith("review.") || type === TYPES.AUTOMATION_DETAIL || type === TYPES.AUTOMATION_MIGRATE_LEGACY) return true;
   if (type !== TYPES.AUTOMATION_CREATE && type !== TYPES.AUTOMATION_UPDATE) return false;
   const hasLegacyAsset = payload && (Object.prototype.hasOwnProperty.call(payload, "sourceAsset") || Object.prototype.hasOwnProperty.call(payload, "asset"));
   const hasGenericFields = payload && ["instruction", "inputs", "output", "delivery"].some((field) => Object.prototype.hasOwnProperty.call(payload, field));
@@ -452,6 +456,27 @@ function usageLimit(message: { payload?: unknown }): number {
 
 function automationScope(scope: ConnectorScope) {
   return { userId: scope.userId, instanceId: scope.instanceId, projectId: scope.projectId };
+}
+
+/** review.* 载荷校验：参数错误转成失败响应，不落到运行时错误。 */
+function reviewArgs<T>(message: PortalEnvelope, read: () => T): { value: T; response?: undefined } | { value?: undefined; response: PortalResponse } {
+  try {
+    return { value: read() };
+  } catch (error) {
+    if (error instanceof AgentSpaceError) return { response: fail(message.type, message.requestId, error.code, error.message, false) };
+    throw error;
+  }
+}
+
+/** review.* 载荷里的可选日期范围；给了但格式不对直接拒绝，不静默忽略。 */
+function reviewRange(payload: any): { from?: string; to?: string } {
+  return { ...(payload?.from === undefined ? {} : { from: reviewDate(payload, "from") }), ...(payload?.to === undefined ? {} : { to: reviewDate(payload, "to") }) };
+}
+
+function reviewDate(payload: any, field: string): string {
+  const value = workspaceString(payload, field, { required: true, max: 10 });
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `${field} must be YYYY-MM-DD`);
+  return value;
 }
 
 /** 巡检页消息的 ruleType 白名单：只接受服务目录里 active 的规则类型。 */
@@ -667,7 +692,7 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
   if (requiresCurrentProtocol(message.type, message.payload) && message.protocolVersion !== PROTOCOL_VERSION) {
     return finish(fail(message.type, message.requestId, "PROTOCOL_VERSION_UNSUPPORTED", `命令 ${message.type} 需要协议 ${PROTOCOL_VERSION}`));
   }
-  if ((message.type.startsWith("asset.") || message.type.startsWith("automation.") || message.type.startsWith("method.") || message.type.startsWith("skill.") || message.type.startsWith("attention.") || message.type.startsWith("preference.")) && declaredScopeField(message.payload)) {
+  if ((message.type.startsWith("asset.") || message.type.startsWith("automation.") || message.type.startsWith("method.") || message.type.startsWith("skill.") || message.type.startsWith("attention.") || message.type.startsWith("preference.") || message.type.startsWith("review.")) && declaredScopeField(message.payload)) {
     return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "scope and workspace path must come from the registered connector"));
   }
   if (message.type === TYPES.CONVERSATION_CANCEL && declaredScopeField(message.payload)) {
@@ -1852,6 +1877,32 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         throw error;
       }
     }
+    // ---------- review.*（T-823 复盘可视化；只读，scope 一律来自注册 connector） ----------
+
+    case TYPES.REVIEW_TABLES_LIST: {
+      const s = automationScope(scope);
+      return finish(ok(message.type, message.requestId, { tables: await listReviewTables(s) }));
+    }
+    case TYPES.REVIEW_TABLE_GET: {
+      const s = automationScope(scope);
+      const args = reviewArgs(message, () => ({ taskId: workspaceString(message.payload, "taskId", { required: true, max: 200 })!, range: reviewRange(message.payload) }));
+      if (args.response) return finish(args.response);
+      const slice = await getReviewTableRows(s, args.value.taskId, args.value.range);
+      if (!slice) return finish(fail(message.type, message.requestId, "REVIEW_TABLE_NOT_FOUND", args.value.taskId));
+      return finish(ok(message.type, message.requestId, slice));
+    }
+    case TYPES.REVIEW_ROW_GET: {
+      const s = automationScope(scope);
+      const args = reviewArgs(message, () => ({
+        taskId: workspaceString(message.payload, "taskId", { required: true, max: 200 })!,
+        date: reviewDate(message.payload, "date"),
+        name: workspaceString(message.payload, "name", { required: true, max: 100 })!,
+      }));
+      if (args.response) return finish(args.response);
+      const detail = await getReviewRowDetail(s, args.value.taskId, args.value.date, args.value.name);
+      if (!detail) return finish(fail(message.type, message.requestId, "REVIEW_ROW_NOT_FOUND", `${args.value.date} ${args.value.name}`));
+      return finish(ok(message.type, message.requestId, detail));
+    }
     case TYPES.STATE_CANDIDATES_LIST: {
       const s = automationScope(scope);
       const includeHistory = message.payload?.includeHistory === true;
@@ -1995,7 +2046,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

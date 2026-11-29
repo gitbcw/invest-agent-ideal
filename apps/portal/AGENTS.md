@@ -14,6 +14,7 @@ Do not import runtime internals or turn Portal into a second investment runtime.
 - The web UI cannot edit, rename, move or delete workspace files. Users request file changes through the AI conversation.
 - Browser read-only access is not the AI filesystem boundary. Runtime write controls belong to `invest-agent-ideal`.
 - The right rail starts closed, remains resizable, and must preserve open tabs across collapse/expand. Artifact-open state is a one-shot request, not persistent selected-file state.
+- The review page (`/review`) is a read-only derived view of workbook-backed automation tasks. It never writes, never guesses a number the workbook does not contain (rows whose layout differs from the header stay partly empty and are flagged), and keeps ECharts in a lazy chunk loaded only on that page.
 
 ## Engineering Rules
 

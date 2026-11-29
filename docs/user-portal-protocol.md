@@ -96,6 +96,9 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 | `automation.run.get` | relay -> connector | `{ runId }` | one scoped run |
 | `automation.asset.get` | relay -> connector | `{ assetId }` | task asset descriptor and base64 |
 | `automation.continue_in_chat` | relay -> connector | `{ runId }` | a new conversation bound to the run |
+| `review.tables.list` | relay -> connector | `{}` | `{ tables: ReviewTableSummary[] }`；当前 scope 下 update 模式、目标为 xlsx 的自动化任务及其全部月度工作簿（不含行数据） |
+| `review.table.get` | relay -> connector | `{ taskId, from?, to? }`；日期 `YYYY-MM-DD`，缺省取最近 30 个交易日 | `ReviewTableSlice`：范围内的日期与行（只带数值列）；任务不存在 `REVIEW_TABLE_NOT_FOUND` |
+| `review.row.get` | relay -> connector | `{ taskId, date, name }` | `ReviewRowDetail`：单行的文本列、布局不一致行的原始单元格与来源；不存在 `REVIEW_ROW_NOT_FOUND` |
 | `asset.folder.list` | relay -> connector | `{}` | `{ items: UserAssetFolderDescriptor[] }` |
 | `asset.folder.create` | relay -> connector | `{ name, parentFolderId? }` | folder descriptor |
 | `asset.folder.rename` | relay -> connector | `{ folderId, name }` | folder descriptor；同级名称按不区分大小写唯一 |
@@ -104,6 +107,15 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 | `asset.convert_to_xlsx` | relay -> connector | `{ assetId, expectedVersionId, confirmed: true, idempotencyKey }` | 同一 `assetId` 上新增格式化 XLSX 版本；保留 CSV 历史版本与自动化绑定 |
 
 注册时的 capability label 还包含 `conversation.sync` 和 `conversation.attachments`，它们描述镜像/附件能力，不代表存在同名 command。对接方不得发送表中没有列出的 `conversation.sync` command。
+
+### Review Table Contract（T-823）
+
+`review.*` 是复盘工作簿的只读派生视图，三个命令都只接受上表列出的参数；scope 与路径一律来自注册 connector，payload 带任何 scope 字段即 `INVALID_REQUEST`。
+
+- 事实源是工作簿本身（按月 rollover 的 xlsx 资产当前版本），服务端不建表、不回填；资产追加行产生新版本，解析结果按 versionId 缓存并随之失效。
+- 列角色由表头文字推断并以归一化表头为键（`values` / `texts` 的键）。数值列在前、文本列在后；`序号`、日期、名称、代码列不进入 `columns`。
+- 布局与表头不一致的行只还原日期、名称和首个数值列，其余为 `null`，`flags` 含 `layout_mismatch`，原始单元格保留在 `row.get` 的 `raw` 里。数值无法解析、缺失标记、角色冲突等同理记入 `quality.issues`，宁可留空不猜。
+- 同一日期同一名称跨月重复时只留一行：先看文件月份与日期是否一致，再看布局是否一致，最后取靠后的工作簿。
 
 ## Conversation Contract
 

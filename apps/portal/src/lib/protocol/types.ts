@@ -765,6 +765,89 @@ export interface DashboardSnapshotResult {
   recentConversationCount?: number;
 }
 
+/**
+ * 复盘表读模型（T-823）。工作簿是事实源，这里是它的派生视图：数值列与文本列都以
+ * 归一化表头为键；行数据默认只带数值，文本在点开某一行时再取。
+ */
+export interface ReviewColumn {
+  key: string;
+  label: string;
+  role: "number" | "text" | "code" | "dimension";
+  unit: string | null;
+}
+
+export type ReviewQualityIssueKind =
+  | "layout_mismatch"
+  | "unparsed_number"
+  | "missing_values"
+  | "role_conflict"
+  | "skipped_rows"
+  | "parse_failed";
+
+export interface ReviewQualityIssue {
+  kind: ReviewQualityIssueKind;
+  column: string | null;
+  count: number;
+  samples: string[];
+}
+
+export interface ReviewQuality {
+  totalRows: number;
+  flaggedRows: number;
+  noteRows: number;
+  issues: ReviewQualityIssue[];
+  duplicatesRemoved: Array<{ date: string; name: string }>;
+  mergedNames: Array<{ from: string; to: string }>;
+}
+
+export interface ReviewTableSummary {
+  task: {
+    taskId: string;
+    name: string;
+    status: string;
+    schedule: string | null;
+    fileNamePattern: string | null;
+  };
+  workbooks: Array<{
+    assetId: string;
+    versionId: string | null;
+    fileName: string | null;
+    sheet: string | null;
+    headerRow: number | null;
+    rows: number;
+    error: string | null;
+  }>;
+  columns: ReviewColumn[];
+  dates: string[];
+  quality: ReviewQuality;
+}
+
+export interface ReviewRowSummary {
+  date: string;
+  name: string;
+  code: string | null;
+  values: Record<string, number | null>;
+  flags: string[];
+}
+
+export interface ReviewTableSlice {
+  from: string;
+  to: string;
+  dates: string[];
+  rows: ReviewRowSummary[];
+  truncated: boolean;
+}
+
+export interface ReviewRowDetail extends ReviewRowSummary {
+  texts: Record<string, string>;
+  raw: string[] | null;
+  source: { fileName: string; sheet: string; row: number };
+}
+
+export interface ReviewTablesListResult {
+  tables: ReviewTableSummary[];
+}
+
 export type RegisterEnvelope = PortalEnvelope<ConnectorRegisterPayload>;
 export type RegisterResponse = PortalResponse<ConnectorRegisterResult>;
 export type HeartbeatEnvelope = PortalEnvelope<ConnectorHeartbeatPayload>;

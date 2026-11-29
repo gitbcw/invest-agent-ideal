@@ -110,6 +110,8 @@ export type PortalErrorCode =
   | "AGENT_SPACE_UNSUPPORTED"
   | "ATTENTION_NOT_FOUND"
   | "STATE_CANDIDATE_NOT_FOUND"
+  | "REVIEW_TABLE_NOT_FOUND"
+  | "REVIEW_ROW_NOT_FOUND"
   | "AUTOMATION_BATCH_INVALID"
   | "AUTOMATION_INVALID_CURSOR"
   | "AUTOMATION_DATA_CORRUPT"
@@ -247,6 +249,11 @@ export const PORTAL_TYPES = {
   STATE_CANDIDATES_LIST: "state.candidates.list",
   STATE_CANDIDATE_APPROVE: "state.candidate.approve",
   STATE_CANDIDATE_REJECT: "state.candidate.reject",
+  // Review tables (T-823): read model derived from workbook-backed automation
+  // tasks. Numbers travel without texts; texts are fetched on drill-down.
+  REVIEW_TABLES_LIST: "review.tables.list",
+  REVIEW_TABLE_GET: "review.table.get",
+  REVIEW_ROW_GET: "review.row.get",
   // Retained only so old route modules can return a deterministic disabled
   // response during the Portal read-only migration. The connector no longer
   // advertises or handles these commands.

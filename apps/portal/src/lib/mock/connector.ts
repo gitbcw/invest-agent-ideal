@@ -32,6 +32,7 @@ import {
   type PortalResponse
 } from "@/lib/protocol";
 import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fixtures";
+import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
@@ -295,6 +296,22 @@ export class MockConnector {
       case PORTAL_TYPES.ARTIFACT_DELETE_CONFIRM:
         this.handleDeleteConfirm(env);
         break;
+      case PORTAL_TYPES.REVIEW_TABLES_LIST:
+        this.sendResponse(env.type, env.requestId, { tables: buildMockReviewTables() });
+        break;
+      case PORTAL_TYPES.REVIEW_TABLE_GET:
+        this.sendResponse(env.type, env.requestId, mockReviewRows(env.payload as { from?: string; to?: string }));
+        break;
+      case PORTAL_TYPES.REVIEW_ROW_GET: {
+        const payload = env.payload as { date: string; name: string };
+        const detail = mockReviewRow(payload.date, payload.name);
+        if (!detail) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "REVIEW_ROW_NOT_FOUND", message: "没有这一行", retryable: false });
+          break;
+        }
+        this.sendResponse(env.type, env.requestId, detail);
+        break;
+      }
       default:
         this.options.onLog?.(`[mock:${this.options.scenario}] unknown type ${env.type}`);
     }

@@ -22,7 +22,7 @@ import {
   conversationNavigationUrl
 } from "@/components/chat/conversation-navigation";
 
-type PortalSection = "automations" | "assets" | "strategies" | "workspace" | "attention" | "settings";
+type PortalSection = "automations" | "assets" | "strategies" | "workspace" | "attention" | "settings" | "review";
 // Reuse the chat page's actual sidebar, including its conversation list and
 // account actions, rather than maintaining a second navigation implementation.
 export function PortalSidebar({ active }: { active: PortalSection }) {
@@ -143,6 +143,7 @@ export function PortalSidebar({ active }: { active: PortalSection }) {
     username={username}
     onOpenAutomations={() => appNavigate("/automations")}
     onOpenAssets={() => appNavigate("/assets")}
+    onOpenReview={() => appNavigate("/review")}
     onOpenWorkspace={() => appNavigate("/workspace")}
     onOpenAttention={() => appNavigate("/attention")}
     onOpenSettings={() => appNavigate("/settings")}
