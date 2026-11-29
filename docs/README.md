@@ -96,8 +96,9 @@ This directory keeps current, agent-useful knowledge small and navigable. Start 
 
 The pre-cutover candidate description in the Mastra documents is historical.
 The active production baseline branch is `main` (promoted from
-`feat/mastra-migration` on 2026-08-28; the migration worktree is now archived
-as `legacy/pre-mastra`): PM2 `invest-agent-mastra`, runtime
+`feat/mastra-migration` on 2026-08-28; the pre-Mastra old-system line is
+archived as the tag `archive/pre-mastra`, formerly the branch
+`legacy/pre-mastra`): PM2 `invest-agent-mastra`, runtime
 `/home/claude/invest-agent-mastra`, port `23655`, with `mastra-portal` on
 `23657/23658`. Use the current production facts above for deployment and
 diagnosis; preserve production `.env`, SQLite, Workspaces, reviews, state, and

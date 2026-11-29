@@ -61,7 +61,7 @@ autossh -M 0 -N \
 
 ## 2. 版本基线
 
-  - `main` 是当前维护与生产发布基线（2026-08-28 由 `feat/mastra-migration` 晋升）；旧系统线归档为 `legacy/pre-mastra`。
+  - `main` 是当前维护与生产发布基线（2026-08-28 由 `feat/mastra-migration` 晋升）；旧系统线归档为标签 `archive/pre-mastra`（原分支 `legacy/pre-mastra`）。
 - `codex/volcano-snapshot-*`、冻结标签和历史 reconciliation 分支只用于审计、比较和回滚，不继续修复、不整体 merge 回 `main`。
 - 普通发布从 `/Users/combo/MyFile/projects/invest-agent-ideal-mastra` 的已审阅、已提交 `main` 执行，且 `HEAD` 必须解析为已提交的 Git 对象。
 - 火山云运行代码始终以最近一次从该分支已提交 worktree 完成的发布为准；`111`、`dyk`、`mg` 的历史 Workspace 备份与迁移证据见 `docs/workspace-compatibility.md`。兼容模型 v2 起，`ready` 允许存在尚未采用的 `template_updates`。
