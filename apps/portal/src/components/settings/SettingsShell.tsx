@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw, Settings as SettingsIcon, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { WechatBindingPanel } from "./WechatBindingPanel";
+import { QqBindingPanel } from "./QqBindingPanel";
 import { activateAutomation, fetchAutomations, pauseAutomation, updateAutomation } from "@/components/automation/api";
 import type { AutomationTask } from "@/lib/protocol";
 
@@ -257,7 +258,7 @@ export function SettingsShell() {
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#304936]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#dcecdf] text-xs text-[#52705f]">2</span>新建定时任务的结果</div>
                 </div>
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#dce7dd] bg-white px-3 py-3">
-                  <span className="text-xs font-medium text-[#303632]">默认发送结果通知（通道默认为 QQ，可由管理员配置）</span>
+                  <span className="text-xs font-medium text-[#303632]">默认发送结果通知（已绑定 QQ 走 QQ，未绑定走微信）</span>
                   <input
                     type="checkbox"
                     className="h-4 w-8 shrink-0 accent-[#52705f]"
@@ -326,8 +327,15 @@ export function SettingsShell() {
           )}
           <section className="flex max-w-2xl flex-col gap-3 rounded-lg border border-[#dfe3df] bg-white p-5">
             <div>
+              <h2 className="text-sm font-semibold">QQ 绑定</h2>
+              <p className="mt-1 text-xs text-[#7a827c]">绑定后，自动化任务的结果与提醒发到你的 QQ</p>
+            </div>
+            <QqBindingPanel />
+          </section>
+          <section className="flex max-w-2xl flex-col gap-3 rounded-lg border border-[#dfe3df] bg-white p-5">
+            <div>
               <h2 className="text-sm font-semibold">微信绑定</h2>
-              <p className="mt-1 text-xs text-[#7a827c]">绑定后，复盘与盯盘推送直接发到你的微信</p>
+              <p className="mt-1 text-xs text-[#7a827c]">未绑定 QQ 时，自动化通知发到你的微信；这里也是微信对话通道</p>
             </div>
             <WechatBindingPanel />
           </section>

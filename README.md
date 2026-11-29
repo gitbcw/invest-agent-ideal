@@ -1,6 +1,6 @@
 # Invest Agent
 
-Invest Agent is a Portal-first investment decision assistant with QQ as the default automation-notification channel and WeChat as a lightweight conversation channel and optional push channel. Each user has one assistant scope carrying holdings, watchlist, strategy, plans, review artifacts, and investment-method Skills.
+Invest Agent is a Portal-first investment decision assistant. Automation notifications go to QQ for users who bind QQ in Portal settings and to WeChat otherwise; WeChat is also a lightweight conversation channel. Each user has one assistant scope carrying holdings, watchlist, strategy, plans, review artifacts, and investment-method Skills.
 
 The runtime deliberately separates reasoning from deterministic execution:
 
@@ -43,7 +43,7 @@ The local development service defaults to port `22655`:
 - Platform: `http://localhost:22655/platform`
 - Health: `http://localhost:22655/health`
 
-Automation notifications default to QQ. Use `AUTOMATION_PUSH_CHANNEL=weixin-mobile` to switch new automation jobs back to WeChat. Configure `QQ_BOT_APP_ID` / `QQ_BOT_APP_SECRET` or runtime credential-file and recipient settings as shown in `.env.example`; never commit real credentials. Channel behavior is documented in [docs/system-overview.md](./docs/system-overview.md#automation-notification-channels).
+Automation notifications go to QQ for users who bind QQ in Portal settings (`/settings`, a QR scan that creates a bot owned by the scanning QQ account) and fall back to WeChat for everyone else. Use `AUTOMATION_PUSH_CHANNEL=weixin-mobile` to force all new automation jobs onto WeChat. Admin-managed shared bots need `QQ_BOT_APP_ID` / `QQ_BOT_APP_SECRET` (or a runtime credential file) plus an explicit recipient mapping, as shown in `.env.example`; never commit real credentials. Channel behavior is documented in [docs/system-overview.md](./docs/system-overview.md#automation-notification-channels).
 
 Run the standard verification gate before handing off changes:
 

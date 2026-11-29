@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { loadQqBinding } from "./qq-binding-store.js";
 
 const DEFAULT_CREDENTIALS_PATH = "/Users/combo/MyFile/my-data/combo-ai-os/.dsh-home/.credentials.yaml";
 const TEXT_CHUNK_LIMIT = 5000;
@@ -77,7 +78,12 @@ function stateOpenid(statePath: string, credentialOpenid?: string): string | und
   return undefined;
 }
 
-function resolveConfig(userId: string, env: NodeJS.ProcessEnv): QqBotConfig {
+function resolveConfig(userId: string, env: NodeJS.ProcessEnv, scope?: { instanceId?: string }): QqBotConfig {
+  // 用户在设置页扫码绑定的专属机器人优先；未绑定回落到管理员配置的共享凭据。
+  const binding = scope?.instanceId ? loadQqBinding({ userId, instanceId: scope.instanceId }) : null;
+  if (binding && binding.userId === userId) {
+    return { appId: binding.appId, appSecret: binding.appSecret, userOpenid: binding.userOpenid };
+  }
   const credentialsPath = env.QQ_BOT_CREDENTIALS_PATH?.trim() || DEFAULT_CREDENTIALS_PATH;
   let appId = env.QQ_BOT_APP_ID?.trim();
   let appSecret = env.QQ_BOT_APP_SECRET?.trim();
@@ -143,15 +149,34 @@ export function chunkQqText(text: string): string[] {
   return chunks.length > 0 ? chunks : [text];
 }
 
+/**
+ * 该 scope 是否有可用的 QQ 收件人，automation 通知据此选通道：
+ * 1) 用户在设置页扫码绑定的专属机器人；
+ * 2) 管理员经 QQ_BOT_USER_OPENID_MAP / QQ_BOT_USER_OPENID 明确指定的共享收件人。
+ * 凭据文件自带的 openid 不算——那会把所有用户的通知发到同一个 QQ。只读配置，不发网络请求。
+ */
+export function hasQqRecipient(scope: { userId: string; instanceId?: string }, env: NodeJS.ProcessEnv = process.env): boolean {
+  const binding = scope.instanceId ? loadQqBinding({ userId: scope.userId, instanceId: scope.instanceId }) : null;
+  if (binding && binding.userId === scope.userId) return true;
+  if (!configuredOpenid(scope.userId, env)) return false;
+  try {
+    resolveConfig(scope.userId, env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendQqTextMessage(input: {
   userId: string;
+  instanceId?: string;
   message: string;
   sentChunks?: number;
 }, options: QqSendOptions = {}): Promise<QqDeliveryResult> {
   const sentChunks = input.sentChunks ?? 0;
   let config: QqBotConfig;
   try {
-    config = resolveConfig(input.userId, options.env ?? process.env);
+    config = resolveConfig(input.userId, options.env ?? process.env, input);
   } catch (error) {
     return {
       ok: false,

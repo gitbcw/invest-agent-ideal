@@ -8,7 +8,7 @@ import { hasActiveWeixinComplexTask } from "../channels/weixin-activity.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";
 import { recordWeixinDeliveryAttempt, type WeixinDeliveryResult } from "./weixin-delivery.js";
 import { recordDeliveryFallbackAttention, resolveDeliveryFallbackAttentionByRun } from "./attention-items.js";
-import type { QqDeliveryResult } from "../channels/qq-bot.js";
+import { hasQqRecipient, type QqDeliveryResult } from "../channels/qq-bot.js";
 
 export type PushBackend = "mastra";
 export type PushChannel = "weixin-mobile" | "qq";
@@ -65,15 +65,22 @@ const AUTOMATION_PUSH_VALIDITY_MS = Number.isFinite(envAutomationValidityMs) && 
   ? envAutomationValidityMs
   : 24 * 60 * 60 * 1000;
 
+/**
+ * automation 通知的通道（T-824，2026-11-29）：管理员可用
+ * AUTOMATION_PUSH_CHANNEL=weixin-mobile 强制全部走微信；否则该 scope 有可用 QQ
+ * 收件人（设置页扫码绑定，或管理员显式指定的共享收件人）时走 QQ，未绑定回落微信。
+ */
 export function resolvePushChannel(
   source: string | undefined,
   explicitChannel?: PushChannel,
   env: NodeJS.ProcessEnv = process.env,
+  qqRecipient?: boolean,
 ): PushChannel {
   if (explicitChannel) return explicitChannel;
   if (source !== "automation") return "weixin-mobile";
   const configured = env.AUTOMATION_PUSH_CHANNEL?.trim().toLowerCase();
-  return configured === "weixin-mobile" || configured === "wechat" ? "weixin-mobile" : "qq";
+  if (configured === "weixin-mobile" || configured === "wechat") return "weixin-mobile";
+  return qqRecipient ? "qq" : "weixin-mobile";
 }
 
 export async function enqueuePushJob(input: PushJobInput) {
@@ -82,12 +89,15 @@ export async function enqueuePushJob(input: PushJobInput) {
     if (existing) return existing;
   }
   const now = new Date().toISOString();
-  const channel = resolvePushChannel(input.source, input.channel);
-  const record = {
-    id: randomUUID(),
+  const scope = {
     userId: input.userId || DEFAULT_USER_ID,
     projectId: input.projectId || DEFAULT_PROJECT_ID,
     instanceId: input.instanceId || DEFAULT_INSTANCE_ID,
+  };
+  const channel = resolvePushChannel(input.source, input.channel, process.env, hasQqRecipient(scope));
+  const record = {
+    id: randomUUID(),
+    ...scope,
     channel,
     backend: input.backend || "mastra",
     source: input.source || "scheduler",

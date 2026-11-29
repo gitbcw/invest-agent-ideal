@@ -103,7 +103,7 @@ test("first scheduled failure enqueues exactly one automation_failure job with t
   assert.equal(job.message_kind, "automation_failure");
   assert.equal(job.idempotency_key, `automation:${task.taskId}:failure:${result.run.runId}`);
   assert.equal(job.source, "automation");
-  assert.equal(job.channel, "qq", "automation failure reminders default to QQ");
+  assert.equal(job.channel, "weixin-mobile", "automation failure reminders fall back to WeChat when the user has no QQ recipient");
   assert.equal(job.origin_task_key, task.taskId);
   assert.equal(job.origin_run_id, null, "notify job must not attach originRunId (delivery_status semantics belong to summary jobs)");
   assert.equal(job.user_id, baseScope.userId);

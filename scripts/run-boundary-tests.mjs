@@ -10,6 +10,7 @@ const boundaryTests = [
   "scripts/route-uniqueness-smoke.mjs",
   "scripts/platform-investment-state-smoke.mjs",
   "scripts/offline-runtime-smoke.mjs",
+  "scripts/qq-binding-route-smoke.mjs",
 ];
 
 const results = await Promise.all(boundaryTests.map(runBoundaryTest));

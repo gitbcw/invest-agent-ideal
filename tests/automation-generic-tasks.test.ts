@@ -808,7 +808,7 @@ test("generic runner pushes idempotently and does not commit malformed output", 
   const pushCount = (await import("../src/db/index.js")).sqlite.prepare("SELECT COUNT(*) AS count FROM push_jobs WHERE idempotency_key = ?").get(`automation:${pushed.run.runId}:delivery`) as { count: number };
   assert.equal(pushCount.count, 1);
   const pushQueue = await import("../src/services/push-queue.js");
-  assert.equal((await pushQueue.getPushJob(pushed.run.pushJobId!))?.channel, "qq", "automation summaries default to QQ");
+  assert.equal((await pushQueue.getPushJob(pushed.run.pushJobId!))?.channel, "weixin-mobile", "automation summaries fall back to WeChat when the user has no QQ recipient");
   await pushQueue.processDuePushJobs(async () => true, { limit: 20 });
   const delivered = await automation.getAutomationTaskRun({ ...scope, runId: pushed.run.runId });
   assert.equal(delivered?.deliveryStatus, "sent");

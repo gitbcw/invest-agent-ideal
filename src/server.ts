@@ -16,6 +16,7 @@ import { assertPlatformPartnerKeySafety, autoStartPlatformWeixinListeners, proje
 import { ensureBuiltInIndicatorDefinitions } from "./handlers/indicator-definitions.js";
 import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
 import { sendQqTextMessage } from "./channels/qq-bot.js";
+import { QqBindSessions } from "./channels/qq-bind-session.js";
 import { ensureBuiltInAiProjects } from "./platform/project-registry.js";
 import { DEFAULT_PROJECT_ID, instanceIdFromRequest, userIdFromRequest } from "./lib/user-context.js";
 import { ensureDefaultProjectForUser } from "./platform/project-registry.js";
@@ -51,7 +52,7 @@ async function sendPushJob(job: {
       : { ok: false, reason: "wechat_api_error", errorMessage: "offline mode blocks external delivery" };
   }
   if (job.channel === "qq") {
-    return sendQqTextMessage({ userId: job.userId, message: job.message, sentChunks: job.sentChunks ?? 0 });
+    return sendQqTextMessage({ userId: job.userId, instanceId: job.instanceId, message: job.message, sentChunks: job.sentChunks ?? 0 });
   }
   if (job.instanceId) {
     try {
@@ -81,7 +82,7 @@ export function stopPushQueueWorker() {
   pushQueueInterval = null;
 }
 
-export async function createServer() {
+export async function createServer(options: { qqBindSessions?: QqBindSessions } = {}) {
   assertServiceAuthConfiguration();
 async function resolveWizardScope(query: { instanceId?: string; userId?: string }): Promise<{ userId: string; projectId: string; instanceId: string }> {
   let userId = query.userId?.trim() || "";
@@ -273,6 +274,34 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
       const { config } = await import("./lib/config.js");
       clearWeixinAccounts(path.join(config.weixin.stateDir, "project-weixin", scope.instanceId.replace(/[^a-zA-Z0-9_-]/g, "-")));
       return { ok: true, unbound: true };
+    },
+  );
+
+  // 用户侧 QQ 绑定（T-824，2026-11-29）：设置页扫码即绑定——腾讯官方「扫码连接」
+  // 当场为该用户创建专属机器人，凭据落盘到实例 stateDir，只发给扫码人本人。
+  // 状态形状与 /api/wechat/binding 一致，Portal 面板共用同一套轮询契约。
+  // 会话管理器可注入，边界冒烟用替身覆盖完整路径而不触达腾讯。
+  const qqBindSessions = options.qqBindSessions ?? new QqBindSessions();
+  type QqBindingQuery = { Querystring: { instanceId?: string; userId?: string } };
+  app.get<QqBindingQuery>(
+    "/api/qq/binding",
+    async (request) => ({ ok: true, ...qqBindSessions.state(await resolveWizardScope(request.query)) }),
+  );
+  app.post<QqBindingQuery>(
+    "/api/qq/binding/qrcode",
+    async (request, reply) => {
+      if (isOfflineMode()) {
+        return reply.status(503).send({ ok: false, error: "offline mode blocks QQ binding" });
+      }
+      return { ok: true, ...(await qqBindSessions.start(await resolveWizardScope(request.query))) };
+    },
+  );
+  app.delete<QqBindingQuery>(
+    "/api/qq/binding",
+    async (request) => {
+      const scope = await resolveWizardScope(request.query);
+      qqBindSessions.clear(scope);
+      return { ok: true, unbound: true, ...qqBindSessions.state(scope) };
     },
   );
 

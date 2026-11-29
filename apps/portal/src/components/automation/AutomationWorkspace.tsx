@@ -2078,7 +2078,7 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
                     发送执行结果通知
                   </span>
                   <span className="mt-1 block text-xs leading-5 text-[#7b887e]">
-                    开启后，任务完成时会通过通知通道发送结果摘要（默认 QQ）。
+                    开启后，任务完成时会发送结果摘要（已绑定 QQ 走 QQ，否则走微信）。
                   </span>
                   <span className="mt-1 block text-[11px] leading-5 text-[#8a958c]">
                     关闭设置页的提醒不会改变这里的任务配置，也不会删除网页端运行结果。

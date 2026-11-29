@@ -3,6 +3,7 @@
 - 依据：T-477 研究结论（`data/error-analysis/2026-09-06-t477-automation-failure-stages-and-degradation.md` §4-C1）。E2 稳定期 45 起 failed run 关联推送 0 条，scheduled 失败对用户完全静默，发现延迟 p50 24h+。
 - 状态：已实现（2026-09-06）。本文既是实现方案也是通知契约（消费/诊断/验收时以本文为准）。
 - 通道更新（2026-11-28，T-824）：下文历史字段与偏好名保留 `wechat` 兼容命名；新建自动化通知 job 默认 `channel=qq`，可经 `AUTOMATION_PUSH_CHANNEL=weixin-mobile` 切回微信。QQ 不使用微信的会话窗口挂起/恢复机制；运行时配置见 [system-overview.md](./system-overview.md#automation-notification-channels)。
+- 通道更新（2026-11-29，T-824）：自动化通知改为按用户选通道——该用户已在设置页扫码绑定 QQ（或管理员为其显式指定了 QQ 收件人）时 `channel=qq`，未绑定回落 `channel=weixin-mobile`；`AUTOMATION_PUSH_CHANNEL=weixin-mobile` 仍可强制全部走微信。已入队的 job 保留其持久化通道。
 
 ## 1. 目标与非目标
 

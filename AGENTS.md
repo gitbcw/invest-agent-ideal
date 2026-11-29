@@ -1,6 +1,6 @@
 # Invest Agent 开发 Agent 入口
 
-Invest Agent 是一个网页端（Portal）优先的投资决策助手，自动化通知默认走 QQ 官方 Bot（可配置回微信），微信仍承担轻量沟通渠道。本文件只保留开发 Agent 必须始终遵守的项目红线；当前文档索引见 [docs/README.md](docs/README.md)，需要项目事实或领域契约时再按索引查找。
+Invest Agent 是一个网页端（Portal）优先的投资决策助手，自动化通知对已在设置页绑定 QQ 的用户走 QQ 官方 Bot、其余走微信（管理员可强制全部走微信），微信仍承担轻量沟通渠道。本文件只保留开发 Agent 必须始终遵守的项目红线；当前文档索引见 [docs/README.md](docs/README.md)，需要项目事实或领域契约时再按索引查找。
 
 ## Agent-first 上下文入口
 

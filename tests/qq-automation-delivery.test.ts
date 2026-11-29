@@ -11,6 +11,11 @@ process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(root, "automation.db");
 process.env.WORKSPACE_ROOT = path.join(root, "workspaces");
 process.env.RUNTIME_DATA_ROOT = path.join(root, "runtime");
+process.env.QQ_BOT_BINDING_DIR = path.join(root, "qq-binding");
+// 测试进程保持封闭：不读开发机上的真实 QQ 配置。
+for (const name of ["QQ_BOT_APP_ID", "QQ_BOT_APP_SECRET", "QQ_BOT_CREDENTIALS_PATH", "QQ_BOT_STATE_PATH", "QQ_BOT_USER_OPENID", "QQ_BOT_USER_OPENID_MAP"]) {
+  delete process.env[name];
+}
 
 let closeDatabase: (() => void) | undefined;
 
@@ -37,13 +42,15 @@ function envWithCredentials(appId: string): NodeJS.ProcessEnv {
   };
 }
 
-test("automation defaults to QQ while explicit WeChat and non-automation channels remain supported", async () => {
+test("automation notifications use QQ only with a recipient, and let admins force WeChat", async () => {
   const { resolvePushChannel } = await import("../src/services/push-queue.js");
-  assert.equal(resolvePushChannel("automation", undefined, {}), "qq");
-  assert.equal(resolvePushChannel("automation", undefined, { AUTOMATION_PUSH_CHANNEL: "wechat" }), "weixin-mobile");
-  assert.equal(resolvePushChannel("automation", undefined, { AUTOMATION_PUSH_CHANNEL: "weixin-mobile" }), "weixin-mobile");
-  assert.equal(resolvePushChannel("automation", "weixin-mobile", {}), "weixin-mobile");
-  assert.equal(resolvePushChannel("scheduler", undefined, {}), "weixin-mobile");
+  assert.equal(resolvePushChannel("automation", undefined, {}, true), "qq");
+  assert.equal(resolvePushChannel("automation", undefined, {}, false), "weixin-mobile", "an unbound scope falls back to WeChat");
+  assert.equal(resolvePushChannel("automation", undefined, {}, undefined), "weixin-mobile");
+  assert.equal(resolvePushChannel("automation", undefined, { AUTOMATION_PUSH_CHANNEL: "wechat" }, true), "weixin-mobile");
+  assert.equal(resolvePushChannel("automation", undefined, { AUTOMATION_PUSH_CHANNEL: "weixin-mobile" }, true), "weixin-mobile");
+  assert.equal(resolvePushChannel("automation", "qq", {}, false), "qq", "an explicit channel wins");
+  assert.equal(resolvePushChannel("scheduler", undefined, {}, true), "weixin-mobile");
 });
 
 test("QQ sender uses the official token and C2C message APIs with a per-user recipient", async () => {
@@ -159,11 +166,28 @@ test("missing QQ configuration is a permanent delivery failure and never calls t
   assert.equal(calls, 0);
 });
 
-test("automation queue jobs default to QQ, bypass WeChat attempt accounting, and keep configurable delivery", async () => {
+test("automation queue jobs go to QQ only for bound scopes, fall back to WeChat otherwise, and honour the admin override", async () => {
   const { enqueuePushJob, getPushJob, processDuePushJobs } = await import("../src/services/push-queue.js");
+  const { saveQqBinding } = await import("../src/channels/qq-binding-store.js");
   const { db } = await import("../src/db/index.js");
   const { weixinDeliveryAttempts } = await import("../src/db/schema.js");
+  const { eq } = await import("drizzle-orm");
+  // 全量测试共用一个进程，其它文件可能留下通道覆盖值；本用例结束后原样还回去。
+  const previousChannel = process.env.AUTOMATION_PUSH_CHANNEL;
+  delete process.env.AUTOMATION_PUSH_CHANNEL;
 
+  const unboundJob = await enqueuePushJob({
+    userId: "queue-plain-user",
+    instanceId: "queue-plain-instance",
+    source: "automation",
+    message: "未绑定回落微信",
+  });
+  assert.equal(unboundJob.channel, "weixin-mobile");
+
+  saveQqBinding(
+    { userId: "queue-qq-user", instanceId: "queue-qq-instance" },
+    { appId: "queue-qq-app", appSecret: "queue-qq-secret", userOpenid: "queue-qq-openid" },
+  );
   const qqJob = await enqueuePushJob({
     userId: "queue-qq-user",
     instanceId: "queue-qq-instance",
@@ -173,25 +197,33 @@ test("automation queue jobs default to QQ, bypass WeChat attempt accounting, and
   assert.equal(qqJob.channel, "qq");
   const channels: string[] = [];
   const outcome = await processDuePushJobs(async (job) => {
-    channels.push(job.channel);
+    channels.push(`${job.channel}:${job.message}`);
     return { ok: true as const, reason: "sent" as const, sentChunks: 1 };
   });
-  assert.equal(outcome.sent, 1);
-  assert.deepEqual(channels, ["qq"]);
+  assert.equal(outcome.sent, 2);
+  assert.deepEqual(channels, ["weixin-mobile:未绑定回落微信", "qq:QQ 队列测试"]);
   assert.equal((await getPushJob(qqJob.id))?.status, "sent");
-  assert.equal((await db.select().from(weixinDeliveryAttempts)).length, 0);
+  // 全量测试共用一个数据库，只数本用例的 job。
+  const weixinAttempts = async (jobId: string) =>
+    (await db.select().from(weixinDeliveryAttempts).where(eq(weixinDeliveryAttempts.pushJobId, jobId))).length;
+  assert.equal(await weixinAttempts(unboundJob.id), 1, "the WeChat job goes through WeChat attempt accounting");
+  assert.equal(await weixinAttempts(qqJob.id), 0, "the QQ job bypasses WeChat attempt accounting");
 
   process.env.AUTOMATION_PUSH_CHANNEL = "wechat";
-  const wechatJob = await enqueuePushJob({
-    userId: "queue-wechat-user",
-    instanceId: "queue-wechat-instance",
-    source: "automation",
-    message: "微信队列测试",
-  });
-  delete process.env.AUTOMATION_PUSH_CHANNEL;
-  assert.equal(wechatJob.channel, "weixin-mobile");
-  await processDuePushJobs(async () => ({ ok: true as const, reason: "sent" as const }));
-  assert.equal((await db.select().from(weixinDeliveryAttempts)).length, 1);
+  try {
+    const forcedJob = await enqueuePushJob({
+      userId: "queue-qq-user",
+      instanceId: "queue-qq-instance",
+      source: "automation",
+      message: "管理员强制微信",
+    });
+    assert.equal(forcedJob.channel, "weixin-mobile", "the admin override wins even for a bound scope");
+    await processDuePushJobs(async () => ({ ok: true as const, reason: "sent" as const }));
+    assert.equal(await weixinAttempts(forcedJob.id), 1);
+  } finally {
+    if (previousChannel === undefined) delete process.env.AUTOMATION_PUSH_CHANNEL;
+    else process.env.AUTOMATION_PUSH_CHANNEL = previousChannel;
+  }
 });
 
 test("QQ configuration failure is dead immediately rather than entering the WeChat awaiting-user flow", async () => {
@@ -200,8 +232,10 @@ test("QQ configuration failure is dead immediately rather than entering the WeCh
     userId: "queue-qq-dead-user",
     instanceId: "queue-qq-dead-instance",
     source: "automation",
+    channel: "qq",
     message: "缺少配置不应等待微信会话",
   });
+  assert.equal(job.channel, "qq");
   const outcome = await processDuePushJobs(async () => ({
     ok: false as const,
     reason: "qq_not_configured" as const,
