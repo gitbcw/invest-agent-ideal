@@ -15,6 +15,11 @@ async function main() {
     `[server] timeout config executionBudgetMs=${timeoutSummary.executionBudgetMs} connectorRequestTimeoutMs=${timeoutSummary.connectorRequestTimeoutMs} relayBufferMs=${timeoutSummary.relayBufferMs}`
   );
   const dev = process.env.NODE_ENV !== "production";
+  // 直连运行时的路由（微信/QQ 绑定、onboarding）依赖这两项；缺失时落到代码默认的 23656
+  // 被拒，页面只表现为一直「加载中」（2026-11-29 生产因此不可用而无人察觉）。
+  if (!dev && (!process.env.PORTAL_RUNTIME_URL?.trim() || !process.env.PORTAL_RUNTIME_API_TOKEN?.trim())) {
+    console.warn("[server] PORTAL_RUNTIME_URL / PORTAL_RUNTIME_API_TOKEN 未配置：微信与 QQ 绑定、onboarding 等直连运行时的路由将不可用");
+  }
   const app = next({ dev, hostname: "0.0.0.0", port: cfg.port });
   const handle = app.getRequestHandler();
 

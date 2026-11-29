@@ -115,6 +115,9 @@ PORTAL_JWT_SECRET=<openssl rand -hex 32>
 PORTAL_CONNECTOR_TOKEN=<openssl rand -hex 32>
 PORTAL_DISTRIBUTION_TOKEN=<different openssl rand -hex 32>
 PORTAL_DB_PATH=/var/lib/invest-agent-portal/portal.db
+# 微信/QQ 绑定、onboarding 等直连运行时的路由需要；缺失时页面只会一直「加载中」
+PORTAL_RUNTIME_URL=http://127.0.0.1:23655
+PORTAL_RUNTIME_API_TOKEN=<与运行时 INVEST_AGENT_API_TOKEN 相同>
 ```
 
 `PORTAL_DISTRIBUTION_TOKEN` 必须不同于 `PORTAL_CONNECTOR_TOKEN`。火山云生产使用固定公网 IP + HTTP，并通过同机 `ws://` Relay 连接；没有备案域名，HTTPS 不能作为功能前提。其他具备域名和证书的部署可以选择 HTTPS/WSS 反向代理。

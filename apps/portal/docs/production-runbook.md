@@ -93,6 +93,8 @@ PORTAL_CONNECTOR_REQUEST_TIMEOUT_MS=1215000
 PORTAL_DEFAULT_ASSISTANT_ID=invest-agent-primary
 PORTAL_DEFAULT_INSTANCE_ID=invest-agent-primary
 PORTAL_DEFAULT_PROJECT_ID=invest-agent
+PORTAL_RUNTIME_URL=http://127.0.0.1:23655
+PORTAL_RUNTIME_API_TOKEN=<the runtime's INVEST_AGENT_API_TOKEN>
 ```
 
 The checked-in `.env.production.example` is only a template. Real environment files stay on their production servers.
@@ -103,6 +105,7 @@ Rules:
 - `PORTAL_CONNECTOR_TOKEN` must not be the development default.
 - `PORTAL_DISTRIBUTION_TOKEN` must not be the development default.
 - `PORTAL_DISTRIBUTION_TOKEN` must differ from `PORTAL_CONNECTOR_TOKEN`.
+- `PORTAL_RUNTIME_URL` and `PORTAL_RUNTIME_API_TOKEN` are required by the routes that call the runtime directly over HTTP (`/api/wechat/binding*`, `/api/qq/binding*`, `/api/onboarding*`); the rest of the Portal goes through the Relay. Without them the proxy falls back to `127.0.0.1:23656`, the request is refused, and the binding panels spin on 「加载中…」 with no error. The Portal logs a startup warning in production when either is missing.
 - Keep `/var/lib/invest-agent-portal` persistent and backed up.
 - Volcano fixed-IP HTTP production requires `PORTAL_COOKIE_SECURE=0`. This is the supported baseline, not a temporary fallback. A separate deployment with a filed domain and TLS may use `PORTAL_COOKIE_SECURE=1`.
 

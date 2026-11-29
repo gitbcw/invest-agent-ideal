@@ -81,7 +81,19 @@ export function WechatBindingPanel({ compact = false }: { compact?: boolean }) {
   }, [load]);
 
   if (state === null) {
-    return <div className="flex items-center gap-2 py-6 text-sm text-neutral-500"><Loader2 size={15} className="animate-spin" /> 加载中…</div>;
+    // 查询失败不能停在「加载中」：否则后端不可用时没有任何可见原因（2026-11-29 生产事故）。
+    return (
+      <div className="flex items-center gap-2 py-6 text-sm text-neutral-500">
+        {error ? (
+          <>
+            <p className="text-xs text-red-600">{error}</p>
+            <button type="button" onClick={() => void load()} className="text-xs text-neutral-600 underline-offset-2 hover:underline">重试</button>
+          </>
+        ) : (
+          <><Loader2 size={15} className="animate-spin" /> 加载中…</>
+        )}
+      </div>
+    );
   }
 
   if (state.bound) {
