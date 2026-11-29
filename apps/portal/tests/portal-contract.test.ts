@@ -543,10 +543,14 @@ test("fetchConversationMessagesBefore pages towards older messages", async () =>
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
     assert.equal(url.searchParams.get("before"), "before-cursor-a");
+    // GET /api/conversations/{id} returns `messages` (same route as the first
+    // page); an earlier page is the same shape with `before` set.
     return Response.json({
       ok: true,
       data: {
-        items: allMessages.slice(0, 20),
+        conversationId: "conversation-a",
+        title: "Conversation A",
+        messages: allMessages.slice(0, 20),
         nextBeforeCursor: null
       }
     });

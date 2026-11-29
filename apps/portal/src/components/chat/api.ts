@@ -215,13 +215,16 @@ export async function fetchConversationMessagesBefore(
   const res = await fetch(url, { credentials: "same-origin" });
   const json = await jsonOrThrow<{
     ok: boolean;
-    data?: { items: ConversationMessage[]; nextBeforeCursor?: string | null };
+    // Same route as the first page: the window is `messages`, not `items`.
+    data?: { messages?: ConversationMessage[]; nextBeforeCursor?: string | null };
     error?: { message: string };
   }>(res);
   if (!json.ok || !json.data) {
     throw new Error(json.error?.message ?? "会话历史加载失败");
   }
-  return { items: json.data.items, beforeCursor: json.data.nextBeforeCursor ?? null };
+  // Copy outside the caller's React state updater so a malformed page fails
+  // as a visible error instead of a render crash.
+  return { items: [...(json.data.messages ?? [])], beforeCursor: json.data.nextBeforeCursor ?? null };
 }
 
 export async function sendMessage(
