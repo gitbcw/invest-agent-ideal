@@ -32,6 +32,7 @@ import {
   type PortalResponse
 } from "@/lib/protocol";
 import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fixtures";
+import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
 import {
   MOCK_ARTIFACT_BYTES,
@@ -77,6 +78,7 @@ export class MockConnector {
   private mockAssets = new Map<string, { asset: Record<string, unknown>; base64: string }>();
   private mockFolders = new Map<string, { folderId: string; parentFolderId: string | null; name: string; createdAt: string; updatedAt: string }>();
   private pendingChats = new Map<string, { requestId: string; timer: NodeJS.Timeout }>();
+  private chatArtifacts = new Map<string, MockChatArtifact>();
 
   constructor(private readonly options: MockConnectorOptions) {
     this.currentFixture = pickFixture(options.scenario);
@@ -396,6 +398,8 @@ export class MockConnector {
       };
       const assistantMessageId = `msg_${nanoid(16)}`;
       const assistantText = generateMockAssistantReply(req.text || attachmentOnlyText(req.attachments || []));
+      const chatArtifacts = mockChatArtifacts(req.text ?? "", now);
+      for (const chatArtifact of chatArtifacts) this.chatArtifacts.set(chatArtifact.descriptor.artifactId, chatArtifact);
       const assistantMsg: ConversationMessage = {
         messageId: assistantMessageId,
         conversationId: req.conversationId,
@@ -404,11 +408,14 @@ export class MockConnector {
         instanceId: req.instanceId,
         channel: "web",
         role: "assistant",
-        content: assistantText,
+        content: chatArtifacts.length > 0
+          ? `${assistantText}\n\n已生成 ${chatArtifacts.length} 个文件：${chatArtifacts.map((item) => item.descriptor.fileName).join("、")}`
+          : assistantText,
         status: "sent",
         traceId: `trace_mock_${nanoid(8)}`,
         requestId: env.requestId,
-        createdAt: now
+        createdAt: now,
+        metadata: chatArtifacts.length > 0 ? { artifacts: chatArtifacts.map((item) => item.descriptor) } : undefined
       };
 
       // 维护内存 fixture,这样后续 list/get 能看到新会话与消息
@@ -639,6 +646,16 @@ export class MockConnector {
         code: "ARTIFACT_DELETED",
         message: "mock: artifact deleted",
         retryable: false
+      });
+      return;
+    }
+    // Artifacts produced by mock chat replies (prompt marker `mock:artifact=`).
+    const chatArtifact = this.chatArtifacts.get(req.artifactId);
+    if (chatArtifact) {
+      this.sendResponse(PORTAL_TYPES.ARTIFACT_GET, env.requestId, {
+        ...chatArtifact.descriptor,
+        sanitized: false,
+        base64: chatArtifact.base64
       });
       return;
     }

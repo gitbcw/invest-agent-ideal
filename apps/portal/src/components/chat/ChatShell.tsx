@@ -6,6 +6,12 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { nanoid } from "nanoid";
 
 import { Sidebar } from "./Sidebar";
+import {
+  AUTO_OPEN_EVENT_REASON,
+  createAutoOpenState,
+  observeAutoOpenFrame,
+  type ArtifactOpenSource
+} from "./artifact-auto-open";
 import { MessageComposer, type ComposerAttachment, type ComposerSendResult } from "./MessageComposer";
 import { MessageBubble } from "./MessageBubble";
 import { DocumentWorkspace } from "./DocumentWorkspace";
@@ -116,6 +122,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const navigationInitializedRef = useRef(false);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const conversationViewsRef = useRef<Record<string, ConversationViewState>>({});
+  // T-828：亲手发起的轮次落定后，新产出的文件自动在右栏打开（规则见 artifact-auto-open）。
+  const autoOpenRef = useRef(createAutoOpenState());
 
   // ChatShell renders Sidebar directly (rather than through PortalSidebar),
   // so it must also load the global attention count on the normal chat entry.
@@ -547,7 +555,9 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setActiveArtifact(null);
     setArtifactPanelClosed(true);
     if (conversationViewsRef.current[conversationId]?.waiting) return;
-    await loadConversation(conversationId, true);
+    const { processing } = await loadConversation(conversationId, true);
+    // 切回来的会话若已落定，这次加载按历史处理：残留的自动打开标记作废。
+    if (!processing) autoOpenRef.current.armed.delete(conversationId);
   }, [loadConversation, syncConversationNavigation, updateConversationView]);
 
   // A processing conversation is authoritative on the server. Poll only the
@@ -667,8 +677,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setArtifactPanelClosed(true);
   }, [syncConversationNavigation]);
 
-  const handleOpenArtifact = useCallback(async (artifact: ArtifactCardView) => {
-    void recordArtifactEvent(artifact.artifactId, "open");
+  const handleOpenArtifact = useCallback(async (artifact: ArtifactCardView, source: ArtifactOpenSource = "user") => {
+    void recordArtifactEvent(artifact.artifactId, "open", source === "auto" ? { reason: AUTO_OPEN_EVENT_REASON } : {});
     if (artifact.previewMode === "image" || artifact.mimeType.startsWith("image/")) {
       setArtifactLightbox(artifact);
       return;
@@ -687,6 +697,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   }, []);
 
   const handleCloseArtifact = useCallback(() => {
+    // 用户收起了右栏：本轮后续产物不再自动弹出，下一轮发送时重新生效。
+    autoOpenRef.current.armed.clear();
     setActiveArtifact(null);
     setArtifactPanelClosed(true);
   }, []);
@@ -696,8 +708,15 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   }, []);
 
   const handleToggleArtifactPanel = useCallback(() => {
+    if (!artifactPanelClosed) autoOpenRef.current.armed.clear();
     setArtifactPanelClosed((prev) => !prev);
-  }, []);
+  }, [artifactPanelClosed]);
+
+  // T-828：每帧比对消息快照，亲手发起的轮次落定后自动打开新产物。
+  useEffect(() => {
+    const decision = observeAutoOpenFrame(autoOpenRef.current, activeId, messages, window.innerWidth);
+    if (decision.action === "open") void handleOpenArtifact(decision.artifact, "auto");
+  }, [activeId, messages, handleOpenArtifact]);
 
   // User clicked an active image attachment in a message → open the Lightbox.
   const handleAttachmentImageOpen = useCallback((attachmentId: string, title: string) => {
@@ -754,6 +773,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       const offline = status && !status.online;
       if (offline) return { ok: false, draftKey: buildComposerDraftKey(initialUser, activeId) };
       const conversationId = activeId ?? `web_${nanoid(16)}`;
+      // T-828：本轮新产出的文件落定后自动在右栏打开。
+      autoOpenRef.current.armed.add(conversationId);
       const clientSentAt = new Date().toISOString();
       const processingStartedAt = Date.parse(clientSentAt);
       const displayText = text || attachmentOnlyText(attachments);
@@ -967,6 +988,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const handleCancelConversation = useCallback(async () => {
     const conversationId = activeIdRef.current ?? activeId;
     if (!conversationId || stoppingConversations[conversationId]) return;
+    // 用户主动停止：本轮即使已带出产物也不再自动打开。
+    autoOpenRef.current.armed.delete(conversationId);
     setStoppingConversations((current) => ({ ...current, [conversationId]: true }));
     setFatalError(null);
     try {
@@ -1025,6 +1048,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       if (!activeId) return;
       const offline = status && !status.online;
       if (offline) return;
+      autoOpenRef.current.armed.add(activeId);
       const clientSentAt = new Date().toISOString();
       const processingStartedAt = Date.parse(clientSentAt);
       const pendingMessage: ChatMessageView = {

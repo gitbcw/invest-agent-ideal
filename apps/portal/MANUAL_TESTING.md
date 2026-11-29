@@ -35,6 +35,18 @@ Open `http://127.0.0.1:3100/chat` and sign in with a seeded test account. For re
 11. Drag the right divider and verify the layout stays stable at desktop widths. The first-open chat-to-right-rail allocation is approximately `1:1.2`.
 12. No workspace item exposes edit, rename, move or delete controls. Legacy artifact delete API routes return `405`.
 
+## Artifact Auto-Open (T-828)
+
+With `npm run dev:mock` running, a prompt containing `mock:artifact=<modes>` (comma-separated `md`, `html`, `png`, `csv`, `bin`) makes the mock reply carry those files. Prompts without the marker behave as before.
+
+1. Desktop, new conversation: send `生成一份报告 mock:artifact=html`. When the reply settles the right rail opens by itself with the HTML tab active; no card click is needed.
+2. Send `mock:artifact=md,html,png`: three cards appear, the HTML opens, and the image does not open the lightbox.
+3. Send `mock:artifact=png`, then `mock:artifact=bin`: nothing opens; the lightbox and the "暂不支持预览" tab stay behind a click.
+4. Open `持仓风险快检` (its last reply carries a Markdown file), load an earlier page, reload the page and switch conversations: the right rail stays closed every time. Clicking its card still opens it.
+5. Restart the mock with `npm run mock:slow` (12 s replies). Send `mock:artifact=html` and reload the page before the reply lands: the reply is recovered by polling and the right rail stays closed.
+6. Still in slow mode, open any card so the right rail is visible, send `mock:artifact=html` and collapse the rail while the reply is pending: it stays collapsed when the reply lands. The next send opens it again.
+7. Clicking a card still opens it and dragging the divider still works; collapsing ("折叠工作区") closes the rail as before.
+
 ## HTTP Production Compatibility
 
 Run the same preview checks against `http://118.145.115.197:23657` after deployment:

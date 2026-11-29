@@ -10,7 +10,7 @@
 - 不依赖 invest-agent-ideal 内部源码,只通过协议与运行时连接协作。
 - Mock connector 用于本地 UI/协议验收，真实 connector 由 `invest-agent-ideal` 实现并作为生产链路。
 - 工作空间目录是只读入口，只展示 Markdown、HTML 和图片；网页端不编辑、移动、重命名或删除文件。
-- 图片和 SVG 直接进入大图预览，Markdown/HTML 在可调宽右侧栏中以去重标签打开。
+- 图片和 SVG 直接进入大图预览，Markdown/HTML 在可调宽右侧栏中以去重标签打开；本轮新产出的文件在桌面端自动在右侧栏打开，无需点击（规则见 [AGENTS.md](./AGENTS.md)）。
 
 ## 快速开始
 

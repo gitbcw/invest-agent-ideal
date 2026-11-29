@@ -78,8 +78,8 @@ const SVG_CHART = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"
 
 const CSV_DATA = `指标,数值,同比\nZZLKP,75,+5%\n主力净流入,12.4亿,+18%\n`;
 
-/** Tiny 1x1 PNG used to back the attachment-bytes fixture. */
-const PNG_1x1_BASE64 =
+/** Tiny 1x1 PNG used to back the attachment-bytes fixture and mock chat image artifacts. */
+export const PNG_1x1_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 export const MOCK_LIBRARY_ITEMS: ArtifactLibraryItem[] = [
