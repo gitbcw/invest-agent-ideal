@@ -37,6 +37,8 @@ Open `http://127.0.0.1:3100/chat` and sign in with a seeded test account. For re
 
 ## Artifact Auto-Open (T-828)
 
+The steps below can be run unattended against a local mock-mode Portal (`npm run seed && npm run dev`, plus `npm run dev:mock` in a second terminal): `npm run acceptance:auto-open-browser` drives the xlsx, bin and html turns in headless Chrome and exits non-zero on any failed check.
+
 With `npm run dev:mock` running, a prompt containing `mock:artifact=<modes>` (comma-separated `md`, `html`, `png`, `csv`, `xlsx`, `bin`) makes the mock reply carry those files. Prompts without the marker behave as before.
 
 1. Desktop, new conversation: send `生成一份报告 mock:artifact=html`. When the reply settles the right rail opens by itself with the HTML tab active; no card click is needed.
