@@ -95,7 +95,7 @@ test("Portal receipts use committed rule IDs and bound downloadable files", asyn
     assert.equal(result.assistantMessage.metadata?.artifacts, undefined);
   });
 
-  await t.test("a real XLSX is bound and readable while the mobile claim remains unverified", async () => {
+  await t.test("a real XLSX is bound and readable: no fixed wording is added, the draft's own file claim is dropped, the mobile claim is corrected", async () => {
     let artifactId = "";
     const result = await chat("生成一张表", async (traceId) => {
       const spreadsheet = await callServiceTool("spreadsheet.create", {
@@ -106,9 +106,24 @@ test("Portal receipts use committed rule IDs and bound downloadable files", asyn
     });
     const cards = result.assistantMessage.metadata?.artifacts as { artifactId: string }[];
     assert.deepEqual(cards.map((card) => card.artifactId), [artifactId]);
-    assert.match(result.assistantMessage.content, /本轮文件可从下方附件下载/);
-    assert.doesNotMatch(result.assistantMessage.content, /已发到手机/);
+    // The card (and the rail auto-opening on desktop) is the receipt; no canned line is prepended.
+    assert.doesNotMatch(result.assistantMessage.content, /本轮文件可从下方附件下载/);
+    assert.doesNotMatch(result.assistantMessage.content, /可直接下载|已发到手机/);
+    assert.match(result.assistantMessage.content, /没有手机端文件发送回执/);
     const download = await readConversationArtifactPayload({ ...scope, artifactId });
     assert.equal(Buffer.from(download.payload.base64, "base64").subarray(0, 2).toString(), "PK");
+  });
+
+  await t.test("a reply that produced a file is stored verbatim", async () => {
+    const draft = "**结论：准备行动（不新增买入）**\n\n各品种按现有计划执行。";
+    const result = await chat("复盘一下", async (traceId) => {
+      await callServiceTool("spreadsheet.create", {
+        fileName: "plan.xlsx", columns: ["品种"], rows: [["A"]],
+      }, { ...toolContext, traceId });
+      return draft;
+    });
+    assert.equal((result.assistantMessage.metadata?.artifacts as unknown[] | undefined)?.length, 1);
+    assert.equal(result.assistantMessage.content, draft);
+    assert.equal(getConversationMessage(result.assistantMessage.messageId)?.content, draft);
   });
 });

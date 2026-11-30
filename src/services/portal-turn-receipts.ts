@@ -52,8 +52,9 @@ export function renderPortalTurnReceipts(input: {
       ? "本轮已创建 " + created.size + " 条盯盘规则。"
       : "本轮未创建盯盘规则。");
   }
-  if (published) receipts.push("本轮文件可从下方附件下载。");
-  else if (cardClaim || fileAttempted) receipts.push("本轮未生成可下载附件。");
+  // A file that really was published is its own receipt: the card is on the message, and on
+  // desktop the rail opens it by itself. Only a claimed file that is missing gets a line.
+  if (!published && (cardClaim || fileAttempted)) receipts.push("本轮未生成可下载附件。");
   if (mobileClaim) receipts.push("本轮没有手机端文件发送回执。");
   return [...receipts, body].filter(Boolean).join("\n\n");
 }
