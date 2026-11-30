@@ -11,7 +11,8 @@ import {
   snapshotMessages,
   type AutoOpenDecision
 } from "../src/components/chat/artifact-auto-open";
-import type { ArtifactCardView, ChatMessageView } from "../src/components/chat/types";
+import { toView, type ArtifactCardView, type ChatMessageView } from "../src/components/chat/types";
+import type { ConversationMessage } from "../src/lib/protocol/types";
 
 const DESKTOP = 1440;
 const PHONE = 390;
@@ -48,6 +49,18 @@ const MARKDOWN = artifact("art_md", "markdown", "text/markdown");
 const HTML = artifact("art_html", "html", "text/html");
 const CHART = artifact("art_png", "image", "image/png");
 const BINARY = artifact("art_bin", "unsupported", "application/octet-stream");
+/**
+ * 生产真实形状（2026-11-30 111 的一轮）：运行时给 xlsx 的持久化 previewMode 就是
+ * unsupported，右栏靠 Portal 侧的工作簿解析把它渲染成表格。
+ */
+const EXCEL: ArtifactCardView = {
+  ...artifact("art_xlsx", "unsupported", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+  title: "2026-11-30 盘中板块涨幅统计（10:13 快照）",
+  fileName: "2026-11-30-板块涨幅统计.xlsx",
+  kind: "data",
+  sizeBytes: 9603
+};
+const WORD = { ...artifact("art_docx", "unsupported", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), fileName: "说明.docx" };
 const THINKING = assistant("thinking", { status: "pending", isLocal: true });
 
 function openedArtifactId(decision: AutoOpenDecision): string | null {
@@ -96,6 +109,18 @@ describe("artifact auto-open (T-828)", () => {
 
   test("an image MIME is never auto-opened, whatever its previewMode says", () => {
     assert.equal(canAutoOpen(artifact("svg", "html", "image/svg+xml")), false);
+  });
+
+  test("an Excel-only reply opens: the rail renders xlsx although its durable previewMode is unsupported", () => {
+    const state = armedTurn();
+    const decision = observeAutoOpenFrame(state, CONVERSATION, [user("u1"), assistant("a1", { artifacts: [EXCEL] })], DESKTOP);
+    assert.equal(openedArtifactId(decision), "art_xlsx");
+  });
+
+  test("a Word file the rail cannot render stays closed", () => {
+    const state = armedTurn();
+    const decision = observeAutoOpenFrame(state, CONVERSATION, [user("u1"), assistant("a1", { artifacts: [WORD] })], DESKTOP);
+    assert.equal(decision.action, "disarm");
   });
 
   test("phone viewport never opens; the lg breakpoint does", () => {
@@ -221,5 +246,58 @@ describe("lastAutoOpenable", () => {
   test("prefers the last message over an earlier one", () => {
     const messages = [assistant("a1", { artifacts: [HTML] }), assistant("a2", { artifacts: [BINARY] })];
     assert.equal(lastAutoOpenable(messages)?.artifactId, "art_html");
+  });
+
+  test("an Excel file beats an earlier document, like any other openable file", () => {
+    assert.equal(lastAutoOpenable([assistant("a1", { artifacts: [MARKDOWN, EXCEL] })])?.artifactId, "art_xlsx");
+  });
+});
+
+describe("canAutoOpen", () => {
+  test("xlsx is openable by MIME or by file name, whatever its previewMode says", () => {
+    const binary = { ...artifact("report", "unsupported", "application/octet-stream"), fileName: "report.bin" };
+    assert.equal(canAutoOpen(binary), false);
+    assert.equal(canAutoOpen({ ...binary, fileName: "report.xlsx" }), true);
+    assert.equal(canAutoOpen(EXCEL), true);
+    assert.equal(canAutoOpen({ ...EXCEL, previewMode: "table" }), true);
+  });
+
+  test("an xlsx-named image is still never auto-opened", () => {
+    assert.equal(canAutoOpen({ ...EXCEL, mimeType: "image/png", previewMode: "image" }), false);
+  });
+
+  test("the production reply, converted the way the page converts it, opens", () => {
+    const productionReply: ConversationMessage = {
+      messageId: "web-assistant-5c7174aa-77ba-493a-b89b-747f9c2c8004",
+      conversationId: CONVERSATION,
+      userId: "usr_test",
+      assistantId: "invest-agent-111",
+      instanceId: "invest-agent-111",
+      channel: "web",
+      role: "assistant",
+      content: "回答",
+      status: "sent",
+      createdAt: "2026-11-30T02:14:15.000Z",
+      metadata: {
+        executionDurationMs: 152447,
+        artifacts: [
+          {
+            artifactId: "art_Jn0f6hxqiCCkxkqTbBJ1Shcv",
+            title: "2026-11-30 盘中板块涨幅统计（10:13 快照）",
+            fileName: "2026-11-30-板块涨幅统计.xlsx",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            sizeBytes: 9603,
+            kind: "data",
+            previewMode: "unsupported",
+            createdAt: "2026-11-30T02:14:05.289Z",
+            checksum: "f4c4d33ae8243ffde10f23d89853e060911844fa6c1e2bb50aee6ad0f03f86f0",
+            savedToMyFiles: false
+          }
+        ]
+      }
+    };
+    const state = armedTurn();
+    const decision = observeAutoOpenFrame(state, CONVERSATION, [user("u1"), toView(productionReply)], DESKTOP);
+    assert.equal(openedArtifactId(decision), "art_Jn0f6hxqiCCkxkqTbBJ1Shcv");
   });
 });

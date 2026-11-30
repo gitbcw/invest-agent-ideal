@@ -1,3 +1,4 @@
+import { isXlsxFile } from "@/lib/xlsx";
 import type { ArtifactCardView, ChatMessageView } from "./types";
 
 /**
@@ -46,8 +47,8 @@ export type AutoOpenDecision =
  * 每帧渲染后调用一次：更新快照，并给出这一帧要不要自动打开。
  *
  * - wait：这轮还没落定（或进入会话的那一帧），标记保留。
- * - disarm：这轮已结束但没有可自动打开的产物（失败、无文件、只有图片或
- *   unsupported、手机端），标记作废，本轮不再弹。
+ * - disarm：这轮已结束但没有可自动打开的产物（失败、无文件、只有图片或右栏渲染不了
+ *   的文件、手机端），标记作废，本轮不再弹。
  * - open：打开产物；标记同样作废，一轮只触发一次。
  */
 export function observeAutoOpenFrame(
@@ -89,13 +90,18 @@ export function newlySettledAssistants(
   return settled;
 }
 
-/** 图片走全屏灯箱、unsupported 打开只会看到「暂不支持预览」，都保持点击。 */
+/**
+ * 右栏打开后能看到内容，才值得自动打开：图片走全屏灯箱，右栏渲染不了的文件打开也
+ * 只是一个下载卡片，都保持点击。
+ *
+ * xlsx 是例外：运行时给它的持久化 previewMode 是 unsupported，但右栏会把工作簿渲染成
+ * 表格（artifact 接口按同一判定解析工作簿），所以按可打开处理。
+ */
 export function canAutoOpen(
-  artifact: Pick<ArtifactCardView, "previewMode" | "mimeType">
+  artifact: Pick<ArtifactCardView, "previewMode" | "mimeType" | "fileName">
 ): boolean {
-  return artifact.previewMode !== "image"
-    && artifact.previewMode !== "unsupported"
-    && !artifact.mimeType.startsWith("image/");
+  if (artifact.previewMode === "image" || artifact.mimeType.startsWith("image/")) return false;
+  return artifact.previewMode !== "unsupported" || isXlsxFile(artifact.fileName, artifact.mimeType);
 }
 
 /** 多个产物只自动打开最后一个可打开的（通常是最终交付物），其余留给卡片。 */

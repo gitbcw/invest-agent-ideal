@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
+import ExcelJS from "exceljs";
 import { nanoid } from "nanoid";
 
 import type { ArtifactDescriptor } from "@/lib/protocol";
+import { XLSX_MIME_TYPE } from "@/lib/xlsx";
 import { PNG_1x1_BASE64 } from "./retention-fixtures";
 
 /**
- * 提示词带 `mock:artifact=<modes>`（逗号分隔：md / html / png / csv / bin）时，
+ * 提示词带 `mock:artifact=<modes>`（逗号分隔：md / html / png / csv / xlsx / bin）时，
  * mock 的回复携带对应产物：用来在浏览器里验收「对话中新产出的文件自动在右栏
  * 打开」（T-828）和卡片点击打开。不带标记的提示词行为不变。
  */
 const MARKER = /mock:artifact=([a-z,]+)/;
 
-const MODES = ["md", "html", "png", "csv", "bin"] as const;
+const MODES = ["md", "html", "png", "csv", "xlsx", "bin"] as const;
 type Mode = (typeof MODES)[number];
 
 interface Spec extends Omit<ArtifactDescriptor, "artifactId" | "createdAt" | "sizeBytes" | "checksum"> {
@@ -58,8 +60,40 @@ const SPECS: Record<Mode, Spec> = {
     kind: "data",
     previewMode: "unsupported",
     body: Buffer.from("mock binary payload")
+  },
+  /**
+   * 与生产一致：运行时给 xlsx 的持久化 previewMode 就是 unsupported，右栏靠 Portal
+   * 侧的工作簿解析渲染成表格。字节由 warmMockChatArtifacts() 在 mock 启动时生成。
+   */
+  xlsx: {
+    title: "Mock Excel 表格",
+    fileName: "mock-data.xlsx",
+    mimeType: XLSX_MIME_TYPE,
+    kind: "data",
+    previewMode: "unsupported",
+    body: Buffer.alloc(0)
   }
 };
+
+let xlsxFixture: Promise<Buffer> | null = null;
+
+/** 生成 xlsx 夹具字节并写回 SPECS。ExcelJS 的写入是异步的，而 mockChatArtifacts 是同步的。 */
+export function warmMockChatArtifacts(): Promise<Buffer> {
+  xlsxFixture ??= (async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("板块涨幅", { views: [{ state: "frozen", ySplit: 1 }] });
+    sheet.columns = [{ width: 18 }, { width: 12 }];
+    sheet.addRow(["板块", "涨幅"]);
+    sheet.getRow(1).font = { bold: true };
+    sheet.addRow(["半导体", 3.2]);
+    sheet.addRow(["光伏", -1.1]);
+    sheet.addRow(["白酒", 0.4]);
+    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
+    SPECS.xlsx.body = bytes;
+    return bytes;
+  })();
+  return xlsxFixture;
+}
 
 export interface MockChatArtifact {
   descriptor: ArtifactDescriptor;
@@ -73,6 +107,7 @@ export function mockChatArtifacts(userText: string, createdAt: string): MockChat
   return match[1].split(",").flatMap((raw): MockChatArtifact[] => {
     if (!(MODES as readonly string[]).includes(raw)) return [];
     const { body, ...spec } = SPECS[raw as Mode];
+    if (!body.length) throw new Error(`mock chat artifact "${raw}" is not ready: call warmMockChatArtifacts() first`);
     return [{
       descriptor: {
         ...spec,

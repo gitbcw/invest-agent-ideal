@@ -1,9 +1,11 @@
 import "node:process";
 
 import { createMockConnectorFromEnv } from "../src/lib/mock/connector";
+import { warmMockChatArtifacts } from "../src/lib/mock/chat-artifacts";
 
 async function main() {
   const connector = createMockConnectorFromEnv();
+  await warmMockChatArtifacts();
   connector.start();
   console.log("[start-mock-connector] ready, press Ctrl+C to exit");
 
