@@ -22,7 +22,8 @@
     "mock:slow": "PORTAL_MOCK_SCENARIO=slow tsx scripts/start-mock-connector.ts",
     "mock:failed": "PORTAL_MOCK_SCENARIO=failed tsx scripts/start-mock-connector.ts",
     "mock:empty": "PORTAL_MOCK_SCENARIO=empty tsx scripts/start-mock-connector.ts",
-    "mock:paged": "PORTAL_MOCK_SCENARIO=paged tsx scripts/start-mock-connector.ts"
+    "mock:paged": "PORTAL_MOCK_SCENARIO=paged tsx scripts/start-mock-connector.ts",
+    "acceptance:backtest-report-browser": "npx tsx scripts/acceptance-backtest-report-browser.mts"
   },
   "dependencies": {
     "@noble/hashes": "^1.8.0",

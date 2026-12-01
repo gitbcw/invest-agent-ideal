@@ -260,6 +260,49 @@ export interface ArtifactGetRequest {
 export interface ArtifactGetResult extends ArtifactDescriptor {
   base64: string;
   sanitized: boolean;
+  /** 命中回测运行时携带（T-832）：该产物是一份回测 XLSX 报告，右栏可渲染交互图表报告。 */
+  backtest?: {
+    runId: string;
+    status: string;
+  };
+}
+
+// ---------------------------------------------------------------------------
+
+/** backtest.report.view 的结果：运行终态视图 + QSSE 明细分节（不可变快照的数据）。 */
+export interface BacktestReportRunView {
+  runId: string;
+  protocolId: string;
+  status: string;
+  statusNote: string;
+  request: {
+    start_date?: string;
+    end_date?: string;
+    trading_days?: number;
+    benchmark?: string | null;
+    data_policy: { mode: "strict" | "allow_degraded"; allow: string[] };
+    account: Record<string, unknown>;
+  };
+  qsseRunId: string | null;
+  snapshotId: string | null;
+  replayOfRunId: string | null;
+  financialHash: string | null;
+  summary: Record<string, unknown> | null;
+  dataQuality: Record<string, unknown> | null;
+  error: { code: string; message: string } | null;
+  conversationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  publishedAt: string | null;
+}
+
+export interface BacktestReportViewResult {
+  run: BacktestReportRunView;
+  /** null：运行还没有可发布的结果，或 QSSE 明细暂不可达（sectionsError 有原因）。 */
+  sections: Record<string, unknown> | null;
+  sectionsError?: string;
 }
 
 export interface ArtifactPublishLegacyRequest {

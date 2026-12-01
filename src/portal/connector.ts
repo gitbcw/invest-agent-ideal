@@ -80,6 +80,15 @@ import {
 } from "../services/attention-items.js";
 import { getAutomationTaskDetail } from "../services/automation-detail.js";
 import { getReviewRowDetail, getReviewTableRows, listReviewTables } from "../services/review-table.js";
+import {
+  fetchBacktestSections,
+} from "../services/backtest-report.js";
+import { createBacktestQsseClient } from "../services/backtest-qsse-client.js";
+import {
+  findRunByArtifactId,
+  publicBacktestRun,
+  BACKTEST_RESULT_STATUSES,
+} from "../services/backtest-runs.js";
 import { listProjectSkillPreviews } from "../services/agent-space/project-skills.js";
 import {
   clearMethodWorkingCopy,
@@ -201,6 +210,7 @@ const TYPES = {
   REVIEW_TABLES_LIST: "review.tables.list",
   REVIEW_TABLE_GET: "review.table.get",
   REVIEW_ROW_GET: "review.row.get",
+  BACKTEST_REPORT_GET: "backtest.report.view",
   STATE_CANDIDATES_LIST: "state.candidates.list",
   STATE_CANDIDATE_APPROVE: "state.candidate.approve",
   STATE_CANDIDATE_REJECT: "state.candidate.reject",
@@ -1394,6 +1404,11 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
           userId: scope.userId,
           instanceId: scope.instanceId,
         });
+        // T-832：回测报告产物附带运行标记，Portal 右栏据此渲染交互报告而不是裸表格。
+        // 只对 xlsx 反查（一条索引查询）；非回测产物查不到，响应不带 backtest 字段。
+        const backtestRun = result.payload.mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          ? findRunByArtifactId({ userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId }, artifactId)
+          : undefined;
         return finish(ok(message.type, message.requestId, {
           artifactId: result.descriptor.artifactId,
           assetId: result.descriptor.assetId ?? null,
@@ -1408,6 +1423,7 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
           kind: result.descriptor.kind,
           previewMode: result.descriptor.previewMode,
           createdAt: result.descriptor.createdAt,
+          ...(backtestRun ? { backtest: { runId: backtestRun.runId, status: backtestRun.status } } : {}),
         }));
       } catch (error) {
         const reason = error instanceof ConversationArtifactError ? error.code : (error as Error).message;
@@ -1894,7 +1910,7 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
     case TYPES.REVIEW_ROW_GET: {
       const s = automationScope(scope);
       const args = reviewArgs(message, () => ({
-        taskId: workspaceString(message.payload, "taskId", { required: true, max: 200 })!,
+        taskId: workspaceString(message.payload, "taskId", { required: true, max: 100 })!,
         date: reviewDate(message.payload, "date"),
         name: workspaceString(message.payload, "name", { required: true, max: 100 })!,
       }));
@@ -1902,6 +1918,39 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const detail = await getReviewRowDetail(s, args.value.taskId, args.value.date, args.value.name);
       if (!detail) return finish(fail(message.type, message.requestId, "REVIEW_ROW_NOT_FOUND", `${args.value.date} ${args.value.name}`));
       return finish(ok(message.type, message.requestId, detail));
+    }
+    // ---------- backtest.report.view（T-832 回测结果可视化；只读，scope 一律来自注册 connector） ----------
+    // 数据全部来自运行终态：摘要取 backtest_runs.result_json 的缓存，明细分节按需从 QSSE 的
+    // 不可变结果目录读取（与 result.publish 同一条 fetchBacktestSections 路径）。不是回测报告
+    // 的产物返回 BACKTEST_REPORT_NOT_FOUND，Portal 据此回落普通表格预览。
+
+    case TYPES.BACKTEST_REPORT_GET: {
+      const s = automationScope(scope);
+      const args = reviewArgs(message, () => ({
+        artifactId: workspaceString(message.payload, "artifactId", { required: true, max: 200 })!,
+      }));
+      if (args.response) return finish(args.response);
+      const run = findRunByArtifactId(s, args.value.artifactId);
+      if (!run) {
+        return finish(fail(message.type, message.requestId, "BACKTEST_REPORT_NOT_FOUND", "该产物不对应任何回测运行", false));
+      }
+      const runView = publicBacktestRun(run);
+      if (!BACKTEST_RESULT_STATUSES.has(run.status) || !run.qsseRunId) {
+        // 未到可发布终态（运行中/被阻断/失败）：给运行状态，不给任何量化数字
+        return finish(ok(message.type, message.requestId, { run: runView, sections: null }));
+      }
+      const client = createBacktestQsseClient({ userId: s.userId, projectId: s.projectId, instanceId: s.instanceId });
+      try {
+        const sections = await fetchBacktestSections(client, run.qsseRunId);
+        return finish(ok(message.type, message.requestId, { run: runView, sections }));
+      } catch (error) {
+        // QSSE 暂不可达不整个失败：摘要仍来自终态缓存，曲线缺省并带原因，Portal 可重试或先看表格
+        const reason = error instanceof Error ? error.message : String(error);
+        logger.warn(`portal_backtest_report_sections_error runId=${run.runId} reason=${reason}`);
+        return finish(ok(message.type, message.requestId, { run: runView, sections: null, sectionsError: reason }));
+      } finally {
+        await client.close().catch(() => undefined);
+      }
     }
     case TYPES.STATE_CANDIDATES_LIST: {
       const s = automationScope(scope);
@@ -2046,7 +2095,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

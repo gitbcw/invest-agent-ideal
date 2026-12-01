@@ -366,6 +366,11 @@ export interface ArtifactPayload extends ArtifactDescriptor {
   sanitized: boolean;
   workbook?: WorkbookPreviewData;
   workbookPreviewError?: string;
+  /** 运行时反查命中时携带（T-832）：这是回测 XLSX 报告，右栏默认渲染交互图表报告。 */
+  backtest?: {
+    runId: string;
+    status: string;
+  };
 }
 
 export type ArtifactFetchOutcome =

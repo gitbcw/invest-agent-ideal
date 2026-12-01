@@ -112,6 +112,7 @@ export type PortalErrorCode =
   | "STATE_CANDIDATE_NOT_FOUND"
   | "REVIEW_TABLE_NOT_FOUND"
   | "REVIEW_ROW_NOT_FOUND"
+  | "BACKTEST_REPORT_NOT_FOUND"
   | "AUTOMATION_BATCH_INVALID"
   | "AUTOMATION_INVALID_CURSOR"
   | "AUTOMATION_DATA_CORRUPT"
@@ -254,6 +255,9 @@ export const PORTAL_TYPES = {
   REVIEW_TABLES_LIST: "review.tables.list",
   REVIEW_TABLE_GET: "review.table.get",
   REVIEW_ROW_GET: "review.row.get",
+  // Backtest report view (T-832): read-only terminal-state data for an
+  // artifact-bound backtest run, keyed by the conversation artifact id.
+  BACKTEST_REPORT_GET: "backtest.report.view",
   // Retained only so old route modules can return a deterministic disabled
   // response during the Portal read-only migration. The connector no longer
   // advertises or handles these commands.

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -12,6 +13,17 @@ import { MarkdownLite } from "./MarkdownLite";
 import { sha256Hex } from "./media-helpers";
 import type { ArtifactCardView } from "./types";
 import { WorkbookPreviewBody } from "@/components/file-panel/WorkbookPreview";
+
+// 回测报告（T-832）走动态加载：ECharts 与报告组件不进聊天首屏包。
+const BacktestReportView = dynamic(
+  () => import("./backtest/BacktestReport").then((module) => module.BacktestReport),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center text-sm text-[#8e8ea0]">正在加载回测报告…</div>
+    )
+  }
+);
 
 interface ArtifactViewerProps {
   artifact: ArtifactCardView;
@@ -311,6 +323,18 @@ export function ArtifactViewer({ artifact, payload: initialPayload, embedded = f
 function ReadyPanel({ state }: { state: Extract<LoadState, { kind: "ready" }> }) {
   const { payload, objectUrl, decodedText } = state;
   if (payload.workbook) {
+    // 回测报告产物（T-832）：默认渲染交互图表报告，「数据表格」与下载仍是完整出口；
+    // 其余 xlsx 维持原来的工作簿表格预览。
+    if (payload.backtest) {
+      return (
+        <BacktestReportView
+          artifactId={payload.artifactId}
+          fileName={payload.fileName}
+          workbook={payload.workbook}
+          workbookPreviewError={payload.workbookPreviewError}
+        />
+      );
+    }
     return <WorkbookPreviewBody workbook={payload.workbook} />;
   }
   switch (payload.previewMode) {

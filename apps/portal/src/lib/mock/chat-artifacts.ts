@@ -7,13 +7,13 @@ import { XLSX_MIME_TYPE } from "@/lib/xlsx";
 import { PNG_1x1_BASE64 } from "./retention-fixtures";
 
 /**
- * 提示词带 `mock:artifact=<modes>`（逗号分隔：md / html / png / csv / xlsx / bin）时，
- * mock 的回复携带对应产物：用来在浏览器里验收「对话中新产出的文件自动在右栏
- * 打开」（T-828）和卡片点击打开。不带标记的提示词行为不变。
+ * 提示词带 `mock:artifact=<modes>`（逗号分隔：md / html / png / csv / xlsx / bin /
+ * backtest）时，mock 的回复携带对应产物：用来在浏览器里验收「对话中新产出的文件
+ * 自动在右栏打开」（T-828）、卡片点击打开和回测报告右栏视图（T-832）。不带标记的行为不变。
  */
 const MARKER = /mock:artifact=([a-z,]+)/;
 
-const MODES = ["md", "html", "png", "csv", "xlsx", "bin"] as const;
+const MODES = ["md", "html", "png", "csv", "xlsx", "bin", "backtest"] as const;
 type Mode = (typeof MODES)[number];
 
 interface Spec extends Omit<ArtifactDescriptor, "artifactId" | "createdAt" | "sizeBytes" | "checksum"> {
@@ -72,6 +72,19 @@ const SPECS: Record<Mode, Spec> = {
     kind: "data",
     previewMode: "unsupported",
     body: Buffer.alloc(0)
+  },
+  /**
+   * 回测报告（T-832）：文件名沿用生产的 `backtest-<day>-<suffix>.xlsx` 约定，
+   * ARTIFACT_GET 会带 backtest 标记、BACKTEST_REPORT_GET 返回夹具数据，
+   * 右栏据此渲染交互图表报告。字节在 warmMockChatArtifacts() 生成。
+   */
+  backtest: {
+    title: "回测报告 2026-11-28-mock0001",
+    fileName: "backtest-2026-11-28-mock0001.xlsx",
+    mimeType: XLSX_MIME_TYPE,
+    kind: "data",
+    previewMode: "unsupported",
+    body: Buffer.alloc(0)
   }
 };
 
@@ -88,11 +101,28 @@ export function warmMockChatArtifacts(): Promise<Buffer> {
     sheet.addRow(["半导体", 3.2]);
     sheet.addRow(["光伏", -1.1]);
     sheet.addRow(["白酒", 0.4]);
-    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
-    SPECS.xlsx.body = bytes;
-    return bytes;
+    SPECS.xlsx.body = Buffer.from(await workbook.xlsx.writeBuffer());
+
+    const report = buildMockBacktestWorkbook();
+    SPECS.backtest.body = Buffer.from(await report.xlsx.writeBuffer());
+    return SPECS.xlsx.body;
   })();
   return xlsxFixture;
+}
+
+/** 回测报告夹具工作簿：与「数据表格」视图对应的最小概览。 */
+function buildMockBacktestWorkbook(): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
+  const overview = workbook.addWorksheet("概览");
+  overview.getColumn(1).width = 26;
+  overview.getColumn(2).width = 48;
+  for (const [label, value] of [
+    ["运行状态", "succeeded"], ["初始资金", 1000000], ["期末总值", 1123456.78],
+    ["累计收益", 0.1235], ["最大回撤", -0.0421], ["夏普比率", 1.86],
+  ] as Array<[string, string | number]>) {
+    overview.addRow([label, value]).getCell(1).font = { bold: true };
+  }
+  return workbook;
 }
 
 export interface MockChatArtifact {

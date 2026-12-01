@@ -33,6 +33,7 @@ import {
 } from "@/lib/protocol";
 import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fixtures";
 import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
+import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
 import {
   MOCK_ARTIFACT_BYTES,
@@ -79,6 +80,8 @@ export class MockConnector {
   private mockFolders = new Map<string, { folderId: string; parentFolderId: string | null; name: string; createdAt: string; updatedAt: string }>();
   private pendingChats = new Map<string, { requestId: string; timer: NodeJS.Timeout }>();
   private chatArtifacts = new Map<string, MockChatArtifact>();
+  /** backtest 模式的 chat 产物 id：ARTIFACT_GET 带 backtest 标记、REPORT_GET 回夹具（T-832）。 */
+  private backtestArtifactIds = new Set<string>();
 
   constructor(private readonly options: MockConnectorOptions) {
     this.currentFixture = pickFixture(options.scenario);
@@ -314,6 +317,15 @@ export class MockConnector {
         this.sendResponse(env.type, env.requestId, detail);
         break;
       }
+      case PORTAL_TYPES.BACKTEST_REPORT_GET: {
+        const payload = env.payload as { artifactId: string };
+        if (!this.backtestArtifactIds.has(payload?.artifactId ?? "")) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "BACKTEST_REPORT_NOT_FOUND", message: "该产物不对应任何回测运行", retryable: false });
+          break;
+        }
+        this.sendResponse(env.type, env.requestId, buildMockBacktestReport(payload.artifactId));
+        break;
+      }
       default:
         this.options.onLog?.(`[mock:${this.options.scenario}] unknown type ${env.type}`);
     }
@@ -399,7 +411,12 @@ export class MockConnector {
       const assistantMessageId = `msg_${nanoid(16)}`;
       const assistantText = generateMockAssistantReply(req.text || attachmentOnlyText(req.attachments || []));
       const chatArtifacts = mockChatArtifacts(req.text ?? "", now);
-      for (const chatArtifact of chatArtifacts) this.chatArtifacts.set(chatArtifact.descriptor.artifactId, chatArtifact);
+      for (const chatArtifact of chatArtifacts) {
+        this.chatArtifacts.set(chatArtifact.descriptor.artifactId, chatArtifact);
+        if (chatArtifact.descriptor.artifactId.startsWith(MOCK_BACKTEST_ARTIFACT_PREFIX)) {
+          this.backtestArtifactIds.add(chatArtifact.descriptor.artifactId);
+        }
+      }
       const assistantMsg: ConversationMessage = {
         messageId: assistantMessageId,
         conversationId: req.conversationId,
@@ -655,7 +672,11 @@ export class MockConnector {
       this.sendResponse(PORTAL_TYPES.ARTIFACT_GET, env.requestId, {
         ...chatArtifact.descriptor,
         sanitized: false,
-        base64: chatArtifact.base64
+        base64: chatArtifact.base64,
+        // 回测报告产物带运行标记，右栏据此渲染交互图表报告（与生产 connector 同形）
+        ...(this.backtestArtifactIds.has(req.artifactId)
+          ? { backtest: { runId: MOCK_BACKTEST_RUN_ID, status: "succeeded" } }
+          : {})
       });
       return;
     }

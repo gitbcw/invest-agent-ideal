@@ -65,6 +65,7 @@ export async function GET(_request: Request, { params }: Params) {
     sanitized: data.sanitized,
     base64: data.base64,
     workbook,
-    workbookPreviewError
+    workbookPreviewError,
+    backtest: data.backtest
   });
 }

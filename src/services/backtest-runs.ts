@@ -433,6 +433,12 @@ export function findRunByIdempotencyKey(context: BacktestScope, key: string): Ba
     .get(key, context.userId, context.projectId, context.instanceId) as BacktestRunRecord | undefined;
 }
 
+/** 按已发布的报告产物反查运行（T-832 右栏可视化用；scope 与 getBacktestRun 同口径）。 */
+export function findRunByArtifactId(context: BacktestScope, artifactId: string): BacktestRunRecord | undefined {
+  return sqlite.prepare(`SELECT ${RUN_COLUMNS} FROM backtest_runs WHERE artifact_id=? AND user_id=? AND project_id=? AND instance_id=?`)
+    .get(artifactId, context.userId, context.projectId, context.instanceId) as BacktestRunRecord | undefined;
+}
+
 export function getBacktestRun(context: BacktestScope, runId: string): BacktestRunRecord {
   const row = sqlite.prepare(`SELECT ${RUN_COLUMNS} FROM backtest_runs WHERE run_id=? AND user_id=? AND project_id=? AND instance_id=?`)
     .get(runId, context.userId, context.projectId, context.instanceId) as BacktestRunRecord | undefined;
