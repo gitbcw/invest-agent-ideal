@@ -765,6 +765,17 @@ export interface ReviewArtifactPublicationLookup {
 }
 
 /** Read-only completion proof for a scheduled review run. */
+/** 按 id + scope 读取一条未删除的产物：已发布结果被再次请求时复用，不重复生成。 */
+export function findConversationArtifactById(input: { userId: string; instanceId: string; artifactId: string }): ConversationArtifactRecord | null {
+  const row = sqlite.prepare(`
+    SELECT ${ARTIFACT_SELECT_COLUMNS}
+    FROM conversation_artifacts
+    WHERE user_id = ? AND instance_id = ? AND artifact_id = ? AND deleted_at IS NULL
+    LIMIT 1
+  `).get(input.userId, input.instanceId, input.artifactId) as ConversationArtifactRecord | undefined;
+  return row ?? null;
+}
+
 export function hasReviewArtifactPublication(input: ReviewArtifactPublicationLookup): boolean {
   const relativePath = `reports/${input.kind}/${input.reportKey}.md`;
   const row = sqlite.prepare(`

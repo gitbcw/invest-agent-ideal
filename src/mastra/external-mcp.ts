@@ -10,6 +10,8 @@ export interface ResolvedExternalMcp {
   url: string;
   headers: Record<string, string>;
   sessionKinds: readonly string[];
+  /** 只许服务层调用、不对模型暴露的工具（来自注册项声明）。 */
+  serviceOnlyTools?: readonly string[];
 }
 
 /**
@@ -48,7 +50,10 @@ export function listActivatedExternalMcps(env: NodeJS.ProcessEnv = process.env):
       const value = env[header.envRef]?.trim();
       if (value) headers[header.name] = `${header.prefix ?? ""}${value}`;
     }
-    resolved.push({ id: registration.id, url, headers, sessionKinds: registration.sessionKinds });
+    resolved.push({
+      id: registration.id, url, headers, sessionKinds: registration.sessionKinds,
+      ...(registration.serviceOnlyTools?.length ? { serviceOnlyTools: registration.serviceOnlyTools } : {}),
+    });
   }
   return resolved;
 }
@@ -112,7 +117,30 @@ export async function resolveExternalMastraToolsets(
   const shared = await ensureConnection(sessionKind, servers);
   if (!shared) return { toolsets: {}, disconnect: async () => undefined };
   // 共享连接：调用方的 disconnect 是 no-op，连接生命周期归本模块管理。
-  return { toolsets: shared.toolsets, disconnect: async () => undefined };
+  return { toolsets: hideServiceOnlyTools(shared.toolsets, servers), disconnect: async () => undefined };
+}
+
+/**
+ * 服务专用工具不对模型暴露（注册项 serviceOnlyTools）。无论两段式发现开或关都在这里过滤：
+ * 发现关掉时外部工具全量下发，目录与调度壳也只看得到过滤后的集合。
+ */
+export function hideServiceOnlyTools(toolsets: Record<string, unknown>, servers: Array<{ id: string; serviceOnlyTools?: readonly string[] }>): Record<string, unknown> {
+  const hidden = new Map(servers.filter((server) => server.serviceOnlyTools?.length).map((server) => [server.id, server.serviceOnlyTools as readonly string[]]));
+  if (hidden.size === 0) return toolsets;
+  const result: Record<string, unknown> = {};
+  for (const [serverId, toolset] of Object.entries(toolsets)) {
+    const names = hidden.get(serverId);
+    if (!names || !toolset || typeof toolset !== "object") {
+      result[serverId] = toolset;
+      continue;
+    }
+    const container = toolset as { tools?: Record<string, unknown> };
+    const hasContainer = Boolean(container.tools && typeof container.tools === "object");
+    const tools = hasContainer ? container.tools as Record<string, unknown> : toolset as Record<string, unknown>;
+    const kept = Object.fromEntries(Object.entries(tools).filter(([name]) => !names.includes(name)));
+    result[serverId] = hasContainer ? { ...(toolset as Record<string, unknown>), tools: kept } : kept;
+  }
+  return result;
 }
 
 /** Test hook: clear shared connections. */

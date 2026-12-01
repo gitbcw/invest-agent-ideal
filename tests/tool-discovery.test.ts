@@ -47,9 +47,13 @@ test("interactive core service tool list stays in sync with TOOL_SPECS (parity g
 // create/install/list/edit 必须常驻，这是产品主路径契约，不随清单瘦身回退。
 const SKILL_LIFECYCLE_CORE_TOOLS = ["skill.list", "skill.create", "skill.install", "skill.edit"];
 
+// 2026-11-30 镜像定性：回测主路径埋进目录后，模型改走常驻的旧 quant_backtest——
+// 五个 backtest.* 必须常驻，同样是产品主路径契约，不随清单瘦身回退。
+const BACKTEST_CORE_TOOLS = ["backtest.prepare", "backtest.protocol.freeze", "backtest.run.start", "backtest.run.get", "backtest.result.publish"];
+
 test("service track keeps core tools and exposes catalog + dispatch shell", async () => {
-  for (const name of SKILL_LIFECYCLE_CORE_TOOLS) {
-    assert.ok(INTERACTIVE_CORE_SERVICE_TOOLS.includes(name), `skill lifecycle tool must stay in core set: ${name}`);
+  for (const name of [...SKILL_LIFECYCLE_CORE_TOOLS, ...BACKTEST_CORE_TOOLS]) {
+    assert.ok(INTERACTIVE_CORE_SERVICE_TOOLS.includes(name), `mainline tool must stay in core set: ${name}`);
   }
   const full: Record<string, unknown> = {};
   const spies = new Map<string, Array<Record<string, unknown>>>();

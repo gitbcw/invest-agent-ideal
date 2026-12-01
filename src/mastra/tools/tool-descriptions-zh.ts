@@ -65,6 +65,13 @@ export const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
   "skill.create": "根据当前会话中用户已经看过并确认的内容创建私有 Skill 草案；不会立即启用，必须在 Portal 技能管理页批准后才生效。",
   "state.candidate.propose": "从当前会话中提炼可复用的经验或流程候选；只创建待批准草案，不改变默认行为、方法、技能、任务或偏好。",
   "state.candidate.revise": "修改当前会话中此前创建的经验或流程草案；仍需用户在 Portal 明确批准后才生效。",
+  "backtest.prepare": "用户要对任何策略或买卖规则做回测时先调用：匹配该策略版本已确认的执行协议，或把策略解释成协议草案。已有协议直接复用（无需再确认）；首次由服务端登记确认草案并返回 confirmationId——向用户展示 protocolSummary 里的执行语义，用户确认后用该 confirmationId 调 backtest.protocol.freeze 冻结，不要再用 confirmations.request 登记回测草案。装不进支持形状的规则列在 unsupportedRules，不要丢弃。",
+  "backtest.protocol.freeze": "用户确认执行语义后冻结协议：只传 confirmationId 与 confirmedByUser:true。只冻结协议，不启动回测。",
+  "backtest.run.start": "按已冻结的协议发起一次完整回测（异步）。默认最近 60 个完整交易日；换日期、基准、费用不产生新协议、不需要确认。数据只能近似运行时不启动：服务端已登记同意草案并返回 confirmationId，需把近似讲清楚，用户确认后带 confirmationId 与 confirmedByUser:true 重新调用。重放传 replayOfRunId。",
+  "backtest.run.get": "查询回测运行的状态与摘要（交易胜率按扣费后的完整交易周期计算，无样本为 null；daily_win_rate 是日胜率）。可按 section 分页读取订单、成交、净值、持仓、交易周期等明细。",
+  "backtest.result.publish": "把一次已完成（succeeded/degraded）的回测结果生成为 XLSX 报告并作为附件卡片交付；数字全部来自回测结果。只有回测完成或用户要求时调用。",
+  "operation.record": "用户主动要求记录一笔自己的操盘（实盘/模拟/回测的买入、卖出或调仓）时使用：先带记录字段调用，服务端校验并登记确认草案、返回 confirmationId 与待确认的记录；向用户展示后，用户确认时带 confirmationId 与 confirmedByUser:true 执行（不要用 confirmations.request 另行登记）。只记录，不改持仓、不触发交易；不要从回测结果或对话里自动生成记录。",
+  "operation.list": "按需查询用户自己的操盘记录，可按环境（live/paper/backtest）、代码和日期范围筛选；三种环境分开统计。",
 };
 
 export function toolDescriptionZh(id: string, fallback: string): string {

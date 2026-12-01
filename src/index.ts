@@ -13,6 +13,7 @@ import { applyMcpServerOverridesOnStartup } from "./services/mcp-control-plane.j
 import { startPortalConnector } from "./portal/connector.js";
 import { startAttachmentRetentionCleanup, stopAttachmentRetentionCleanup } from "./services/attachment-retention.js";
 import { reconcileInterruptedConversationTurnsOnStartup } from "./services/conversation-log.js";
+import { recoverUnfinishedBacktestRuns } from "./services/backtest-runner.js";
 
 async function main() {
   logger.info("正在启动投资选股智能体...");
@@ -77,6 +78,14 @@ async function main() {
   if (interruptedTurns > 0) {
     logger.warn(`已收敛上次进程遗留的对话回合: ${interruptedTurns}`);
   }
+  // 完整回测：处置上次进程遗留的未完成运行——已提交到引擎的收尾、其余标中断；不重跑。
+  void recoverUnfinishedBacktestRuns()
+    .then((counts) => {
+      if (counts.finalized + counts.interrupted > 0) {
+        logger.warn(`回测运行恢复: 收尾 ${counts.finalized} 个, 标中断 ${counts.interrupted} 个`);
+      }
+    })
+    .catch((error) => logger.error("回测运行恢复失败:", error));
 
   // 应用 MCP server 运行时启停覆盖到 registry (T-243 Phase 2)。
   // 在 HTTP 服务启动前应用:DB 覆盖优先级高于 env 基线,启动时固化一次。

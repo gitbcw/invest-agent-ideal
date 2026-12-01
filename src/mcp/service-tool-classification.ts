@@ -121,6 +121,18 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "conversation.rename": "other-write",
   "conversation.label.assign": "other-write",
   "conversation.delete": "other-write",
+  // 完整策略回测与按需操盘记录（2026-11-30，T-826）：run.get/list 只读；prepare 在首次
+  // 回测时登记执行协议的确认草案（草案由服务端登记，不经模型转述），与
+  // confirmations.request 同档归 other-write。冻结协议、启动运行、发布报告、记录
+  // 操盘是交互会话里的用户动作，同归 other-write，都不进 scheduled 授权基线——
+  // 首次协议确认必须由用户在会话里完成，回测是一次性异步运行，不复用自动化任务。
+  "backtest.prepare": "other-write",
+  "backtest.run.get": "read",
+  "operation.list": "read",
+  "backtest.protocol.freeze": "other-write",
+  "backtest.run.start": "other-write",
+  "backtest.result.publish": "other-write",
+  "operation.record": "other-write",
 };
 
 /** 查表分类；未知工具默认归 other-write（保守）。 */

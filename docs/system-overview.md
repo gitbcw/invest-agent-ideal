@@ -83,6 +83,10 @@ Admin-managed shared bots are the alternative. QQ uses the official Bot C2C proa
 
 Do not reintroduce service-level triage, fast-lane classification, onboarding short-circuiting, review intent detection, or context-packet wrapping for normal WeChat messages. Those behaviors belong in workspace AGENTS.md, skills, and user config.
 
+### Complete strategy backtest (T-826)
+
+A complete backtest is a one-shot asynchronous run started from the conversation through the `backtest.*` service tools; it never reuses automation tasks, creates a schedule or pushes. Invest owns strategy references, frozen protocol versions (one explicit confirmation per strategy version), frozen judgments, provenance, user runs, audit and result publication. The engine (`qsse-qlib`) owns data admission, immutable snapshots and Qlib account-level execution. The four QSSE tools are declared `serviceOnlyTools` on the external registration and are hidden from the model-facing toolset: the service reaches them through its own MCP client, so scope, confirmation and provenance cannot be bypassed. The runtime stamps each tool turn with the model that actually executed it and the turn's run-basis; without both, freezing a protocol or a judgment is refused. On startup, runs left unfinished by a restart are finalized when the engine already finished and otherwise marked `interrupted`; nothing is resubmitted. Trading records are stored only when the user explicitly asks and confirms (`operation.record`); a finished backtest never writes one.
+
 ## Workspace Boundary
 
 The workspace is the product-level isolation unit. User-specific investment artifacts should live there unless a source-of-truth document explicitly says they remain service-owned.

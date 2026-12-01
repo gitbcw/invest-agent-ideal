@@ -77,6 +77,12 @@ export function buildQsseQlibRegistration(): McpServerRegistration {
     sessionKinds: ["interactive"],
     // 声明式激活 (T-243): dedicated 开关。
     activateIf: { kind: "env-any-of", refs: ["INVEST_AGENT_MCP_QSSE_ENABLED"] },
+    // 完整回测四工具（2026-11，T-826）只经 Invest 的 backtest.* 服务工具调用：
+    // 那里强制 scope、用户确认与 provenance 盖章；模型不得直连。
+    serviceOnlyTools: [
+      "quant_strategy_backtest_preflight", "quant_strategy_backtest_run",
+      "quant_strategy_backtest_status", "quant_strategy_backtest_result",
+    ],
   };
 }
 

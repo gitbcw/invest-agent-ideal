@@ -51,6 +51,15 @@ export const INTERACTIVE_CORE_SERVICE_TOOLS: readonly string[] = [
   "strategy.list",
   "strategy.create",
   "strategy.read",
+  // 完整回测主路径（2026-11-30 镜像定性：五个工具被两段式发现埋进目录后，模型
+  // 两轮都改走常驻的旧 quant_backtest 快速估算，还用表格工具自行拼装报告并声称
+  // 「按执行协议跑出」——prepare/freeze/run.start/run.get/publish 环环相扣，缺一环
+  // 流程即断，必须常驻；operation.* 低频按需，走目录）
+  "backtest.prepare",
+  "backtest.protocol.freeze",
+  "backtest.run.start",
+  "backtest.run.get",
+  "backtest.result.publish",
   // 高频读（W13 持仓台账 ~40% 交互 + 联网检索）
   "portfolio.read",
   "watchlist.read",

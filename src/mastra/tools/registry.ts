@@ -98,6 +98,15 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "strategy.edit",
   "strategy.read",
   "strategy.set_primary",
+  // 完整策略回测与按需操盘记录（T-826）：协议首次冻结、允许数据近似、记录操盘
+  // 走 confirmations.request；同协议换日期/基准的普通运行直接启动。
+  "backtest.prepare",
+  "backtest.protocol.freeze",
+  "backtest.run.start",
+  "backtest.run.get",
+  "backtest.result.publish",
+  "operation.record",
+  "operation.list",
 ]);
 
 /** Mastra 工具面（ALL_SERVICE_TOOL_SPECS 的精选子集，保持原展示顺序）。 */

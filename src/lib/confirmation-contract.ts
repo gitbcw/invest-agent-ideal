@@ -144,6 +144,34 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     skillId: { type: "string", required: true, nonEmpty: true, label: "要卸载的技能 skillId（skill.list 可查）" },
     agentId: { type: "string", required: false, label: "目标 Agent（可选，scope 内多 Agent 时必填）" },
   },
+  // 完整策略回测与按需操盘记录（T-826）。协议草案必须用 backtest.prepare 返回的
+  // protocolDraft 原样填入：它是策略的可执行解释，改写等于换了用户确认的内容。
+  "backtest.protocol.freeze": {
+    strategyId: { type: "string", required: true, nonEmpty: true, label: "要冻结执行协议的策略 strategyId（strategy.list 可查）" },
+    versionId: { type: "string", required: false, label: "策略版本 id（可选，缺省为当前采用版本）" },
+    protocol: { type: "object", required: true, label: "完整执行协议对象（backtest.prepare 返回的 protocolDraft，原样使用，不要改写）" },
+  },
+  "backtest.run.start": {
+    protocolId: { type: "string", required: true, nonEmpty: true, label: "已冻结的执行协议 protocolId" },
+    startDate: { type: "string", required: false, label: "账户区间起（YYYY-MM-DD，可选；与 endDate 成对）" },
+    endDate: { type: "string", required: false, label: "账户区间止（YYYY-MM-DD，可选；与 startDate 成对）" },
+    tradingDays: { type: "number", required: false, label: "最近多少个完整交易日（默认 60；与显式区间互斥）" },
+    benchmark: { type: "string", required: false, nullable: true, label: "基准代码（可选；null 表示明确不用基准）" },
+    dataPolicy: { type: "object", required: false, label: "数据策略 {mode: allow_degraded, allow: [已同意的降级代码]}（允许近似时必填）" },
+    account: { type: "object", required: false, label: "账户参数（可选，均有默认值）" },
+    judgments: { type: "array", required: false, label: "冻结判断列表（协议含判断槽时必填）" },
+    replayOfRunId: { type: "string", required: false, label: "要重放的运行 runId（可选）" },
+  },
+  "operation.record": {
+    environment: { type: "string", required: true, nonEmpty: true, label: "记录环境，必须是 live（实盘）/paper（模拟）/backtest（回测）之一" },
+    occurredAt: { type: "string", required: true, nonEmpty: true, label: "成交时刻，带时区的 ISO 时刻（如 2024-03-25T14:30:00+08:00）" },
+    symbol: { type: "string", required: true, nonEmpty: true, pattern: STOCK_CODE_PATTERN, label: STOCK_CODE_LABEL },
+    symbolName: { type: "string", required: false, label: "证券名称（可选）" },
+    action: { type: "string", required: true, nonEmpty: true, label: "buy/sell/adjust（买入/卖出/调仓）" },
+    quantity: { type: "number", required: true, label: "成交股数（不小于 0）" },
+    price: { type: "number", required: false, nullable: true, label: "成交价（可选；null 表示未记录）" },
+    notes: { type: "string", required: false, label: "备注（可选）" },
+  },
 };
 
 export type ConfirmationContractResult = { ok: true } | { ok: false; error: string };

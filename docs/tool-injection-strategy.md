@@ -81,10 +81,11 @@
 | --- | --- | --- |
 | 服务·流程必备 16 | confirmations.pending / confirmations.request / conversation.history / file.parse / spreadsheet.create / spreadsheet.transform / reviews.save / artifacts.publish / assets.list / assets.version.read / assets.version.commit / assets.conversation.save / assets.attachment.save 及资产核心读写 | 会话流程结构性依赖（确认流/附件/工作簿/复盘/资产），频次无关 |
 | 服务·高频读 5 | portfolio.read / watchlist.read / plans.read / research.web_search / research.news_search | W13 持仓台账最高频（~40% 交互）+ 联网检索高频 |
+| 服务·完整回测 5 | backtest.prepare / backtest.protocol.freeze / backtest.run.start / backtest.run.get / backtest.result.publish | 2026-11-30 镜像定性：埋进目录后，默认模型两轮都改走常驻的旧 `quant_backtest` 快速估算，还用表格工具拼报告并声称“按执行协议跑出”；五步环环相扣，缺一环流程即断，与技能/策略主路径同款处理 |
 | mdt·top5 | get_stock_news / get_realtime_quote / get_stock_profile / get_hist_kline / get_market_summary | 30 天调用画像前五（占外部调用 ~55%） |
 | 目录+壳 | svc.catalog / svc.call / mdt.catalog / mdt.call | 两段式入口 |
 
-长尾走目录的：automation×6、onboarding×4、watch_rules×6、method_changes×2、preferences.apply、写类确认型（portfolio.apply_changes 等，确认流兜底传参错误）、assets 管理类（rename/archive/delete，确认流兜底）、research.web_read、mdt 其余 31、qsse 4。（market_watch.snapshot 已于 2026-08-28 摘除，不在清单内）
+长尾走目录的：automation×6、onboarding×4、watch_rules×6、method_changes×2、preferences.apply、写类确认型（portfolio.apply_changes 等，确认流兜底传参错误）、assets 管理类（rename/archive/delete，确认流兜底）、research.web_read、mdt 其余 31、qsse 4、operation×2（按需操盘记录：用户主动提出才用，低频）。（market_watch.snapshot 已于 2026-08-28 摘除，不在清单内）
 
 ### 3.3 目录自动生成（零服务端配合、零人工维护）
 

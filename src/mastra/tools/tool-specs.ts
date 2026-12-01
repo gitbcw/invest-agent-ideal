@@ -81,7 +81,7 @@ const automationStatusFields = {
   enabled: z.boolean().optional(),
 };
 
-/** 全部工具定义（50 个）。 */
+/** 全部工具定义（数量以数组为准；新增工具须同步 service-tool-classification）。 */
 export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
   {
     id: "file.parse",
@@ -798,5 +798,91 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
       steps: z.array(z.object({ action: z.string().min(1).max(500) }).passthrough()).min(1).max(20).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  // ── 完整策略回测与按需操盘记录（T-826，2026-11-30）──
+  {
+    id: "backtest.prepare",
+    description: "Start here when the user wants to backtest one of their strategies. Resolves the executable protocol for the selected strategy version: returns the already confirmed protocol when one exists for that exact version (no confirmation needed again), asks for a protocol draft when none exists, or registers a confirmation draft and returns its confirmationId together with the execution semantics (protocolSummary) to show the user. After the user's explicit confirmation call backtest.protocol.freeze with that confirmationId; never register backtest drafts with confirmations.request. A protocol is the strategy's executable interpretation; changing dates, benchmark or fees never creates a new protocol, while a new strategy version never reuses an old one.",
+    inputSchema: {
+      strategyId: z.string().min(1).describe("Strategy id from strategy.list."),
+      versionId: z.string().min(1).optional().describe("Strategy version id; defaults to the current adopted version."),
+      protocol: z.record(z.string(), z.unknown()).optional().describe("Protocol draft: { selection: { mode: top_n|target_weight, top_n, order, expression, filter?, frequency? }, signals?: [{ rule_key, expression, frequency?, required? }], execution?: { trade_unit?, limit_threshold?, volume_limit? }, required_judgments?: [rule_key], definition: { market?|instruments?, name?, metadata? }, unsupportedRules?: [...] }. execution units: trade_unit = shares per lot as an integer (100), limit_threshold = a decimal (0.1 means 10%; range 0.005~1; null = no limit constraint), volume_limit = a fraction of the day's volume (0.25; null = no cap). Omit to look up an existing protocol. signals are judgment slots ONLY for rules no formula can express (announcements, sectors, human judgment): a purely quantitative rule belongs in selection.expression alone — never declare a signal with the same expression, because a required slot needs a dated judgment for every signal day or admission blocks. Fees and initial cash are run-level (backtest.run.start account), never part of the protocol. unsupportedRules lists strategy rules that cannot be expressed; a non-empty list is rejected instead of silently ignored."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "backtest.protocol.freeze",
+    description: "After the user's explicit confirmation of the execution semantics shown by backtest.prepare, freeze the protocol for that strategy version. Pass only confirmationId and confirmedByUser:true; the server restores the confirmed draft. Freezing does not start a backtest.",
+    inputSchema: {
+      confirmationId: z.string().min(1).max(300),
+      confirmedByUser: z.literal(true),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "backtest.run.start",
+    description: "Start one complete strategy backtest on a frozen protocol (asynchronous; returns immediately). To start a run pass ONLY protocolId. Defaults to the last 60 complete trading days with T-close signals and T+1-close fills. Changing dates, benchmark or account parameters only creates a new run and needs no confirmation. The service runs a data admission check first: when the backtest can only run with approximations it does NOT start; it registers a confirmation draft and returns the degradations that need the user's explicit agreement together with its confirmationId — explain them, wait for the user's confirmation, then call again with confirmationId and confirmedByUser:true. Those two confirmation fields are used ONLY after such a degradation_confirmation_required answer — never with the confirmationId of a protocol freeze. Other admission failures return blocked with reasons and no run. Judgments (frozen non-quantitative decisions) must follow the as-of rules; provenance is stamped by the server.",
+    inputSchema: {
+      protocolId: z.string().min(1).describe("Frozen protocol id (bproto_…) taken verbatim from protocol.protocolId in the backtest.protocol.freeze / reused backtest.prepare result. Never pass a confirmationId, strategyId or runId here."),
+      startDate: z.string().optional().describe("Account window start YYYY-MM-DD; supply with endDate. Only when the user explicitly asks for a date range — otherwise omit both, because the engine picks the last 60 complete trading days from the data pool's own calendar (which the model cannot know)."),
+      endDate: z.string().optional().describe("Account window end YYYY-MM-DD; supply with startDate. Only when the user explicitly asks for a date range; omit otherwise."),
+      tradingDays: z.number().int().min(1).max(1000).optional().describe("Most recent complete trading days (default 60); exclusive with an explicit date range. Omit to use the default."),
+      benchmark: z.string().nullable().optional().describe("Benchmark instrument such as SH000300; omit for the engine default, null for no benchmark."),
+      dataPolicy: z.record(z.string(), z.unknown()).optional().describe("{ mode: strict|allow_degraded, allow?: [qfq_accounting|approximate_limit|missing_benchmark] }."),
+      account: z.record(z.string(), z.unknown()).optional().describe("Optional run-level account parameters, as decimals: initial_cash (e.g. 1000000), open_cost and close_cost (per-side rate, e.g. 0.00025 = 0.025% = 万2.5), min_cost, impact_cost."),
+      judgments: z.array(z.unknown()).optional().describe("Frozen judgments: [{ rule_key, decision_date, as_of (ISO instant with timezone), valid_from, valid_to?, instruments, action: include|exclude|hold|target_weight, value?, rationale, evidence_refs: [{ ref|uri|url|path|evidence_id, available_at? }], unknowns?, metadata? }]. Never supply provenance."),
+      replayOfRunId: z.string().min(1).optional().describe("Only for replaying an existing finished run: its runId (brun_…) from backtest.run.get, used on its original snapshot and judgments instead of starting a new run. Leave it out for a normal run."),
+      confirmationId: z.string().min(1).max(300).optional(),
+      confirmedByUser: z.literal(true).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "backtest.run.get",
+    description: "Read the status and summary of a backtest run, or page through one detail section. Trade win rate (trade_win_rate) is computed on closed, fee-adjusted trade cycles and is null when there are none; daily_win_rate is a different measure (share of up days). blocked means data admission failed with no trades produced; failed is a program error, not a quant result. Without runId, lists this conversation's recent runs.",
+    inputSchema: {
+      runId: z.string().min(1).optional(),
+      section: z.enum(["summary", "orders", "fills", "positions", "nav", "closed_trades", "open_trades", "data_quality", "protocol", "judgments", "preflight"]).optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(1000).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    id: "backtest.result.publish",
+    description: "Publish the workbook (XLSX) of a finished backtest run as an attachment card. Every number comes from the persisted backtest result; the model cannot change them. Only runs with status succeeded or degraded have a result to publish. Call when the run completes or the user asks for the report.",
+    inputSchema: {
+      runId: z.string().min(1),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "operation.record",
+    description: "Record one of the user's own trades when the user explicitly asks to keep a trading log. Call it first with the exact record fields: the service validates them, registers a confirmation draft and returns its confirmationId together with the record to show the user. After the user's explicit confirmation call again with confirmationId and confirmedByUser:true. Never register this draft with confirmations.request. environment is required (live = user-reported real account, NOT broker verified; paper; backtest). This only stores a record: it never changes holdings or triggers a trade, and nothing is recorded automatically from backtests or chats.",
+    inputSchema: {
+      environment: z.enum(["live", "paper", "backtest"]),
+      occurredAt: z.string().min(1).describe("Trade time as an ISO instant with timezone, e.g. 2024-03-25T14:30:00+08:00."),
+      symbol: z.string().regex(/^\d{6}$/).describe("6-digit security code without exchange prefix, e.g. 600519."),
+      symbolName: z.string().max(50).optional(),
+      action: z.enum(["buy", "sell", "adjust"]),
+      quantity: z.number().min(0).describe("Number of shares."),
+      price: z.number().min(0).nullable().optional().describe("Trade price; null when not recorded."),
+      notes: z.string().max(1000).optional(),
+      confirmationId: z.string().min(1).max(300).optional(),
+      confirmedByUser: z.literal(true).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "operation.list",
+    description: "List the user's own trading records on demand, filtered by environment (live/paper/backtest), symbol and date range. The three environments are summarised separately and never mixed; live records are self-reported and not broker verified.",
+    inputSchema: {
+      environment: z.enum(["live", "paper", "backtest"]).optional(),
+      symbol: z.string().regex(/^\d{6}$/).optional(),
+      fromDate: z.string().optional().describe("Inclusive YYYY-MM-DD lower bound on the trade date."),
+      toDate: z.string().optional().describe("Inclusive YYYY-MM-DD upper bound on the trade date."),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    annotations: { readOnlyHint: true },
   },
 ];

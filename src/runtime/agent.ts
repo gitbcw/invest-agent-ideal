@@ -13,6 +13,7 @@ import { extractInlineSvgVisuals } from "../services/inline-visuals.js";
 import { classifyTaskError } from "../services/task-execution.js";
 import { OUTPUT_VOLUME_POLICY } from "./spreadsheet-output-policy.js";
 import { createMastraToolMap, filterServiceToolsByGrant } from "../mastra/tools/mastra-tools.js";
+import type { MastraToolContext } from "../mastra/tools/scope-guard.js";
 import { classifyThinkingDepth, THINKING_DEPTH_MODELS, type ThinkingDepthDecision } from "../services/thinking-depth-router.js";
 import { getMastraBindings } from "../mastra/bindings.js";
 import { runMastraTurn } from "../mastra/run-turn.js";
@@ -375,7 +376,9 @@ export function createRuntimeAgent(): RuntimeAgent {
           // must stay at user priority and never be promoted into system instructions.
           ? [{ role: "user" as const, content: coherenceContext.text }, ...recentHistory]
           : recentHistory;
-        const mastraTools = await createMastraToolMap({
+        // 工具上下文整轮保持同一引用：装配模式算出 run-basis、每次模型尝试前回填
+        // actualModel，供完整回测给冻结的协议与判断盖 provenance（服务端不采信模型自报）。
+        const toolContext: MastraToolContext = {
           ...userContext,
           instanceId: userContext.instanceId ?? defaultInstanceIdForUser(userContext.userId),
           // Explicit turn correlation so service-tool audits link to the trace
@@ -383,7 +386,8 @@ export function createRuntimeAgent(): RuntimeAgent {
           traceId: message.id,
           runId: typeof message.context?.runId === "string" ? message.context.runId : undefined,
           taskId: typeof message.context?.taskId === "string" ? message.context.taskId : undefined,
-        });
+        };
+        const mastraTools = await createMastraToolMap(toolContext);
         const workspaceScope = {
           userId: userContext.userId,
           projectId: userContext.projectId ?? "invest-agent",
@@ -566,6 +570,7 @@ export function createRuntimeAgent(): RuntimeAgent {
               grantedTools: grantedServiceTools,
               toolAllowlist: Array.isArray(userContext.mcpAllowedTools) ? (userContext.mcpAllowedTools as string[]) : null,
             });
+            toolContext.runBasisKey = assemblyOptions.basisKey;
             // 挂载 scoped workspace 与旧 Workspace 挂载/技能发现无关：它是
             // scope 隔离的项目根 + 只读为主的工具策略（写工具走审计 +
             // 轮内写入语义），装配模式仍需要它来履行通道文件交付契约
@@ -599,7 +604,15 @@ export function createRuntimeAgent(): RuntimeAgent {
             return Array.isArray(calls) && calls.length > 0;
           };
           let mastraResult: Awaited<ReturnType<typeof runMastraTurn>>;
+          // 完整回测的 provenance 取“本轮实际执行工具调用的模型”：自动兜底会换模型，所以每次尝试前更新
+          const stampToolModel = (model: string | undefined) => {
+            toolContext.actualModel = model?.trim() || undefined;
+            toolContext.modelSource = thinkingRouter && thinkingRouter.depth !== "low"
+              ? `thinking-router:${thinkingRouter.depth}`
+              : modelSource;
+          };
           if (!autoRoute) {
+            stampToolModel(selectedModel);
             mastraResult = await runMastraTurn(turnParams, turnDeps);
           } else {
             const excluded: string[] = [];
@@ -615,6 +628,7 @@ export function createRuntimeAgent(): RuntimeAgent {
                 if (attemptBudget.expired) {
                   throw new Error("TASK_CANCELLED: execution deadline exceeded");
                 }
+                stampToolModel(attemptModel);
                 mastraResult = await runMastraTurn(
                   { ...turnParams, model: attemptModel, timeoutMs: attemptBudget.timeoutMs, firstTokenTimeoutMs: attemptBudget.firstTokenTimeoutMs },
                   turnDeps,

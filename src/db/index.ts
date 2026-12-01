@@ -1046,6 +1046,56 @@ export function initDb() {
       version_id TEXT,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS backtest_protocols (
+      protocol_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      strategy_id TEXT NOT NULL, strategy_version_id TEXT NOT NULL,
+      protocol_version INTEGER NOT NULL, engine TEXT NOT NULL, schema_version TEXT NOT NULL,
+      canonical_json TEXT NOT NULL, protocol_hash TEXT NOT NULL,
+      provenance_json TEXT NOT NULL, confirmation_id TEXT NOT NULL, created_at TEXT NOT NULL,
+      UNIQUE(user_id, project_id, instance_id, strategy_id, strategy_version_id, protocol_hash)
+    );
+    CREATE TABLE IF NOT EXISTS backtest_runs (
+      run_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      protocol_id TEXT NOT NULL, protocol_hash TEXT NOT NULL,
+      request_json TEXT NOT NULL, request_hash TEXT NOT NULL, judgment_bundle_hash TEXT NOT NULL,
+      qsse_run_id TEXT, snapshot_id TEXT, replay_of_run_id TEXT,
+      idempotency_key TEXT NOT NULL, status TEXT NOT NULL,
+      preflight_json TEXT, result_json TEXT, result_hash TEXT,
+      error_code TEXT, error_message TEXT, trace_id TEXT, conversation_id TEXT,
+      artifact_id TEXT, artifact_path TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      started_at TEXT, finished_at TEXT, published_at TEXT,
+      UNIQUE(user_id, project_id, instance_id, idempotency_key),
+      CHECK(status IN ('queued','preflighting','running','succeeded','degraded','blocked','failed','interrupted'))
+    );
+    CREATE TABLE IF NOT EXISTS backtest_judgments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      run_id TEXT NOT NULL, judgment_id TEXT NOT NULL, rule_key TEXT NOT NULL,
+      decision_date TEXT NOT NULL, as_of TEXT NOT NULL, valid_from TEXT NOT NULL, valid_to TEXT,
+      instruments_json TEXT NOT NULL, action TEXT NOT NULL CHECK(action IN ('include','exclude','hold','target_weight')),
+      value_json TEXT, rationale TEXT NOT NULL, evidence_refs_json TEXT NOT NULL,
+      provenance_json TEXT NOT NULL, unknowns_json TEXT NOT NULL, metadata_json TEXT NOT NULL,
+      created_at TEXT NOT NULL, UNIQUE(run_id, judgment_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_backtest_protocols_strategy
+      ON backtest_protocols(user_id, project_id, instance_id, strategy_id, strategy_version_id, protocol_version);
+    CREATE INDEX IF NOT EXISTS idx_backtest_runs_scope_created
+      ON backtest_runs(user_id, project_id, instance_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_backtest_runs_status ON backtest_runs(status, updated_at);
+    CREATE INDEX IF NOT EXISTS idx_backtest_runs_qsse ON backtest_runs(qsse_run_id);
+    CREATE INDEX IF NOT EXISTS idx_backtest_judgments_scope_run
+      ON backtest_judgments(user_id, project_id, instance_id, run_id, rule_key, as_of);
+    CREATE TRIGGER IF NOT EXISTS backtest_protocols_immutable_update
+      BEFORE UPDATE ON backtest_protocols BEGIN SELECT RAISE(ABORT, 'backtest protocol is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS backtest_protocols_immutable_delete
+      BEFORE DELETE ON backtest_protocols BEGIN SELECT RAISE(ABORT, 'backtest protocol is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS backtest_judgments_append_only_update
+      BEFORE UPDATE ON backtest_judgments BEGIN SELECT RAISE(ABORT, 'backtest judgment is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS backtest_judgments_append_only_delete
+      BEFORE DELETE ON backtest_judgments BEGIN SELECT RAISE(ABORT, 'backtest judgment is append-only'); END;
   `);
   ensureDefaultUser();
   ensureDefaultAiInstance();
@@ -1058,6 +1108,7 @@ export function initDb() {
   migrateStockPlansForInstances();
   migrateAlertSignalStatesForInstances();
   ensureColumn("watchlist", "source", "TEXT NOT NULL DEFAULT 'manual'");
+  migrateBacktestJudgmentDecisionDate();
   ensureColumn("automation_task_revisions", "edit_source", "TEXT");
   ensureColumn("automation_task_revisions", "edit_source_ref", "TEXT");
   ensureColumn("portfolio", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
@@ -2532,6 +2583,21 @@ function ensureColumn(table: string, column: string, definition: string) {
   if (!columns.some((c) => c.name === column)) {
     sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
+}
+
+/** 回测判断表补 decision_date（QSSE 契约要求判断带决策日）。
+ *  只影响用早期骨架建过这张表的本地库——生产库从未有过旧形状。表是 append-only 的，
+ *  一次性回填要临时摘掉触发器再装回；valid_to 在旧形状里是 NOT NULL，读写两端把空串视为“持续有效”。 */
+function migrateBacktestJudgmentDecisionDate() {
+  if (!hasTable("backtest_judgments") || tableColumns("backtest_judgments").some((c) => c.name === "decision_date")) return;
+  sqlite.exec(`
+    ALTER TABLE backtest_judgments ADD COLUMN decision_date TEXT NOT NULL DEFAULT '';
+    DROP TRIGGER IF EXISTS backtest_judgments_append_only_update;
+    UPDATE backtest_judgments SET decision_date = valid_from WHERE decision_date = '';
+    CREATE TRIGGER IF NOT EXISTS backtest_judgments_append_only_update
+      BEFORE UPDATE ON backtest_judgments BEGIN SELECT RAISE(ABORT, 'backtest judgment is append-only'); END;
+  `);
+  logger.info("迁移:backtest_judgments 补 decision_date 并按 valid_from 回填");
 }
 
 function dropColumnIfExists(table: string, column: string) {

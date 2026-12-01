@@ -109,6 +109,7 @@ WeChat bindings.
 | Document | Use It For |
 | --- | --- |
 | [strategy-simulation-design.md](./strategy-simulation-design.md) | 产品设计草案（2026-09-19）：对话澄清与开启、初始净值 1 的日频策略模拟、Portal 日/周记录、进化建议及多模拟分阶段验收；尚未实现 |
+| [backtest-v0.2-design.md](./backtest-v0.2-design.md) | T-826 现行实施契约：可复用执行协议、动态数据准入与快照、Qlib 账户级回测、最少确认和按需操盘记录；实现状态以 current-state 为准 |
 | [02-investment-methodology.md](./02-investment-methodology.md) | User investment methodology reference |
 | [04-core-workflows.md](./04-core-workflows.md) | Core loops across monitoring, alerts, reviews, screening, and feedback |
 | [best-effort-answering-design.md](./best-effort-answering-design.md) | Accepted default-data and evidence-bounded answering principle: graceful degradation, explicit methodology, strict-request boundary, capability-gap handling, and rollout acceptance |

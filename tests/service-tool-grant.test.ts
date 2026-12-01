@@ -34,6 +34,8 @@ const REGISTERED_TOOLS = [
   "skill.create",
   "skill.list", "skill.install", "skill.set_enabled", "skill.uninstall", "skill.edit",
   "strategy.list", "strategy.create", "strategy.read", "strategy.edit", "strategy.set_primary",
+  "backtest.prepare", "backtest.protocol.freeze", "backtest.run.start", "backtest.run.get", "backtest.result.publish",
+  "operation.record", "operation.list",
 ];
 
 // ─── 分类表完整性 ──────────────────────────────────────────────

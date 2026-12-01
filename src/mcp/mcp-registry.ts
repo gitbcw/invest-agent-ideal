@@ -86,6 +86,12 @@ export interface McpServerRegistration {
    * 求值；mcp-registry 与 mcp-session-manifest 都不含 server-specific 激活逻辑。
    */
   activateIf?: McpActivationRule;
+  /**
+   * 只允许 Invest 服务层调用、不对模型暴露的工具名。这些工具的效果需要 scope、确认或
+   * provenance 的强制（如完整回测只能经 backtest.* 服务工具发起），模型直连会绕过它们。
+   * 运行时在工具集出口统一过滤；服务层用独立的客户端连接。
+   */
+  serviceOnlyTools?: readonly string[];
 }
 
 /**
