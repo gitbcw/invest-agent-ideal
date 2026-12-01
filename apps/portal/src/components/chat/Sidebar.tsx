@@ -9,6 +9,8 @@ import { UserMenu } from "./UserMenu";
 import { useAppNavigate } from "../../lib/app-navigation";
 
 const SHOW_UNSTABLE_DESTINATIONS = true;
+// 复盘页入口隐藏（owner 2026-12-01 裁决：页面代码随发布上线，侧栏入口先藏；重新放开改回 true，/review 路由不受此开关影响）。
+const SHOW_REVIEW_ENTRY = false;
 
 export interface ConversationLabelView { label_id: string; name: string; position: number; }
 
@@ -208,15 +210,17 @@ export function Sidebar({
             </button>
             {SHOW_UNSTABLE_DESTINATIONS ? (
               <>
-                <button
-                  type="button"
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "review" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                  aria-label="复盘"
-                  title="复盘"
-                  onClick={onOpenReview}
-                >
-                  <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
-                </button>
+                {SHOW_REVIEW_ENTRY ? (
+                  <button
+                    type="button"
+                    className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "review" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
+                    aria-label="复盘"
+                    title="复盘"
+                    onClick={onOpenReview}
+                  >
+                    <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "automations" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
@@ -332,14 +336,16 @@ export function Sidebar({
                 <span className="ml-auto rounded-full bg-[#e5484d] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">{attentionCount > 99 ? "99+" : attentionCount}</span>
               ) : null}
             </button>
-            <button
-              type="button"
-              className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "review" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
-              onClick={onOpenReview}
-            >
-              <BarChart3 size={16} strokeWidth={1.8} aria-hidden="true" />
-              复盘
-            </button>
+            {SHOW_REVIEW_ENTRY ? (
+              <button
+                type="button"
+                className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "review" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
+                onClick={onOpenReview}
+              >
+                <BarChart3 size={16} strokeWidth={1.8} aria-hidden="true" />
+                复盘
+              </button>
+            ) : null}
             <button
               type="button"
               className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "automations" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
