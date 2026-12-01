@@ -3551,7 +3551,7 @@ const BACKTEST_PROTOCOL_SHAPE = {
   unsupportedRules: "[...] 策略里无法用以上形状表达的规则；非空时服务拒绝冻结——先落实成判断槽，或经用户同意放弃",
 };
 
-const STARTED_NOTE = "回测已异步启动。稍后用 backtest.run.get（runId）查询状态；到终态后再取 summary 或发布 XLSX，不要重复提交。";
+const STARTED_NOTE = "回测已异步启动。稍后用 backtest.run.get（runId）查询状态；到终态后再取 summary 或发布 XLSX，不要重复提交。运行到终态时服务会向用户推送结果摘要（本会话仍有活动轮时除外——那时由你在对话内汇报即可）。";
 const START_NEEDS_NO_CONFIRMATION = "启动回测只需要 protocolId（backtest.protocol.freeze 返回的 protocol.protocolId，bproto_…），不要带 confirmedByUser。只有上一次调用返回 degradation_confirmation_required 并给了 confirmationId 时，才在用户同意后带 confirmationId 与 confirmedByUser:true。";
 const REPLAY_NOTE = "重放已提交：沿用原协议、原快照与原判断，不重新做数据准入。用 backtest.run.get 查询；replay_check.matches_source 表示财务哈希与源运行一致。";
 

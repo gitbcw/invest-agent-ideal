@@ -174,7 +174,7 @@ export async function recoverUnfinishedBacktestRuns(options: { clientFactory?: B
         await client?.close().catch(() => undefined);
       }
     }
-    markRunInterrupted(run.runId);
+    markRunInterrupted(context, run.runId);
     counts.interrupted += 1;
   }
   return counts;

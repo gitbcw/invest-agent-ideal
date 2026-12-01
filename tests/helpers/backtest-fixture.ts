@@ -52,7 +52,10 @@ export async function createContext(scope: TestScope, options: { withProvenance?
   const agent = agents.createAgent({
     scope, name: `助手 ${scope.userId}`, actor: `user:${scope.userId}`, idempotencyKey: `agent:${scope.userId}`,
   });
-  agents.setAgentStatus(scope, agent.agent_id, "active", `user:${scope.userId}`);   // 只有激活的 Agent 才能组装 run basis
+  // 同一用户再建会话时 createAgent 幂等返回已激活的 Agent，active->active 会被状态机拒绝
+  if (agent.status !== "active") {
+    agents.setAgentStatus(scope, agent.agent_id, "active", `user:${scope.userId}`);   // 只有激活的 Agent 才能组装 run basis
+  }
   seedConversation(db, scope);   // 会话入口的 run basis 会校验会话归属，必须先有会话
   const basisKey = `conversation:${scope.conversationId}:message:${options.key ?? "m1"}`;
   assembleAndRecordRunBasis({ scope, agentId: agent.agent_id, entryKind: "conversation", basisKey, conversationId: scope.conversationId, actor: "test" });
@@ -247,7 +250,8 @@ export class FakeQsseEngine {
 
   section(run: FakeQsseRun, section: string, offset: number, limit: number): Record<string, unknown> {
     const summary = {
-      status: run.status, reason: run.error, total_return: 0.1234, annual_return: 0.9, trade_win_rate: 0.5, daily_win_rate: 0.51,
+      status: run.status, reason: run.error, total_return: 0.1234, annual_return: 0.9, sharpe: 2.31, max_drawdown: -0.084,
+      trade_win_rate: 0.5, daily_win_rate: 0.51,
       closed_trade_count: 2, open_trade_count: 1, order_stats: { intent: 3, filled: 2, partial: 1 }, degradations: this.mode === "default" ? ["approximate_limit"] : [],
       window: { start_date: "2024-03-26", end_date: "2024-06-17", trading_days: 60 }, financial_hash: run.financial_hash, benchmark: null,
     };

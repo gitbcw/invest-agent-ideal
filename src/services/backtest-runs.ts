@@ -33,6 +33,7 @@ import {
   type QsseSectionName,
 } from "./backtest-contract.js";
 import type { BacktestQsseClient, QsseBacktestBaseRequest, QsseBacktestRunRequest } from "./backtest-qsse-client.js";
+import { notifyBacktestRunTerminalQuietly } from "./backtest-notify.js";
 
 export const BACKTEST_TERMINAL_STATUSES = new Set([...QSSE_RUN_TERMINAL_STATUSES, "interrupted"]);
 /** 有可发布的量化结果的运行。 */
@@ -624,7 +625,12 @@ export function updateRunFromRunner(context: BacktestScope, runId: string, expec
     patch.finishedAt === undefined ? current.finishedAt : patch.finishedAt,
     now, runId, context.userId, context.projectId, context.instanceId, current.status,
   );
-  return getBacktestRun(context, runId);
+  const updated = getBacktestRun(context, runId);
+  if (BACKTEST_TERMINAL_STATUSES.has(updated.status)) {
+    // 终态推送（T-826 增补）：幂等一键、活动轮抑制与吞错都在 backtest-notify 内，失败不影响收口
+    notifyBacktestRunTerminalQuietly({ scope: context, runId });
+  }
+  return updated;
 }
 
 /** 把运行标成失败（未到终态时才生效）。 */
@@ -652,12 +658,15 @@ export function markRunPublished(
 }
 
 /** 进程重启时仍未结束的运行：标中断，不重跑（已提交到 QSSE 的由启动恢复先尝试收尾）。 */
-export function markRunInterrupted(runId: string): void {
+export function markRunInterrupted(scope: BacktestScope, runId: string): void {
   const now = new Date().toISOString();
-  sqlite.prepare(`
+  const result = sqlite.prepare(`
     UPDATE backtest_runs SET status='interrupted',error_code='BACKTEST_INTERRUPTED',
       error_message='Invest process restarted; no automatic retry or duplicate execution was attempted',
       finished_at=COALESCE(finished_at,?),updated_at=?
-    WHERE run_id=? AND status IN ('queued','preflighting','running')
-  `).run(now, now, runId);
+    WHERE run_id=? AND user_id=? AND project_id=? AND instance_id=? AND status IN ('queued','preflighting','running')
+  `).run(now, now, runId, scope.userId, scope.projectId, scope.instanceId);
+  if (result.changes > 0) {
+    notifyBacktestRunTerminalQuietly({ scope, runId });
+  }
 }
