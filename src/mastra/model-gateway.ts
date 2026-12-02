@@ -78,7 +78,7 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
     options.defaultModel,
     env.MASTRA_DEFAULT_MODEL,
     env.LLM_DEFAULT_MODEL,
-  ) ?? "glm-5.3-flash";
+  ) ?? "deepseek-flash"; // GLM 临时停用（2026-12-03）：默认值不得落在被禁模型上
   const provider = firstNonEmpty(
     options.provider,
     env.MASTRA_GATEWAY_PROVIDER,

@@ -42,26 +42,16 @@ test("auto chain routes by health and capability with degrade hysteresis", async
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: true }).model, "deepseek-flash");
 
-    // 国产链逐级降级：deepseek-flash → glm-5.3-flash → qwen3.8-flash（owner
-    // 2026-10-17 deepseek 前置 glm，1017 快照上线）；豆包已临时禁用。
-    // glm 容忍度放宽（owner 2026-09-18）：坏证据阈值 3，两个坏证据不降级
-    //（9-18 事故档：一次空响应+一次 32.6s 首字不应把 glm 踢出链位）。
+    // 国产链逐级降级：deepseek-flash → qwen3.8-flash（GLM 临时停用 owner
+    // 2026-12-03 网关余额不足出链；豆包已临时禁用）。glm 的容忍度条目保留，
+    // 但链内已无其档位，坏证据不再影响路由。
     clock += 60_000;
     recordModelFeedback("deepseek-flash", { ok: false });
     clock += 60_000;
     recordModelFeedback("deepseek-flash", { ok: false });
     assert.equal(getModelHealth("deepseek-flash").healthy, false);
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "glm-5.3-flash");
-    assert.equal(resolveAutoModel({ hasImage: true }).model, "glm-5.3-flash");
-    clock += 60_000;
-    recordModelFeedback("glm-5.3-flash", { ok: false });
-    clock += 60_000;
-    recordModelFeedback("glm-5.3-flash", { ok: false });
-    assert.equal(getModelHealth("glm-5.3-flash").healthy, true);
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "glm-5.3-flash");
-    clock += 60_000;
-    recordModelFeedback("glm-5.3-flash", { ok: false });
     assert.equal(resolveAutoModel({ hasImage: false }).model, "qwen3.8-flash");
+    assert.equal(resolveAutoModel({ hasImage: true }).model, "qwen3.8-flash");
     clock += 60_000;
     recordModelFeedback("qwen3.8-flash", { ok: false });
     clock += 60_000;
@@ -112,11 +102,12 @@ test("resolveAutoModel exclude honors in-turn fallback skips", async () => {
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-terra"] }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna"] }).model, "deepseek-flash");
-    assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna", "deepseek-flash"] }).model, "glm-5.3-flash");
+    assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna", "deepseek-flash"] }).model, "qwen3.8-flash");
     assert.equal(resolveAutoModel({ hasImage: true }).model, "deepseek-flash");
-    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash"] }).model, "glm-5.3-flash");
+    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash"] }).model, "qwen3.8-flash");
+    // exclude 里带 glm 是无操作（已出链）；链尾兜底仍是链首 deepseek。
     assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "glm-5.3-flash"] }).model, "qwen3.8-flash");
-    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "glm-5.3-flash", "qwen3.8-flash"] }).model, "deepseek-flash");
+    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "qwen3.8-flash"] }).model, "deepseek-flash");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
     delete process.env.DB_PATH;
@@ -184,7 +175,11 @@ test("model catalog keeps luna as the only GPT tier; terra/sol/5.5 stay disabled
   assert.equal(MODEL_DESCRIPTIONS["gpt-5.6-luna"], undefined);
   assert.equal(MODEL_DESCRIPTIONS["gpt-5.6-sol"], undefined);
   assert.equal(MODEL_DESCRIPTIONS["gpt-5.5"], undefined);
-  assert.equal(MODEL_DESCRIPTIONS["glm-5.3-flash"] !== undefined, true);
+  // GLM 临时停用（owner 2026-12-03）：出册 + 双链移除 + 运行时禁用。
+  assert.equal(MODEL_DESCRIPTIONS["glm-5.3-flash"], undefined);
+  const { DISABLED_MODELS, isModelDisabled } = await import("../src/services/model-health.js");
+  assert.equal(isModelDisabled("glm-5.3-flash"), true);
+  assert.equal(isModelDisabled("glm-5.3-flash-high"), true);
   // DeepSeek 4.1 统一合并（2026-09-10 二次裁决）：全系统只保留 deepseek-flash，
   // 旧 ID 全部出册。
   assert.equal(MODEL_DESCRIPTIONS["deepseek-flash"] !== undefined, true);
@@ -194,13 +189,14 @@ test("model catalog keeps luna as the only GPT tier; terra/sol/5.5 stay disabled
   assert.equal(MODEL_DESCRIPTIONS["qwen3.7-flash"], undefined);
   assert.equal(MODEL_DESCRIPTIONS["qwen3.8-flash"] !== undefined, true);
   assert.equal(MODEL_DESCRIPTIONS["doubao-seed-2-1-turbo-260628"] !== undefined, true);
-  // 国产链首选换挡（owner 2026-10-17）：deepseek-flash 前置 glm-5.3-flash，双链同序。
+  // GLM 临时停用（owner 2026-12-03）后双链同序：deepseek → qwen3.8（豆包禁用在册）。
   assert.deepEqual(
     AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "glm-5.3-flash", "qwen3.8-flash", "doubao-seed-2-1-turbo-260628"],
+    ["deepseek-flash", "qwen3.8-flash", "doubao-seed-2-1-turbo-260628"],
   );
   assert.deepEqual(
     IMAGE_AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "glm-5.3-flash", "qwen3.8-flash", "doubao-seed-2-1-turbo-260628"],
+    ["deepseek-flash", "qwen3.8-flash", "doubao-seed-2-1-turbo-260628"],
   );
+  assert.equal(DISABLED_MODELS.has("glm-5.3-flash"), true);
 });
