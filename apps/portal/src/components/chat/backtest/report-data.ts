@@ -198,14 +198,27 @@ export function summaryMetricCards(summary: Record<string, unknown> | null): Met
   return cards;
 }
 
-/** 数据状态行：degraded 时列出已允许的近似，success 显示数据合同通过。 */
-export function dataQualityNote(run: { status: string; dataQuality: Record<string, unknown> | null }): string | null {
-  if (run.status !== "degraded") return null;
+export interface DataQualityItem {
+  code: string;
+  impact: string | null;
+  remedy: string | null;
+}
+
+/**
+ * degraded 时逐项取出已允许的近似（代码、影响、补救方式），供报告底部的
+ * 「数据口径与说明」展示；succeeded 或没有近似时为空数组。
+ */
+export function dataQualityItems(run: { status: string; dataQuality: Record<string, unknown> | null }): DataQualityItem[] {
+  if (run.status !== "degraded") return [];
   const items = run.dataQuality?.degradations;
-  if (Array.isArray(items) && items.length > 0) {
-    return `含已允许的近似：${items.map((item) => typeof item === "string" ? item : str((item as Record<string, unknown>).code)).join("、")}`;
-  }
-  return "含已允许的近似（见 XLSX 数据质量表）";
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item) => {
+    if (typeof item === "string") return [{ code: item, impact: null, remedy: null }];
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    const code = str(record.code);
+    return code ? [{ code, impact: str(record.impact) || null, remedy: str(record.remedy) || null }] : [];
+  });
 }
 
 // ---- 图表 option ----

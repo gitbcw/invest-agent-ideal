@@ -323,17 +323,10 @@ export function ArtifactViewer({ artifact, payload: initialPayload, embedded = f
 function ReadyPanel({ state }: { state: Extract<LoadState, { kind: "ready" }> }) {
   const { payload, objectUrl, decodedText } = state;
   if (payload.workbook) {
-    // 回测报告产物（T-832）：默认渲染交互图表报告，「数据表格」与下载仍是完整出口；
+    // 回测报告产物（T-832）：右栏只渲染图表报告，完整数据经头部的下载出口取 XLSX；
     // 其余 xlsx 维持原来的工作簿表格预览。
     if (payload.backtest) {
-      return (
-        <BacktestReportView
-          artifactId={payload.artifactId}
-          fileName={payload.fileName}
-          workbook={payload.workbook}
-          workbookPreviewError={payload.workbookPreviewError}
-        />
-      );
+      return <BacktestReportView artifactId={payload.artifactId} fileName={payload.fileName} />;
     }
     return <WorkbookPreviewBody workbook={payload.workbook} />;
   }

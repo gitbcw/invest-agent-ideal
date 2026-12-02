@@ -29,41 +29,13 @@ fi
 
 echo "[deploy] sync to ${DEPLOY_USER}@${HOST}:${REMOTE_DIR}"
 # Remove source files retired by the release after transfer while keeping all
-# excluded runtime paths protected from deletion.
-rsync -avz --delete-delay -e "ssh -o BatchMode=yes -o ConnectTimeout=10" \
-  --exclude='node_modules' \
-  --exclude='dist' \
-  --exclude='data' \
-  --exclude='logs' \
-  --exclude='reviews' \
-  --exclude='eval-reports' \
-  --exclude='tmp' \
-  --exclude='.DS_Store' \
-  --exclude='.gitignore.tmp' \
-  --exclude='.env' \
-  --exclude='.git' \
-  --exclude='.backup' \
-  --exclude='.deploy' \
-  --exclude='/.codex' \
-  --exclude='.claude' \
-  --exclude='.zcode' \
-  --exclude='.hermes' \
-  --exclude='.tmp' \
-  --exclude='.state' \
-  --exclude='workspaces' \
-  --exclude='apps/deploy-staging-portal-check' \
-  --exclude='apps/portal/.next' \
-  --exclude='ppt/images' \
-  --exclude='scripts/launchd' \
-  --exclude='src/prompts' \
-  --exclude='tests/workflow-eval' \
-  --exclude='tests/golden' \
-  --exclude='tests/eval' \
-  --exclude='tests/conversation-eval' \
-  --exclude='*.log' \
-  --exclude='*.db' \
-  --exclude='*.db-shm' \
-  --exclude='*.db-wal' \
+# excluded runtime paths protected from deletion. The exclude list lives in
+# deploy-excludes.txt next to this script so release-increment.mjs and manual
+# release trees share one source of truth.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+rsync -avz --delete-delay \
+  --exclude-from="${script_dir}/deploy-excludes.txt" \
+  -e "ssh -o BatchMode=yes -o ConnectTimeout=10" \
   ./ "${DEPLOY_USER}@${HOST}:${REMOTE_DIR}"
 
 echo "[deploy] remote install/build"
@@ -150,7 +122,9 @@ for required_artifact in \
   "${portal_dir}/.next/BUILD_ID" \
   "${portal_dir}/.next/required-server-files.json" \
   "${portal_dir}/.next/routes-manifest.json" \
-  "${portal_dir}/.next/server/pages/_error.js"; do
+  "${portal_dir}/.next/server/pages/_error.js" \
+  "${portal_dir}/.next/server/app/api/artifacts/[artifactId]/route.js" \
+  "${portal_dir}/.next/server/app/api/backtest-report/route.js"; do
   if [ ! -s "${required_artifact}" ]; then
     echo "[deploy] ERROR: incomplete Portal build artifact: ${required_artifact}" >&2
     exit 1

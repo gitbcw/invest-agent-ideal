@@ -40,14 +40,16 @@ The read-only Portal boundary is not an AI filesystem security boundary. Codex A
 
 ## Backtest Report View (T-832)
 
-回测 XLSX 报告产物（`backtest-*.xlsx`）在右栏打开时，默认渲染交互图表报告而不是裸表格；「数据表格」（工作簿预览）与下载保留为完整出口。无常驻入口、不建运行列表页：入口就是对话里的报告卡片。
+回测 XLSX 报告产物（`backtest-*.xlsx`）在右栏打开时只渲染交互图表报告，没有「数据表格」切换（2026-12-02 owner 裁决：回测的目的是看策略可行性，第一眼看结果）；完整数据经预览头部的下载取 XLSX。无常驻入口、不建运行列表页：入口就是对话里的报告卡片。
 
 - 数据全部来自运行终态：摘要取 `backtest_runs.result_json` 缓存，明细分节（净值/订单/成交/完整交易周期等）经 `backtest.report.view` 只读命令按需从 QSSE 的不可变结果目录读取。前端不重算账务；唯一推导是回撤曲线（由每日净值跟踪高点），最大回撤数值仍取摘要。
 - 入口判定：`artifact.get` 对回测报告产物附带 `backtest: { runId, status }` 标记（按产物 id 反查 `backtest_runs.artifact_id`，user/project/instance scope）；其他 xlsx 一律维持工作簿表格预览。
-- 报告内容：状态头（含 degraded 的近似清单）、指标卡（胜率无样本显示「—」并注明口径，日胜率不叫交易胜率）、净值/基准（虚线，没有基准的运行不画）、回撤、每日收益、完整交易周期盈亏与明细表。红涨绿跌。QSSE 暂不可达时指标仍来自终态缓存并给出原因与重试。
+- 版面自上而下：状态头（状态与回测区间）→ 指标卡（胜率无样本显示「—」并注明口径，日胜率不叫交易胜率）→ 净值/基准（虚线，没有基准的运行不画）→ 回撤 → 每日收益 → 完整交易周期盈亏图 → 「数据口径与说明」。红涨绿跌。逐笔交易明细表不在右栏展示，在下载的 XLSX 里。
+- 「数据口径与说明」收全部读数边界：数据近似（逐项列代码、影响、补救）、指标口径、运行口径（数据截止、初始资金、买卖成本、基准）与运行信息（运行号、协议、完成时间）。
+- QSSE 暂不可达时指标仍来自终态缓存并在图表区给出原因；报告接口失败时只给重试与下载指引。
 - 未终态/被阻断/失败的运行只显示状态面板，不显示任何量化数字。
 - 图表 ECharts 懒加载分包（`chat/backtest/`），不进聊天首屏包；手机上右栏为全屏遮罩，报告随容器宽度重排。
-- 验证：`apps/portal` 下 `npm run acceptance:backtest-report-browser`（mock connector 夹具 `mock:artifact=backtest`，真实 Chrome）覆盖报告渲染、指标口径、表格切换、三视口重排与普通 xlsx 不受影响。
+- 验证：`apps/portal` 下 `npm run acceptance:backtest-report-browser`（mock connector 夹具 `mock:artifact=backtest`，真实 Chrome）覆盖报告渲染、指标口径、无表格视图、说明位于图表之后、三视口重排与普通 xlsx 不受影响。
 
 ## Semantic Context Handoff
 

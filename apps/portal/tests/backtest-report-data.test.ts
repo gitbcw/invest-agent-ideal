@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   closedTradeChartOption,
   dailyReturnChartOption,
-  dataQualityNote,
+  dataQualityItems,
   drawdownChartOption,
   drawdownSeries,
   formatMoney,
@@ -84,16 +84,21 @@ test("summaryMetricCards：正负着色与空摘要", () => {
   assert.equal(summaryMetricCards({}).length, 0);
 });
 
-test("dataQualityNote：degraded 列出近似，succeeded 为 null", () => {
-  assert.equal(dataQualityNote({ status: "succeeded", dataQuality: null }), null);
-  assert.equal(
-    dataQualityNote({ status: "degraded", dataQuality: { degradations: [{ code: "LIMIT_UP_APPROX" }, { code: "ADJ_SCALE" }] } }),
-    "含已允许的近似：LIMIT_UP_APPROX、ADJ_SCALE",
+test("dataQualityItems：degraded 逐项带影响与补救，其余为空", () => {
+  assert.deepEqual(dataQualityItems({ status: "succeeded", dataQuality: null }), []);
+  assert.deepEqual(
+    dataQualityItems({
+      status: "degraded",
+      dataQuality: { degradations: [{ code: "approximate_limit", impact: "涨跌停近似判定", remedy: "接入真实涨跌停价" }, { code: "qfq_accounting" }, "bare_code", null, { impact: "没有代码" }] },
+    }),
+    [
+      { code: "approximate_limit", impact: "涨跌停近似判定", remedy: "接入真实涨跌停价" },
+      { code: "qfq_accounting", impact: null, remedy: null },
+      { code: "bare_code", impact: null, remedy: null },
+    ],
   );
-  assert.equal(
-    dataQualityNote({ status: "degraded", dataQuality: { degradations: [] } }),
-    "含已允许的近似（见 XLSX 数据质量表）",
-  );
+  assert.deepEqual(dataQualityItems({ status: "degraded", dataQuality: { degradations: [] } }), []);
+  assert.deepEqual(dataQualityItems({ status: "degraded", dataQuality: null }), []);
 });
 
 test("图表 option：基准线只在有基准数据时出现，着色按红涨绿跌", () => {

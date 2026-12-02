@@ -9,8 +9,9 @@ import { chromium, type Page } from "playwright-core";
  * Drives a local mock-mode Portal in headless Chrome: a `mock:artifact=backtest`
  * turn produces the report card, the rail auto-opens (T-828 path), and the
  * viewer must render the interactive chart report instead of the raw table —
- * metric cards, ECharts canvases, the report/table toggle, and the workbook
- * fallback — across the three documented responsive viewports.
+ * status + metric cards first, ECharts canvases, then the data notes at the
+ * bottom; there is no workbook table view — across the three documented
+ * responsive viewports.
  *
  * Prerequisites, each in its own terminal from apps/portal:
  *   npm run seed && npm run dev      # Portal :3100 + relay :3199
@@ -86,14 +87,16 @@ async function main() {
     // 基准虚线出现（夹具带 SH000300）
     record("report: benchmark legend", summaryText.includes("基准 SH000300"), "benchmark legend present");
 
-    // 切到数据表格：工作簿预览可用，再切回来
-    await page.getByRole("tab", { name: "数据表格" }).click();
-    await page.locator("aside table").first().waitFor({ timeout: 10_000 });
-    const tableText = await page.locator("aside table").first().innerText().catch(() => "");
-    record("table: workbook fallback renders", tableText.includes("初始资金") && tableText.includes("1000000"), `"${tableText.replace(/\s+/g, " ").slice(0, 50)}"`);
-    await page.getByRole("tab", { name: "图表报告" }).click();
-    await railCanvas.waitFor({ timeout: 10_000 });
-    record("table: toggle back to report", true, "charts restored after toggling back");
+    // 只有图表报告：没有「数据表格」切换，也没有明细表；口径与说明排在全部图表之后
+    const tabCount = await page.locator('aside [role="tablist"]').count();
+    const tableCount = await page.locator("aside table").count();
+    record("report: chart-only, no table view", tabCount === 0 && tableCount === 0 && !summaryText.includes("数据表格"), `tablists=${tabCount} tables=${tableCount}`);
+    const notesIndex = summaryText.indexOf("数据口径与说明");
+    const lastChartIndex = summaryText.indexOf("完整交易周期盈亏");
+    const headerEnd = summaryText.indexOf("累计收益");
+    record("report: notes sit below the charts", notesIndex > lastChartIndex && lastChartIndex > headerEnd,
+      `header<charts<notes=${headerEnd < lastChartIndex && lastChartIndex < notesIndex} (累计收益@${headerEnd} 交易周期@${lastChartIndex} 说明@${notesIndex})`);
+    record("report: run metadata moved to the notes", summaryText.indexOf("运行号") > notesIndex, `运行号@${summaryText.indexOf("运行号")} 说明@${notesIndex}`);
 
     // 三个视口：图随容器宽度重排、页面不横向溢出
     for (const viewport of VIEWPORTS) {

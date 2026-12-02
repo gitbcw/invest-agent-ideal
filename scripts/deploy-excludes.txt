@@ -1,0 +1,47 @@
+# deploy-volcano.sh 与 release-increment.mjs 共用的 rsync 排除清单（单一来源）。
+# 规则：根目录排除必须带前导斜杠（如 /artifacts）。裸 `artifacts` 会把
+# apps/portal/src/app/api/artifacts/ 一并排除，2026-12-01 曾因此误删制品路由。
+# 每行一个模式；空行与 # 开头为注释。修改本文件后必须同步核对
+# tests/workspace-compatibility.test.ts 的部署契约断言。
+node_modules
+dist
+data
+logs
+reviews
+eval-reports
+tmp
+.DS_Store
+.gitignore.tmp
+.env
+.git
+.backup
+.deploy
+/.codex
+.claude
+.zcode
+.hermes
+.tmp
+.state
+workspaces
+apps/deploy-staging-portal-check
+apps/portal/.next
+ppt/images
+scripts/launchd
+src/prompts
+tests/workflow-eval
+tests/golden
+tests/eval
+tests/conversation-eval
+*.log
+*.db
+*.db-shm
+*.db-wal
+# 以下为生产目录中不在仓库内的运行杂项（2026-12-01 起固化，勿删）：
+/artifacts
+/.local
+/.sandbox-profiles
+/.video_agent
+/.v2c
+/apps/portal/.next-dev
+/docs/weekly/2026-11-*-weekly-*.md
+/apps/portal/tsconfig.tsbuildinfo
