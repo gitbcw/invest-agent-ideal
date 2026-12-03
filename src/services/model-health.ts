@@ -52,6 +52,10 @@ import { logger } from "../lib/logger.js";
  *   时显式选择回落自动链；计价与容忍度条目保留，充值恢复后回链即可。思考深度
  *   路由与裁判固定用 glm-5.3-flash，但触发条件是回合落点为 glm——glm 出链后
  *   二者休眠，回链时自动恢复。
+ * - qwen3.8 停用 + gpt-6-luna 入链（owner 2026-12-03）：qwen3.8-flash 出链、
+ *   选择器出册（计价条目保留）；gpt-6-luna 顶替其次选链位，双链入位并注册
+ *   选择器，走既有 GPT 探针门禁（最近 2h 内 ≤10s 快探针才可自动路由，探针
+ *   每小时自动覆盖链内模型）。官方牌价 $0.10/$0.50（gpt-5.6-luna 的一半）。
  */
 
 export interface AutoChainEntry {
@@ -70,6 +74,8 @@ export const DISABLED_MODELS = new Set([
   // GLM 临时停用（owner 2026-12-03）：网关余额不足；含思考深度别名 -high
   "glm-5.3-flash",
   "glm-5.3-flash-high",
+  // qwen3.8 停用（owner 2026-12-03）：gpt-6-luna 递补其次选链位
+  "qwen3.8-flash",
 ]);
 
 export function isModelDisabled(model: string | undefined): boolean {
@@ -78,16 +84,17 @@ export function isModelDisabled(model: string | undefined): boolean {
 
 export const AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
-  { model: "qwen3.8-flash" },
+  { model: "gpt-6-luna" },
   { model: "doubao-seed-2-1-turbo-260628" },
 ];
 
 /** 图片优先使用国产全模态模型；GPT 仅作为通过探针门禁后的后备。
  * deepseek-flash 双链首选（owner 2026-10-17，V4.1-Flash-1017 快照，全模态）；
- * glm-5.3-flash 临时停用（owner 2026-12-03，网关余额不足），qwen3.8 递补次选。 */
+ * glm 临时停用后 qwen3.8 递补次选（owner 2026-12-03）；同日 qwen3.8 停用，
+ * gpt-6-luna 递补次选（探针门禁失败自动跳过，不阻塞国产链）。 */
 export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
-  { model: "qwen3.8-flash" },
+  { model: "gpt-6-luna" },
   { model: "doubao-seed-2-1-turbo-260628" },
 ];
 
@@ -98,7 +105,7 @@ export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
  * 顶替其链位。GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04，见文件头注）。 */
 export const MODEL_DESCRIPTIONS: Record<string, string> = {
   "deepseek-flash": "DeepSeek V4.1 Flash 全模态档，支持图片理解与工具调用，国产首选",
-  "qwen3.8-flash": "全模态极速档，支持图片理解与工具调用",
+  "gpt-6-luna": "GPT-6 轻量档，自动路由需通过探针门禁",
   "doubao-seed-2-1-turbo-260628": "全模态档，支持图片理解与工具调用",
 };
 

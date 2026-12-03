@@ -95,6 +95,10 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
   { model: "gpt-5.6-terra", currency: "CNY", tier: GPT_5_6_TIERS.terra },
   { model: "gpt-5.6-luna", currency: "CNY", tier: GPT_5_6_TIERS.luna },
   { model: "gpt-5.5", currency: "CNY", tier: usd(5, 30) }, // 与 sol 同牌价：¥2.0 / ¥12.0
+  // gpt-6-luna：GPT-6 最轻量档（检索 2026-12-03，OpenAI 定价页）$0.10/$0.50，
+  // cached input $0.01（= input 10%，走 cacheRead 默认）；为 gpt-5.6-luna 的
+  // 一半。入链（owner 2026-12-03）后按官方牌价 × 中转折算记账。
+  { model: "gpt-6-luna", currency: "CNY", tier: usd(0.1, 0.5) },
   {
     // DeepSeek V4.1-Flash（2026-09-10 上线，官方新 ID，全模态文本+图片）。
     // 官方峰谷窗口为「工作日」9-12 / 14-18（weekdaysOnly），周末恒空闲价。
