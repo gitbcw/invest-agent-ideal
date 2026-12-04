@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 
+import { logger } from "../lib/logger.js";
 import { clearQqBinding, loadQqBinding, saveQqBinding, type QqBindingScope } from "./qq-binding-store.js";
 import { startQqConnect, type QqConnectCallbacks, type QqConnectOptions } from "./qq-connect.js";
 
@@ -33,6 +34,10 @@ export interface QqBindSessionDependencies {
   renderQrcode?: (url: string) => Promise<string>;
   /** 二维码展示后多久没有任何进展就放弃，默认 10 分钟。 */
   idleTimeoutMs?: number;
+  /** 绑定落盘后触发（server 装配时接到 gateway manager 即时上线连接）。 */
+  onBindingSaved?: (scope: QqBindingScope) => void;
+  /** 解绑删除凭据后触发。 */
+  onBindingCleared?: (scope: QqBindingScope) => void;
 }
 
 const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -49,12 +54,16 @@ export class QqBindSessions {
   readonly #startConnect: NonNullable<QqBindSessionDependencies["startConnect"]>;
   readonly #renderQrcode: NonNullable<QqBindSessionDependencies["renderQrcode"]>;
   readonly #idleTimeoutMs: number;
+  readonly #onBindingSaved: QqBindSessionDependencies["onBindingSaved"];
+  readonly #onBindingCleared: QqBindSessionDependencies["onBindingCleared"];
 
   constructor(deps: QqBindSessionDependencies = {}) {
     this.#startConnect = deps.startConnect ?? startQqConnect;
     this.#renderQrcode = deps.renderQrcode
       ?? ((url) => QRCode.toDataURL(url, { width: 260, margin: 1, errorCorrectionLevel: "M" }));
     this.#idleTimeoutMs = deps.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+    this.#onBindingSaved = deps.onBindingSaved;
+    this.#onBindingCleared = deps.onBindingCleared;
   }
 
   /** 当前状态快照：只读、无副作用、不含凭据。 */
@@ -142,6 +151,11 @@ export class QqBindSessions {
           appSecret: credentials.appSecret,
           userOpenid: credentials.userOpenid,
         });
+        try {
+          this.#onBindingSaved?.(scope);
+        } catch (error) {
+          logger.warn(`QQ 绑定上线回调失败: ${error instanceof Error ? error.message : String(error)}`);
+        }
         this.#active.delete(key);
         this.#release(active);
         settleShown();
@@ -173,7 +187,13 @@ export class QqBindSessions {
   clear(scope: QqBindingScope): void {
     const key = scopeKey(scope);
     this.cancel(scope);
-    clearQqBinding(scope);
+    if (clearQqBinding(scope)) {
+      try {
+        this.#onBindingCleared?.(scope);
+      } catch (error) {
+        logger.warn(`QQ 解绑下线回调失败: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     this.#failures.delete(key);
   }
 

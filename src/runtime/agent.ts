@@ -274,7 +274,7 @@ export function createRuntimeAgent(): RuntimeAgent {
       try {
         if (cancelSignal?.aborted) throw new Error("TASK_CANCELLED");
         const userChannel: UserContext["channel"] =
-          channel === "weixin-mobile" || channel === "dashboard" || channel === "api" || channel === "web" ? channel : "api";
+          channel === "weixin-mobile" || channel === "dashboard" || channel === "api" || channel === "web" || channel === "qq" ? channel : "api";
         const userContext: UserContext = {
           userId,
           projectId: message.context?.projectId ? String(message.context.projectId) : undefined,
@@ -307,7 +307,7 @@ export function createRuntimeAgent(): RuntimeAgent {
         // 修复：automation 消息只认 runner hint，不再进交互裁判。
         if (channel !== "automation"
           && selectedModel === "glm-5.3-flash"
-          && (userChannel === "web" || userChannel === "weixin-mobile" || userChannel === "dashboard" || userChannel === "api")) {
+          && (userChannel === "web" || userChannel === "weixin-mobile" || userChannel === "dashboard" || userChannel === "api" || userChannel === "qq")) {
           thinkingRouter = await classifyThinkingDepth({ text });
           if (thinkingRouter.depth !== "low") selectedModel = THINKING_DEPTH_MODELS[thinkingRouter.depth];
           logger.info(`思考深度路由 user=${userId} depth=${thinkingRouter.depth} reason=${thinkingRouter.reason}`);
@@ -891,6 +891,13 @@ export function buildChannelContextInstruction(channel: UserContext["channel"]):
       "【通道上下文】这是一条来自微信用户的消息，回复会直接发回微信。",
       "渠道只影响呈现方式，不改变投资助手身份、投资纪律、事实标准或结论口径。",
       "请使用适合微信阅读的简洁 Markdown，例如分段、列表、重点加粗或必要的表格；不要输出执行过程、内部路径或调试信息。",
+    ].join("");
+  }
+  if (channel === "qq") {
+    return [
+      "【通道上下文】这是一条来自 QQ 用户的消息，回复会直接发回 QQ。",
+      "这是同一个 workspace-backed 投资助手，必须沿用同一套投资纪律、事实标准和结论口径；渠道只影响呈现方式。",
+      "请使用适合 QQ 阅读的简洁 Markdown：分段、列表、重点加粗，避免宽表格和复杂嵌套结构；不要输出执行过程、内部路径或调试信息，也不要生成内联图示或文件链接（QQ 渠道当前只支持纯文本回复）。",
     ].join("");
   }
   if (channel === "web") {

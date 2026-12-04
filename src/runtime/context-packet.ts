@@ -16,7 +16,7 @@ export interface ContextPacket {
     instanceId: string;
     projectId?: string;
     conversationId?: string;
-    channel: "weixin-mobile" | "dashboard" | "api" | "web";
+    channel: "weixin-mobile" | "dashboard" | "api" | "web" | "qq";
   };
   workspace: {
     path?: string;

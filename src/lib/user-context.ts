@@ -9,7 +9,7 @@ export interface UserContext {
   instanceId?: string;
   instanceExpansionPath?: string;
   projectName?: string;
-  channel?: "weixin-mobile" | "dashboard" | "api" | "web";
+  channel?: "weixin-mobile" | "dashboard" | "api" | "web" | "qq";
   backend?: RuntimeBackend;
   conversationId?: string;
   externalUserId?: string;

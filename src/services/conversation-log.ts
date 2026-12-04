@@ -44,7 +44,7 @@ import {
   type ConversationContextRef,
 } from "./conversation-context-refs.js";
 
-export type ConversationChannel = "web" | "weixin-mobile";
+export type ConversationChannel = "web" | "weixin-mobile" | "qq";
 export type ConversationRole = "user" | "assistant" | "system";
 export type ConversationStatus = "pending" | "sent" | "failed" | "superseded";
 

@@ -52,6 +52,25 @@ export function loadQqBinding(scope: QqBindingScope, dir?: string): QqBindingRec
   }
 }
 
+/** 列出全部已落盘绑定（Gateway 接收器据此为每个实例维护一条连接）。 */
+export function listQqBindings(dir?: string): Array<QqBindingRecord & { instanceId: string }> {
+  const root = resolveQqBindingDir(dir);
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const bindings: Array<QqBindingRecord & { instanceId: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const instanceId = entry.name.slice(0, -".json".length);
+    const binding = loadQqBinding({ userId: "", instanceId }, dir);
+    if (binding && binding.userId) bindings.push({ ...binding, instanceId });
+  }
+  return bindings;
+}
+
 export function saveQqBinding(
   scope: QqBindingScope,
   credentials: { appId: string; appSecret: string; userOpenid: string },

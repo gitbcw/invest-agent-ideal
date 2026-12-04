@@ -17,6 +17,7 @@ import { ensureBuiltInIndicatorDefinitions } from "./handlers/indicator-definiti
 import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
 import { sendQqTextMessage } from "./channels/qq-bot.js";
 import { QqBindSessions } from "./channels/qq-bind-session.js";
+import { qqGatewayManager } from "./channels/qq-gateway.js";
 import { ensureBuiltInAiProjects } from "./platform/project-registry.js";
 import { DEFAULT_PROJECT_ID, instanceIdFromRequest, userIdFromRequest } from "./lib/user-context.js";
 import { ensureDefaultProjectForUser } from "./platform/project-registry.js";
@@ -281,7 +282,11 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
   // 当场为该用户创建专属机器人，凭据落盘到实例 stateDir，只发给扫码人本人。
   // 状态形状与 /api/wechat/binding 一致，Portal 面板共用同一套轮询契约。
   // 会话管理器可注入，边界冒烟用替身覆盖完整路径而不触达腾讯。
-  const qqBindSessions = options.qqBindSessions ?? new QqBindSessions();
+  // 绑定/解绑即时通知 gateway manager 上下线（2026-12-04 QQ 双向对话）。
+  const qqBindSessions = options.qqBindSessions ?? new QqBindSessions({
+    onBindingSaved: () => qqGatewayManager.notifyBindingChanged(),
+    onBindingCleared: () => qqGatewayManager.notifyBindingChanged(),
+  });
   type QqBindingQuery = { Querystring: { instanceId?: string; userId?: string } };
   app.get<QqBindingQuery>(
     "/api/qq/binding",

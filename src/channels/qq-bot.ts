@@ -11,7 +11,7 @@ export type QqDeliveryResult =
   | { ok: true; reason: "sent"; sentChunks: number }
   | { ok: false; reason: "qq_not_configured" | "qq_api_error"; errorMessage: string; sentChunks: number };
 
-interface QqBotConfig {
+export interface QqBotConfig {
   appId: string;
   appSecret: string;
   userOpenid: string;
@@ -141,12 +141,33 @@ async function accessToken(config: QqBotConfig, fetchImpl: typeof fetch): Promis
   return data.access_token;
 }
 
+/** Gateway 接收器与发送侧共用同一 appId 的 token 缓存。 */
+export const fetchQqBotAccessToken = accessToken;
+
 export function chunkQqText(text: string): string[] {
   const chunks: string[] = [];
   for (let offset = 0; offset < text.length; offset += TEXT_CHUNK_LIMIT) {
     chunks.push(text.slice(offset, offset + TEXT_CHUNK_LIMIT));
   }
   return chunks.length > 0 ? chunks : [text];
+}
+
+/** 官方约束：同一 msg_id 的被动回复窗口 60 分钟、最多 4 条（msg_seq 1..4）。 */
+export const QQ_PASSIVE_REPLY_MAX = 4;
+
+/** 官方错误码（errorMessage 中以 ` code=N` 携带）。 */
+export const QQ_ERROR_CODES = {
+  /** 被动回复超窗/超量（40034128 / 40034005）→ 应回落主动消息。 */
+  passiveExhausted: [40034128, 40034005],
+  /** 相同 msg_id+msg_seq 重复发送 → 幂等信号，视为已发送。 */
+  duplicatePassiveSeq: 40054005,
+  /** 主动消息日额度超限。 */
+  activeQuotaExceeded: 40034100,
+} as const;
+
+export function qqErrorCodeFromMessage(errorMessage: string): number | null {
+  const match = /code=(\d+)/.exec(errorMessage);
+  return match ? Number(match[1]) : null;
 }
 
 /**
@@ -172,6 +193,10 @@ export async function sendQqTextMessage(input: {
   instanceId?: string;
   message: string;
   sentChunks?: number;
+  /** 被动回复：引用用户消息的 msg_id；缺省为主动消息。 */
+  msgId?: string;
+  /** 被动回复序号（同一 msg_id 内 1..4）；缺省按分片序自动编号。 */
+  msgSeq?: number;
 }, options: QqSendOptions = {}): Promise<QqDeliveryResult> {
   const sentChunks = input.sentChunks ?? 0;
   let config: QqBotConfig;
@@ -194,14 +219,20 @@ export async function sendQqTextMessage(input: {
   try {
     const token = await accessToken(config, fetchImpl);
     const chunks = chunkQqText(input.message);
-    for (const chunk of chunks.slice(sentChunks)) {
+    for (let chunkIndex = sentChunks; chunkIndex < chunks.length; chunkIndex += 1) {
+      const chunk = chunks[chunkIndex];
+      const body: Record<string, unknown> = { content: chunk, msg_type: 0 };
+      if (input.msgId) {
+        body.msg_id = input.msgId;
+        body.msg_seq = input.msgSeq ?? (chunkIndex + 1);
+      }
       const response = await fetchImpl(`${API_BASE_URL}/v2/users/${encodeURIComponent(config.userOpenid)}/messages`, {
         method: "POST",
         headers: {
           Authorization: `QQBot ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ content: chunk, msg_type: 0 }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),
       });
       if (!response.ok) {

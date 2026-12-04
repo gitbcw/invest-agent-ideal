@@ -14,6 +14,7 @@ import { startPortalConnector } from "./portal/connector.js";
 import { startAttachmentRetentionCleanup, stopAttachmentRetentionCleanup } from "./services/attachment-retention.js";
 import { reconcileInterruptedConversationTurnsOnStartup } from "./services/conversation-log.js";
 import { recoverUnfinishedBacktestRuns } from "./services/backtest-runner.js";
+import { qqGatewayManager } from "./channels/qq-gateway.js";
 
 async function main() {
   logger.info("正在启动投资选股智能体...");
@@ -65,6 +66,7 @@ async function main() {
     stopPlatformWeixinListeners();
     portalConnector?.stop();
     weixinMobileManager.stop();
+    qqGatewayManager.stop();
     await app.close();
     logger.info("✅ 投资选股智能体已停止");
     process.exit(0);
@@ -102,6 +104,8 @@ async function main() {
     await startScheduler();
     startAttachmentRetentionCleanup();
     startFileRetentionScheduler();
+    // QQ Gateway 接收器：为每个已绑定实例维护官方 WebSocket 连接（2026-12-04）。
+    qqGatewayManager.start();
   } else {
     logger.info("OFFLINE 模式:跳过 scheduler 启动。");
   }

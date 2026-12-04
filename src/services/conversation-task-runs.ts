@@ -14,7 +14,7 @@ export interface ConversationTaskRun extends ConversationTaskScope {
   runId: string;
   conversationId: string;
   requestId: string;
-  channel: "web" | "weixin-mobile";
+  channel: "web" | "weixin-mobile" | "qq";
   status: ConversationTaskRunStatus;
   attempt: number;
   responseDeadlineAt: string;
