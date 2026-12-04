@@ -1,4 +1,5 @@
 import { logger } from "../lib/logger.js";
+import { sanitizeQqCustomerText } from "../lib/customer-output.js";
 import { createRuntimeAgent, type RuntimeAgent } from "../runtime/agent.js";
 import { getProjectRuntimeContext } from "../platform/project-registry.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
@@ -207,7 +208,8 @@ export async function handleQqInboundMessage(input: {
       markTurnEnd({ userId: inbound.userId, instanceId: inbound.instanceId, conversationId: inbound.conversationId, turnId });
     }
 
-    const replyText = response.content.text?.trim() || "处理完成，但没有生成文本回复。";
+    // QQ 文本消息不渲染 Markdown：落库与发送统一用降级后的纯文本。
+    const replyText = sanitizeQqCustomerText(response.content.text?.trim() || "处理完成，但没有生成文本回复。");
     const assistantMessage = appendConversationMessage({
       scope: inbound.scope,
       conversationId: inbound.conversationId,

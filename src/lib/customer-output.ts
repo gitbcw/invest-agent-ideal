@@ -93,6 +93,46 @@ export function sanitizeWeixinCustomerText(text: string) {
   return replaceKnownSourceUrlsForWeixin(sanitizeCustomerText(text));
 }
 
+/**
+ * QQ 官方文本消息（msg_type=0）不渲染 Markdown，标记会以原始符号显示。
+ * 发送前做确定性降级：代码段保内容去围栏，行内标记逐类摘除。服务层强制，
+ * 不依赖模型自觉遵守通道指令。
+ */
+export function sanitizeQqCustomerText(text: string) {
+  const base = sanitizeCustomerText(text);
+  return base
+    .split("```")
+    .map((segment, index) => (index % 2 === 1
+      // 代码段：去掉首行语言标记，内容原样保留。
+      ? segment.replace(/^[a-zA-Z0-9_-]*\n?/, "")
+      : markdownInlineToPlainText(segment)))
+    .join("")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{4,}/g, "\n\n\n")
+    .trim();
+}
+
+function markdownInlineToPlainText(segment: string): string {
+  return segment
+    // 行首标题与引用标记
+    .replace(/^#{1,6}[ \t]+/gm, "")
+    .replace(/^>[ \t]?/gm, "")
+    // 无序列表标记 → 圆点（缩进保留）
+    .replace(/^([ \t]*)[-*+][ \t]+/gm, "$1• ")
+    // 加粗与删除线先于斜体处理
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/(?<![\w_])__([^_\n]+)__(?![\w_])/g, "$1")
+    .replace(/~~([^~\n]+)~~/g, "$1")
+    // 斜体：边界断言避免误伤 snake_case 与乘号
+    .replace(/(?<![\w*])\*([^*\n]+)\*(?![\w*])/g, "$1")
+    .replace(/(?<![\w_])_([^_\n]+)_(?![\w_])/g, "$1")
+    // 行内代码
+    .replace(/`([^`\n]+)`/g, "$1")
+    // 图片与链接：保留文字与地址
+    .replace(/!\[([^\]\n]*)\]\((https?:\/\/[^)\s]+)\)/g, "$1（$2）")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1（$2）");
+}
+
 export function extractFinalCustomerReply(text: string) {
   const normalized = String(text || "").replace(/\r\n/g, "\n").trim();
   if (!normalized) return normalized;

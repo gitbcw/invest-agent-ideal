@@ -168,6 +168,26 @@ test("非绑定者消息被忽略；重复 msg_id 幂等跳过", async () => {
   assert.equal(calls.length, 1, "重复 msg_id 幂等跳过");
 });
 
+test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
+  await resetInboundState();
+  const { inbound, store, runtime } = await loadModules();
+  const { agent } = makeFakeAgent(() => "## 持仓早报\n\n- **贵州茅台** 涨 `2.1%`\n- *宁德时代* 平盘\n\n详见 [数据说明](https://example.com/a)。");
+  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  installFakeFetch();
+  const binding = store.listQqBindings()[0];
+
+  await inbound.handleQqInboundMessage({
+    binding,
+    event: { id: "m-500", author: { id: OPENID }, content: "早报" },
+  });
+
+  assert.equal(messageBodies.length, 1);
+  assert.equal(
+    messageBodies[0].content,
+    "持仓早报\n\n• 贵州茅台 涨 2.1%\n• 宁德时代 平盘\n\n详见 数据说明（https://example.com/a）。",
+  );
+});
+
 test("长回复分片：前 4 片被动（msg_seq 递增），第 5 片起走主动消息", async () => {
   await resetInboundState();
   const { inbound, store, runtime } = await loadModules();
