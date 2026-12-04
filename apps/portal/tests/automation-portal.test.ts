@@ -17,7 +17,7 @@ import {
 } from "../src/lib/automation-schemas";
 import { PORTAL_TYPES } from "../src/lib/protocol";
 import { statusForCode } from "../src/lib/protocol/error-status";
-import { AUTOMATION_TEMPLATES } from "../src/lib/automation-templates";
+import { AUTOMATION_TEMPLATES, SCREEN_TASK_NAME_PREFIX } from "../src/lib/automation-templates";
 
 test("automation protocol exposes every connector command", () => {
   assert.deepEqual(
@@ -207,7 +207,7 @@ test("automation connector errors map to stable HTTP statuses", () => {
 });
 
 test("automation template presets are valid create requests and contain no caller scope", () => {
-  assert.equal(AUTOMATION_TEMPLATES.length, 6);
+  assert.equal(AUTOMATION_TEMPLATES.length, 7);
   const templates = new Map(AUTOMATION_TEMPLATES.map((template) => [template.templateId, template]));
   assert.deepEqual(templates.get("daily-market-information")?.preset.schedule, { frequency: "trading_days", time: "08:30", timezone: "Asia/Shanghai" });
   assert.deepEqual(templates.get("industry-major-dynamics")?.preset.schedule, { frequency: "daily", time: "09:00", timezone: "Asia/Shanghai" });
@@ -215,6 +215,11 @@ test("automation template presets are valid create requests and contain no calle
   assert.deepEqual(templates.get("weekly-watchlist-review")?.preset.output, { mode: "agent" });
   assert.deepEqual(templates.get("weekly-research-digest")?.preset.output, { mode: "agent" });
   assert.deepEqual(templates.get("update-investment-tracker")?.requirements, ["update_asset"]);
+  // 选股页按任务名前缀识别方案：模板名必须带前缀，且产物是候选表 xlsx。
+  const screen = templates.get("strategy-stock-screen");
+  assert.ok(screen?.preset.name?.startsWith(SCREEN_TASK_NAME_PREFIX));
+  assert.deepEqual(screen?.preset.output, { mode: "create", format: "xlsx", fileName: "选股结果" });
+  assert.equal(screen?.requirements.length, 0);
   assert.deepEqual(templates.get("daily-market-information")?.preset.delivery, { mode: "wechat_on_condition", conditionVersion: 1 });
   for (const template of AUTOMATION_TEMPLATES) {
     const parsed = automationCreateSchema.safeParse(template.preset);

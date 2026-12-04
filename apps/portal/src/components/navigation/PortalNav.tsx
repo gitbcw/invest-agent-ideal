@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, BellRing, Files, FileText, House, MessageCircle, Package, Settings, ShieldCheck } from "lucide-react";
+import { AlarmClock, BellRing, Files, FileText, History, House, LineChart, MessageCircle, Package, SearchCheck, Settings, ShieldCheck } from "lucide-react";
 
 import { UserMenu } from "@/components/chat/UserMenu";
 import { useAppNavigate } from "@/lib/app-navigation";
@@ -8,6 +8,8 @@ import { useAppNavigate } from "@/lib/app-navigation";
 export type PortalSection =
   | "home"
   | "chat"
+  | "screen"
+  | "backtest"
   | "reports"
   | "automations"
   | "assets"
@@ -17,9 +19,6 @@ export type PortalSection =
   | "workspace"
   | "attention"
   | "settings";
-
-// 复盘页入口隐藏（owner 2026-12-01 裁决：页面代码随发布上线、侧栏入口先藏；重新放开改回 true，/review 路由不受此开关影响）。
-const SHOW_REVIEW_ENTRY = false;
 
 interface PortalNavProps {
   active?: PortalSection;
@@ -34,9 +33,13 @@ interface PortalNavProps {
 type NavItem = { id: PortalSection; label: string; href: string; icon: typeof House };
 
 // 2026-12-04 用户裁决（方案一）：现有菜单全部保留，统一成两字名；布局为 图标导航｜二级栏｜主区。
+// 同日追加选股 / 回测 / 复盘三个菜单（复盘即原先隐藏入口的 /review）。
 const PRIMARY: NavItem[] = [
   { id: "home", label: "首页", href: "/", icon: House },
   { id: "chat", label: "问股", href: "/chat", icon: MessageCircle },
+  { id: "screen", label: "选股", href: "/screen", icon: SearchCheck },
+  { id: "backtest", label: "回测", href: "/backtest", icon: LineChart },
+  { id: "review", label: "复盘", href: "/review", icon: History },
   { id: "reports", label: "报告", href: "/reports", icon: FileText },
   { id: "attention", label: "待办", href: "/attention", icon: BellRing },
 ];
@@ -53,7 +56,6 @@ const FOOT: NavItem[] = [
 /** 图标 + 文字的左侧导航。sm 以下由各页面隐藏；sm 到 lg 只显示图标，lg 起带文字。 */
 export function PortalNav({ active, username, attentionCount, onOpenManual, onOpenUsage, onChangePassword, onLogout }: PortalNavProps) {
   const appNavigate = useAppNavigate();
-  const review: NavItem | null = SHOW_REVIEW_ENTRY ? { id: "review", label: "复盘", href: "/review", icon: FileText } : null;
 
   function renderGroup(items: NavItem[]) {
     return (
@@ -91,7 +93,6 @@ export function PortalNav({ active, username, attentionCount, onOpenManual, onOp
       </button>
       <div className="mt-3 flex flex-col gap-3">
         {renderGroup(PRIMARY)}
-        {review ? renderGroup([review]) : null}
         {renderGroup(SECONDARY)}
       </div>
       <div className="mt-auto border-t border-[#dce0dc] pt-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, ChevronRight, FileText, Lightbulb, Loader2, MessageCircle, Send } from "lucide-react";
+import { ArrowRight, ChevronRight, FileText, History, Lightbulb, LineChart, Loader2, MessageCircle, SearchCheck, Send } from "lucide-react";
 
 import type { AutomationTask, AutomationTaskRun, UserAssetCatalogItem } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
@@ -28,6 +28,14 @@ async function fetchAttention(): Promise<{ items: AttentionItem[] } & AttentionS
   if (!payload || payload.ok !== true) throw new Error("待处理列表加载失败");
   return payload.data ?? { items: [], actionRequiredCount: 0, systemRecoveringCount: 0, deliveryNoticeCount: 0 };
 }
+
+// 常用工作区入口：都有独立页面，首页只放入口，不重复各页内容。
+const WORKSPACES: Array<{ label: string; hint: string; href: string; icon: typeof FileText }> = [
+  { label: "选股", hint: "按策略条件看候选表", href: "/screen", icon: SearchCheck },
+  { label: "回测", hint: "策略在历史快照上的结果", href: "/backtest", icon: LineChart },
+  { label: "复盘", hint: "行业热度与当日排行", href: "/review", icon: History },
+  { label: "报告", hint: "按研究对象读报告", href: "/reports", icon: FileText },
+];
 
 const BRIEF_PROMPT = "根据我今天的待处理事项、定时任务运行情况和最新报告，生成一份今日简报：先列出需要我判断的事，再给每件事的下一步条件。";
 
@@ -160,6 +168,14 @@ export function DecisionHome({ username }: { username: string }) {
         </header>
 
         <div className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-4 px-4 py-5 sm:px-8">
+          <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="工作区">
+            {WORKSPACES.map((item) => (
+              <button key={item.href} type="button" className="flex items-center gap-3 rounded-xl border border-[#dce0dc] bg-white px-3 py-2.5 text-left transition hover:bg-[#f6f8f6]" onClick={() => appNavigate(item.href)}>
+                <item.icon size={18} className="shrink-0 text-[#365b40]" aria-hidden="true" />
+                <span className="min-w-0"><span className="block text-sm font-medium text-[#202123]">{item.label}</span><span className="block truncate text-xs text-[#8a938c]">{item.hint}</span></span>
+              </button>
+            ))}
+          </nav>
           <section aria-labelledby="home-attention-title">
             <div className="flex items-center justify-between">
               <h2 id="home-attention-title" className="text-sm font-semibold text-[#303632]">今天要处理的事</h2>

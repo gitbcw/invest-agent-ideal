@@ -84,6 +84,7 @@ import {
   fetchBacktestSections,
 } from "../services/backtest-report.js";
 import { createBacktestQsseClient } from "../services/backtest-qsse-client.js";
+import { listBacktestRunViews } from "../services/backtest-run-views.js";
 import {
   findRunByArtifactId,
   publicBacktestRun,
@@ -211,6 +212,8 @@ const TYPES = {
   REVIEW_TABLE_GET: "review.table.get",
   REVIEW_ROW_GET: "review.row.get",
   BACKTEST_REPORT_GET: "backtest.report.view",
+  // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
+  BACKTEST_RUNS_LIST: "backtest.runs.list",
   STATE_CANDIDATES_LIST: "state.candidates.list",
   STATE_CANDIDATE_APPROVE: "state.candidate.approve",
   STATE_CANDIDATE_REJECT: "state.candidate.reject",
@@ -1952,6 +1955,10 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         await client.close().catch(() => undefined);
       }
     }
+    // ---------- backtest.runs.list（「回测」页的运行列表；只读，scope 一律来自注册 connector） ----------
+    case TYPES.BACKTEST_RUNS_LIST: {
+      return finish(ok(message.type, message.requestId, { items: listBacktestRunViews(automationScope(scope)) }));
+    }
     case TYPES.STATE_CANDIDATES_LIST: {
       const s = automationScope(scope);
       const includeHistory = message.payload?.includeHistory === true;
@@ -2095,7 +2102,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

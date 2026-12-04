@@ -258,6 +258,8 @@ export const PORTAL_TYPES = {
   // Backtest report view (T-832): read-only terminal-state data for an
   // artifact-bound backtest run, keyed by the conversation artifact id.
   BACKTEST_REPORT_GET: "backtest.report.view",
+  // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
+  BACKTEST_RUNS_LIST: "backtest.runs.list",
   // Retained only so old route modules can return a deterministic disabled
   // response during the Portal read-only migration. The connector no longer
   // advertises or handles these commands.

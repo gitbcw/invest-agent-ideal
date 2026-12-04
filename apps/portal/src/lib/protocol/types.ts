@@ -298,6 +298,12 @@ export interface BacktestReportRunView {
   publishedAt: string | null;
 }
 
+/** backtest.runs.list 的单条：运行视图 + 策略显示名与已发布的报告产物。 */
+export interface BacktestRunListItem extends BacktestReportRunView {
+  strategyName: string;
+  artifactId: string | null;
+}
+
 export interface BacktestReportViewResult {
   run: BacktestReportRunView;
   /** null：运行还没有可发布的结果，或 QSSE 明细暂不可达（sectionsError 有原因）。 */

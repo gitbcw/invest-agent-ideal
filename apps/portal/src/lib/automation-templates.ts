@@ -1,6 +1,6 @@
 import type { AutomationCreateRequest } from "@/lib/protocol";
 
-export type AutomationTemplateCategory = "information" | "review" | "asset";
+export type AutomationTemplateCategory = "information" | "review" | "asset" | "screen";
 export type AutomationTemplateRequirement = "wechat" | "input_asset" | "update_asset";
 
 export interface AutomationTemplate {
@@ -15,6 +15,12 @@ export interface AutomationTemplate {
 }
 
 const schedule = { frequency: "trading_days" as const, time: "08:30", timezone: "Asia/Shanghai" as const };
+
+/**
+ * 选股是 Agent 按用户口径执行的能力，不是独立筛选引擎：方案是一个定时任务，产出候选表 xlsx，
+ * 「选股」页按任务名前缀「选股」识别并读取最新一版候选表（见 src/components/screen/ScreenLibrary.tsx）。
+ */
+export const SCREEN_TASK_NAME_PREFIX = "选股";
 
 export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
   {
@@ -76,6 +82,23 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     category: "review",
     preset: { name: "每周研究资料汇总", description: "每周整理我新增的研究资料，告诉我本周有哪些重要结论和待验证问题。", instruction: "请汇总本周新增研究资料，按主题整理关键事实、不同观点、尚未验证的问题和下一步建议，避免重复堆砌原文。", schedule: { frequency: "weekly", time: "17:00", timezone: "Asia/Shanghai", weekdays: [5] }, output: { mode: "agent" } },
     requirements: ["input_asset"],
+  },
+  {
+    templateId: "strategy-stock-screen",
+    version: 1,
+    name: `${SCREEN_TASK_NAME_PREFIX} · 按策略条件`,
+    summary: "按策略里的选股条件筛选候选股，每个交易日产出一张候选表，在「选股」页查看。",
+    icon: "🔍",
+    category: "screen",
+    preset: {
+      name: `${SCREEN_TASK_NAME_PREFIX} · 按策略条件`,
+      description: '请按我当前策略里的选股条件筛选候选股；范围是我的自选与持仓，策略里没有写明范围时先问我。对每只候选核对事实，拿不准的不要列入。把结果输出成一张 xlsx 候选表：第一行是表头，固定列为 代码、名称、行业、收盘价、涨跌幅、命中规则、结论、下一步条件；没有候选时也输出只有表头的空表，并在对话里说明原因。区分事实与判断，不给出交易指令。',
+      instruction: '请按我当前策略里的选股条件筛选候选股；范围是我的自选与持仓，策略里没有写明范围时先问我。对每只候选核对事实，拿不准的不要列入。把结果输出成一张 xlsx 候选表：第一行是表头，固定列为 代码、名称、行业、收盘价、涨跌幅、命中规则、结论、下一步条件；没有候选时也输出只有表头的空表，并在对话里说明原因。区分事实与判断，不给出交易指令。',
+      schedule: { frequency: "trading_days", time: "15:30", timezone: "Asia/Shanghai" },
+      output: { mode: "create", format: "xlsx", fileName: "选股结果" },
+      delivery: { mode: "none" },
+    },
+    requirements: [],
   },
 ];
 

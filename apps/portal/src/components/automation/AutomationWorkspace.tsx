@@ -1543,7 +1543,9 @@ function TemplateCard({ template }: { template: AutomationTemplate }) {
       ? "信息跟踪"
       : template.category === "review"
         ? "复盘整理"
-        : "文件处理";
+        : template.category === "screen"
+          ? "选股"
+          : "文件处理";
   const Icon =
     template.templateId === "daily-market-information"
       ? Bell

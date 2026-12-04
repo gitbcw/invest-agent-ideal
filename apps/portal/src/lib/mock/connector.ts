@@ -317,6 +317,10 @@ export class MockConnector {
         this.sendResponse(env.type, env.requestId, detail);
         break;
       }
+      case PORTAL_TYPES.BACKTEST_RUNS_LIST: {
+        this.sendResponse(env.type, env.requestId, { items: [] });
+        break;
+      }
       case PORTAL_TYPES.BACKTEST_REPORT_GET: {
         const payload = env.payload as { artifactId: string };
         if (!this.backtestArtifactIds.has(payload?.artifactId ?? "")) {
