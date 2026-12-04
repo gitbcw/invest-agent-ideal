@@ -121,7 +121,8 @@ function FilePanel({ state, onClose }: { state: FilePanelState; onClose: () => v
   </div>;
 }
 
-function toArtifactPayload(version: UserAssetVersionPayload, title: string): ArtifactPayload {
+/** 产物版本字节转成预览器入参；文件面板与报告页共用。 */
+export function toArtifactPayload(version: UserAssetVersionPayload, title: string): ArtifactPayload {
   return { artifactId: version.versionId, title, fileName: version.fileName, mimeType: version.mimeType, sizeBytes: version.sizeBytes, kind: "document", previewMode: previewModeFor(version), createdAt: version.createdAt, checksum: version.checksum, base64: version.base64, sanitized: true };
 }
 

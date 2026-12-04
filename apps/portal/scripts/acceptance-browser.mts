@@ -40,7 +40,7 @@ async function login(page: import("playwright-core").Page) {
   });
   await page.fill('input[type="password"]', PASS);
   await Promise.all([
-    page.waitForURL(/\/chat/, { timeout: 15000 }).catch(() => undefined),
+    page.waitForURL((url) => url.pathname === "/" || url.pathname === "/chat", { timeout: 15000 }).catch(() => undefined),
     page.click('button[type="submit"]'),
   ]);
   await page.waitForTimeout(1500);

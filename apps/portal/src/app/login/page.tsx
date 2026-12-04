@@ -10,7 +10,7 @@ export default async function LoginPage() {
   // Unlike Edge middleware, this lookup proves that the session subject still
   // exists in this Portal database. It preserves the logged-in redirect while
   // letting a stale local-mirror cookie reach the sign-in form.
-  if (await getCurrentSession()) redirect("/chat");
+  if (await getCurrentSession()) redirect("/");
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">

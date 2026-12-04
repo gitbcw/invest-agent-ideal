@@ -2,23 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { AlarmClock, BarChart3, BellRing, Check, ChevronDown, ChevronRight, Files, Folder, FolderPlus, MessageCircle, Package, PanelLeftClose, PanelLeftOpen, Pencil, Search, Settings, ShieldCheck, SquarePen, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, MessageCircle, Pencil, Search, SquarePen, Tag, Trash2, X } from "lucide-react";
 
 import type { ConversationListItem } from "./types";
 import { UserMenu } from "./UserMenu";
 import { useAppNavigate } from "../../lib/app-navigation";
-
-const SHOW_UNSTABLE_DESTINATIONS = true;
-// 复盘页入口隐藏（owner 2026-12-01 裁决：页面代码随发布上线，侧栏入口先藏；重新放开改回 true，/review 路由不受此开关影响）。
-const SHOW_REVIEW_ENTRY = false;
+import { PortalNav, type PortalSection } from "../navigation/PortalNav";
 
 export interface ConversationLabelView { label_id: string; name: string; position: number; }
 
 interface SidebarProps {
   conversations: ConversationListItem[];
   activeId: string | null;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   loading: boolean;
   hasNext: boolean;
   searchQuery: string;
@@ -35,25 +30,24 @@ interface SidebarProps {
   onDropConversation: (conversation: ConversationListItem, labelId: string | null) => void;
   onDropConversationOrder: (conversation: ConversationListItem, target: ConversationListItem) => void;
   username: string;
-  activeDestination?: "automations" | "assets" | "strategies" | "patrol" | "review" | "workspace" | "attention" | "settings";
-  onOpenAutomations: () => void;
-  onOpenAssets: () => void;
-  onOpenReview?: () => void;
-  onOpenWorkspace?: () => void;
-  onOpenAttention?: () => void;
-  onOpenSettings?: () => void;
+  activeDestination?: PortalSection;
   attentionCount?: number;
   onOpenManual: () => void;
   onChangePassword: () => void;
   onLogout: () => void;
   onOpenUsage: () => void;
+  /** lg 以下对话历史是抽屉：drawerOpen 为真时显示，onClose 关闭。 */
+  drawerOpen?: boolean;
+  onCloseDrawer?: () => void;
 }
 
+/**
+ * 聊天页左侧两栏（方案一，2026-12-04）：主导航（PortalNav）+ 对话历史二级栏。
+ * 二级栏保留原有的标签分组、拖拽排序、重命名与删除。
+ */
 export function Sidebar({
   conversations,
   activeId,
-  collapsed,
-  onToggleCollapsed,
   loading,
   hasNext,
   searchQuery,
@@ -71,17 +65,13 @@ export function Sidebar({
   onDropConversationOrder,
   username,
   activeDestination,
-  onOpenAutomations,
-  onOpenAssets,
-  onOpenReview,
-  onOpenWorkspace,
-  onOpenAttention,
-  onOpenSettings,
   attentionCount,
   onOpenManual,
   onChangePassword,
   onLogout,
-  onOpenUsage
+  onOpenUsage,
+  drawerOpen = false,
+  onCloseDrawer
 }: SidebarProps) {
   const appNavigate = useAppNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -125,11 +115,13 @@ export function Sidebar({
   function handleSearchSelect(conversationId: string) {
     handleCloseSearch();
     onSelect(conversationId);
+    onCloseDrawer?.();
   }
 
   function handleSearchNewConversation() {
     handleCloseSearch();
     onNewConversation();
+    onCloseDrawer?.();
   }
 
   function toggleLabel(labelId: string) {
@@ -170,213 +162,58 @@ export function Sidebar({
     setRenamingLabelId(null);
   }
 
-  if (collapsed) {
-    return (
-      <>
-        <aside className="sticky top-0 flex h-screen w-14 shrink-0 flex-col border-r border-[#dce0dc] bg-[#f1f3f1] px-3 py-3 text-[#202123]">
-          <div className="group relative">
-          <button
-            type="button"
-            className="relative flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5"
-            aria-label="展开侧栏"
-            title="展开侧栏"
-            onClick={onToggleCollapsed}
-          >
-            <ProductMark className="transition-opacity duration-150 group-hover:opacity-0" />
-            <PanelLeftOpen className="absolute opacity-0 transition-opacity duration-150 group-hover:opacity-100" size={18} aria-hidden="true" />
-          </button>
-          <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[#202421] px-2 py-1 text-xs text-white opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100">
-            展开侧栏
-          </span>
-          </div>
-          <div className="mt-3 flex flex-col gap-1 border-t border-[#dce0dc] pt-3">
-          <button
-            type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f6368] transition hover:bg-black/5 hover:text-[#202123]"
-            aria-label="新建对话"
-            title="新建对话"
-            onClick={onNewConversation}
-          >
-            <SquarePen size={17} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-            <button
-              type="button"
-              className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f6368] transition hover:bg-black/5 hover:text-[#202123]"
-              aria-label="搜索聊天标题"
-              title="搜索聊天标题"
-              onClick={handleOpenSearch}
-            >
-              <Search size={17} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-            {SHOW_UNSTABLE_DESTINATIONS ? (
-              <>
-                {SHOW_REVIEW_ENTRY ? (
-                  <button
-                    type="button"
-                    className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "review" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                    aria-label="复盘"
-                    title="复盘"
-                    onClick={onOpenReview}
-                  >
-                    <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "automations" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                  aria-label="定时任务"
-                  title="定时任务"
-                  onClick={onOpenAutomations}
-                >
-                  <AlarmClock size={17} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "assets" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                  aria-label="我的文件"
-                  title="我的文件"
-                  onClick={onOpenAssets}
-                >
-                  <Files size={17} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "workspace" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                  aria-label="技能管理"
-                  title="技能管理"
-                  onClick={onOpenWorkspace}
-                >
-                  <Package size={17} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 hover:text-[#202123] ${activeDestination === "settings" ? "bg-white text-[#365b40] shadow-sm" : "text-[#5f6368]"}`}
-                  aria-label="设置"
-                  title="设置"
-                  onClick={onOpenSettings}
-                >
-                  <Settings size={17} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              </>
-            ) : null}
-          </div>
-          <div className="mt-auto border-t border-[#dce0dc] pt-3">
-            <UserMenu
-              compact
-              username={username}
-              onOpenManual={onOpenManual}
-              onChangePassword={onChangePassword}
-              onLogout={onLogout}
-          onOpenUsage={onOpenUsage}
-            />
-          </div>
-        </aside>
-        <ConversationSearchDialog
-          open={searchOpen}
-          query={searchQuery}
-          conversations={conversations}
-          loading={loading}
-          hasNext={hasNext}
-          onQueryChange={onSearchChange}
-          onClose={handleCloseSearch}
-          onSelect={handleSearchSelect}
-          onNewConversation={handleSearchNewConversation}
-          onLoadMore={onLoadMore}
-        />
-      </>
-    );
-  }
   return (
     <>
-      <aside className="sticky top-0 flex h-screen w-[224px] shrink-0 flex-col border-r border-[#dce0dc] bg-[#f1f3f1] text-[#202123]">
-      <div className="flex h-14 items-center justify-between border-b border-[#dce0dc] bg-[#eef1ee] px-3">
-        <ProductBrand />
-        <div className="group relative">
+      <PortalNav
+        active={activeDestination}
+        username={username}
+        attentionCount={attentionCount}
+        onOpenManual={onOpenManual}
+        onOpenUsage={onOpenUsage}
+        onChangePassword={onChangePassword}
+        onLogout={onLogout}
+      />
+      {drawerOpen ? <button type="button" className="fixed inset-0 z-30 bg-black/20 lg:hidden" aria-label="关闭对话历史" onClick={onCloseDrawer} /> : null}
+      <aside
+        className={`sticky top-0 z-40 flex h-screen w-[268px] shrink-0 flex-col border-r border-[#dce0dc] bg-[#f1f3f1] text-[#202123] lg:z-auto ${
+          drawerOpen ? "flex" : "hidden lg:flex"
+        }`}
+        aria-label="对话历史"
+      >
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#dce0dc] bg-[#eef1ee] px-3">
+          <span className="text-sm font-semibold text-[#202123]">问股</span>
           <button
             type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f6368] transition hover:bg-black/5 hover:text-[#202123]"
-            aria-label="收起侧栏"
-            title="收起侧栏"
-            onClick={onToggleCollapsed}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[#5f6368] transition hover:bg-black/5 hover:text-[#202123] lg:hidden"
+            aria-label="关闭对话历史"
+            title="关闭对话历史"
+            onClick={onCloseDrawer}
           >
-            <PanelLeftClose size={18} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
-          <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-2 whitespace-nowrap rounded-md bg-[#202421] px-2 py-1 text-xs text-white opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100">
-            收起侧栏
-          </span>
         </div>
-      </div>
-      <div className="space-y-0.5 border-b border-[#dce0dc] bg-[#f4f6f4] px-3 py-2">
-        <button
-          type="button"
-          className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[#303632] transition hover:bg-black/5"
-          onClick={onNewConversation}
-        >
-          <SquarePen size={16} strokeWidth={1.8} aria-hidden="true" />
-          创建新聊天
-        </button>
-        <button
-          type="button"
-          className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[#303632] transition hover:bg-black/5"
-          onClick={handleOpenSearch}
-        >
-          <Search size={16} strokeWidth={1.8} aria-hidden="true" />
-          搜索聊天标题
-        </button>
-        {SHOW_UNSTABLE_DESTINATIONS ? (
-          <>
-            <button
-              type="button"
-              className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "attention" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
-              onClick={onOpenAttention ?? (() => appNavigate("/attention"))}
-            >
-              <BellRing size={16} strokeWidth={1.8} aria-hidden="true" />
-              待处理
-              {typeof attentionCount === "number" && attentionCount > 0 ? (
-                <span className="ml-auto rounded-full bg-[#e5484d] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">{attentionCount > 99 ? "99+" : attentionCount}</span>
-              ) : null}
-            </button>
-            {SHOW_REVIEW_ENTRY ? (
-              <button
-                type="button"
-                className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "review" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
-                onClick={onOpenReview}
-              >
-                <BarChart3 size={16} strokeWidth={1.8} aria-hidden="true" />
-                复盘
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "automations" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`}
-              onClick={onOpenAutomations}
-            >
-              <AlarmClock size={16} strokeWidth={1.8} aria-hidden="true" />
-              定时任务
-            </button>
-            <button type="button" className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "assets" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`} aria-label="我的文件" title="我的文件" onClick={onOpenAssets}>
-              <Files size={16} strokeWidth={1.8} aria-hidden="true" />
-              我的文件
-            </button>
-            <button type="button" className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "strategies" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`} aria-label="我的策略" title="我的策略（主策略常驻生效的规则与纪律）" onClick={() => appNavigate("/strategies")}>
-              <ShieldCheck size={16} strokeWidth={1.8} aria-hidden="true" />
-              我的策略
-            </button>
-            <button type="button" className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "workspace" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`} aria-label="技能管理" title="技能管理（可复用的操作流程）" onClick={onOpenWorkspace ?? (() => appNavigate("/workspace"))}>
-              <Package size={16} strokeWidth={1.8} aria-hidden="true" />
-              技能管理
-            </button>
-            <button type="button" className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition hover:bg-black/5 ${activeDestination === "settings" ? "bg-white font-medium text-[#365b40] shadow-sm" : "text-[#303632]"}`} aria-label="设置" title="设置（通知偏好等低频配置）" onClick={onOpenSettings ?? (() => appNavigate("/settings"))}>
-              <Settings size={16} strokeWidth={1.8} aria-hidden="true" />
-              设置
-            </button>
-          </>
-        ) : null}
-      </div>
-      <div className="flex-1 overflow-y-auto px-2 py-3 scrollbar-thin">
-        {loading && conversations.length === 0 ? <SkeletonList /> : (
-          <div className="space-y-1">
-            <ConversationFolder labelId={null} label="未分类" expanded={expandedLabelIds.default !== false} conversations={conversations.filter((item) => !item.labelId)} activeId={activeId} onToggle={() => toggleLabel("default")} onDrop={(event) => onDropConversationFromDefault(event)} onSelect={onSelect} onRename={onRename} onDelete={onDelete} onDropConversationOrder={onDropConversationOrLabel} />
+        <div className="space-y-0.5 border-b border-[#dce0dc] bg-[#f4f6f4] px-3 py-2">
+          <button
+            type="button"
+            className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[#303632] transition hover:bg-black/5"
+            onClick={() => { onNewConversation(); onCloseDrawer?.(); }}
+          >
+            <SquarePen size={16} strokeWidth={1.8} aria-hidden="true" />
+            创建新聊天
+          </button>
+          <button
+            type="button"
+            className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[#303632] transition hover:bg-black/5"
+            onClick={handleOpenSearch}
+          >
+            <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+            搜索聊天标题
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 py-3 scrollbar-thin">
+          {loading && conversations.length === 0 ? <SkeletonList /> : (
+            <div className="space-y-1">
+              <ConversationFolder labelId={null} label="未分类" expanded={expandedLabelIds.default !== false} conversations={conversations.filter((item) => !item.labelId)} activeId={activeId} onToggle={() => toggleLabel("default")} onDrop={(event) => onDropConversationFromDefault(event)} onSelect={(id) => { onSelect(id); onCloseDrawer?.(); }} onRename={onRename} onDelete={onDelete} onDropConversationOrder={onDropConversationOrLabel} />
             <div className="mt-2 border-t border-[#dce0dc] pt-2">
               <button type="button" className="flex h-8 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs text-[#6e766f] transition hover:bg-[#e8ece9] hover:text-[#343b36]" aria-label="新建标签" onClick={() => setCreatingLabel(true)}><FolderPlus size={14} /><span>新建标签</span></button>
               {creatingLabel ? <div className="mt-1 flex gap-1 px-2"><input autoFocus value={labelDraft} onChange={(event) => setLabelDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submitCreateLabel(); if (event.key === "Escape") setCreatingLabel(false); }} className="min-w-0 flex-1 rounded border border-[#c8cfca] bg-white px-2 py-1 text-xs outline-none focus:border-[#52705f]" placeholder="标签名称" /><button type="button" className="flex h-7 w-7 items-center justify-center rounded hover:bg-black/5" aria-label="确认新建标签" onClick={submitCreateLabel}><Check size={15} /></button></div> : null}
@@ -386,34 +223,25 @@ export function Sidebar({
               return <section key={label.label_id} className="group rounded-md">
                 <div className="flex h-8 items-center gap-1 rounded-md px-1 hover:bg-[#e8ece9]" onDragOver={(event) => event.preventDefault()} onDrop={(event) => onDropConversationToLabel(label.label_id, event)}>
                   <button type="button" className="flex h-7 min-w-0 flex-1 items-center gap-1.5 px-1 text-left text-xs text-[#343b36]" onClick={() => toggleLabel(label.label_id)} aria-expanded={expanded}>
-                    <Tag size={13} /><span className="max-w-[120px] truncate">{label.name}</span><span className="shrink-0 text-[#8a918d]">{conversations.filter((item) => item.labelId === label.label_id).length}</span>{!expanded && folderHasUpdate(label.label_id) ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#e5484d]" title="分组内有更新的会话" aria-label="分组内有更新的会话" /> : null}{expanded ? <ChevronDown size={14} className="shrink-0" /> : <ChevronRight size={14} className="shrink-0" />}
+                    <Tag size={13} /><span className="max-w-[150px] truncate">{label.name}</span><span className="shrink-0 text-[#8a918d]">{conversations.filter((item) => item.labelId === label.label_id).length}</span>{!expanded && folderHasUpdate(label.label_id) ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#e5484d]" title="分组内有更新的会话" aria-label="分组内有更新的会话" /> : null}{expanded ? <ChevronDown size={14} className="shrink-0" /> : <ChevronRight size={14} className="shrink-0" />}
                   </button>
                   <button type="button" className="hidden h-6 w-6 items-center justify-center rounded text-[#737b76] hover:bg-black/5 group-hover:flex" aria-label={`重命名标签 ${label.name}`} onClick={() => { setRenamingLabelId(label.label_id); setRenameDraft(label.name); }}><Pencil size={12} /></button>
                   <button type="button" className="hidden h-6 w-6 items-center justify-center rounded text-[#737b76] hover:bg-black/5 group-hover:flex" aria-label={`删除标签 ${label.name}`} onClick={() => onDeleteLabel(label)}><Trash2 size={12} /></button>
                 </div>
                 {renamingLabelId === label.label_id ? <div className="mb-1 flex gap-1 px-2"><input autoFocus value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submitRenameLabel(label); if (event.key === "Escape") setRenamingLabelId(null); }} className="min-w-0 flex-1 rounded border border-[#c8cfca] bg-white px-2 py-1 text-xs outline-none focus:border-[#52705f]" /><button type="button" className="flex h-7 w-7 items-center justify-center rounded hover:bg-black/5" aria-label="确认重命名标签" onClick={() => submitRenameLabel(label)}><Check size={15} /></button></div> : null}
-                {expanded ? <ConversationFolder labelId={label.label_id} label={label.name} expanded conversations={conversations.filter((item) => item.labelId === label.label_id)} activeId={activeId} onToggle={() => toggleLabel(label.label_id)} onDrop={(event) => onDropConversationToLabel(label.label_id, event)} onSelect={onSelect} onRename={onRename} onDelete={onDelete} onDropConversationOrder={onDropConversationOrLabel} nested /> : null}
+                {expanded ? <ConversationFolder labelId={label.label_id} label={label.name} expanded conversations={conversations.filter((item) => item.labelId === label.label_id)} activeId={activeId} onToggle={() => toggleLabel(label.label_id)} onDrop={(event) => onDropConversationToLabel(label.label_id, event)} onSelect={(id) => { onSelect(id); onCloseDrawer?.(); }} onRename={onRename} onDelete={onDelete} onDropConversationOrder={onDropConversationOrLabel} nested /> : null}
               </section>;
             })}
-          </div>
-        )}
-        {hasNext ? (
-          <div className="px-3 py-2 text-center">
-            <button type="button" className="w-full rounded-lg px-3 py-2 text-sm text-[#6b7280] transition hover:bg-white hover:text-[#202123]" onClick={onLoadMore}>
-              加载更早
-            </button>
-          </div>
-        ) : null}
-      </div>
-      <div className="border-t border-[#dce0dc] bg-[#eef1ee] p-2">
-        <UserMenu
-          username={username}
-          onOpenManual={onOpenManual}
-          onChangePassword={onChangePassword}
-          onLogout={onLogout}
-          onOpenUsage={onOpenUsage}
-        />
-      </div>
+            </div>
+          )}
+          {hasNext ? (
+            <div className="px-3 py-2 text-center">
+              <button type="button" className="w-full rounded-lg px-3 py-2 text-sm text-[#6b7280] transition hover:bg-white hover:text-[#202123]" onClick={onLoadMore}>
+                加载更早
+              </button>
+            </div>
+          ) : null}
+        </div>
       </aside>
       <ConversationSearchDialog
         open={searchOpen}
@@ -495,7 +323,7 @@ function ConversationFolder({
     <section className={nested ? "ml-3 border-l border-[#dce0dc] pl-1" : "rounded-md"} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
       {!nested ? <button type="button" className="flex h-8 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs text-[#343b36] hover:bg-[#e8ece9]" onClick={onToggle} aria-expanded={expanded}><Folder size={13} /><span>{label}</span><span className="text-[#8a918d]">{conversations.length}</span>{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : null}
       {expanded ? <ul className="space-y-0.5 py-0.5">{conversations.map((conversation) => (
-        <li key={conversation.conversationId} className="group relative" draggable={renamingConversationId !== conversation.conversationId} onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData("text/conversation", conversation.conversationId); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.stopPropagation(); onDropConversationOrder(conversation, event); }}>
+        <li key={conversation.conversationId} className="group group/actions relative" draggable={renamingConversationId !== conversation.conversationId} onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData("text/conversation", conversation.conversationId); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.stopPropagation(); onDropConversationOrder(conversation, event); }}>
           {renamingConversationId === conversation.conversationId ? (
             <div className="flex h-9 items-center gap-1 rounded-md bg-white px-2">
               <input autoFocus value={conversationRenameDraft} onChange={(event) => setConversationRenameDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submitRenameConversation(conversation); if (event.key === "Escape") setRenamingConversationId(null); }} className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" aria-label="新的对话名称" />
@@ -670,22 +498,6 @@ function formatConversationGroupDate(iso: string): string {
   if (daysAgo <= 7) return "7 天内";
   if (date.getFullYear() === today.getFullYear()) return `${date.getMonth() + 1} 月`;
   return date.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit" });
-}
-
-function ProductMark({ className = "" }: { className?: string }) {
-  return (
-    <div className={`flex h-8 w-8 shrink-0 items-center justify-center ${className}`} aria-label="澜策">
-      <img src="/brand/lance-brand-mark-v4.svg" alt="" className="h-7 w-7" />
-    </div>
-  );
-}
-
-function ProductBrand() {
-  return (
-    <div className="flex min-w-0 items-center" aria-label="澜策">
-      <img src="/brand/lance-wordmark-dynamic.svg" alt="澜策" className="h-11 w-auto max-w-[190px]" />
-    </div>
-  );
 }
 
 function SkeletonList() {

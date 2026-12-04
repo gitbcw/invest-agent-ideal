@@ -44,6 +44,8 @@ interface MessageComposerProps {
   stopping?: boolean;
   draftKey?: string;
   initialDraft?: string;
+  /** 挂载后到达的预填（如首页「问一句」带入）：当前没有草稿时填入一次，之后按普通草稿处理。 */
+  prefill?: string;
   contextRefs?: ConversationContextRef[];
   onRemoveContext?: (ref: ConversationContextRef) => void;
   onSend: (text: string, attachments: ComposerAttachment[], contextRefs: ConversationContextRef[]) => Promise<ComposerSendResult | void>;
@@ -62,6 +64,7 @@ export function MessageComposer({
   stopping = false,
   draftKey,
   initialDraft,
+  prefill,
   contextRefs = [],
   onRemoveContext,
   onSend,
@@ -80,6 +83,7 @@ export function MessageComposer({
   const draftInitializedRef = useRef(false);
   const restoringDraftRef = useRef(false);
   const clearedDraftKeysRef = useRef(new Set<string>());
+  const appliedPrefillRef = useRef<string | undefined>(undefined);
 
   const inputDisabled = disabled || processing || stopping;
   const cancelPending = stopping || cancelRequested;
@@ -92,7 +96,15 @@ export function MessageComposer({
   useLayoutEffect(() => {
     const nextKey = draftKey ?? null;
     const previousKey = draftKeyRef.current;
-    if (draftInitializedRef.current && previousKey === nextKey) return;
+    const pendingPrefill = nextKey && prefill && appliedPrefillRef.current !== prefill && !readDraft(nextKey) ? prefill : "";
+    if (draftInitializedRef.current && previousKey === nextKey) {
+      if (!pendingPrefill || !nextKey) return;
+      writeDraft(nextKey, pendingPrefill);
+      appliedPrefillRef.current = pendingPrefill;
+      restoringDraftRef.current = true;
+      setValue(pendingPrefill);
+      return;
+    }
     if (previousKey && previousKey !== nextKey) {
       mirrorDraft(previousKey, value);
       attachments.forEach((item) => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
@@ -107,8 +119,12 @@ export function MessageComposer({
     draftKeyRef.current = nextKey;
     draftInitializedRef.current = true;
     restoringDraftRef.current = true;
-    setValue(nextKey ? (readDraft(nextKey) || initialDraft || "") : "");
-  }, [draftKey, initialDraft]);
+    setValue(nextKey ? (readDraft(nextKey) || pendingPrefill || initialDraft || "") : "");
+    if (nextKey && pendingPrefill) {
+      writeDraft(nextKey, pendingPrefill);
+      appliedPrefillRef.current = pendingPrefill;
+    }
+  }, [draftKey, initialDraft, prefill]);
 
   useEffect(() => {
     const key = draftKeyRef.current;

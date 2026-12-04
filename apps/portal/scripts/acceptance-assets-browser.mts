@@ -22,7 +22,7 @@ async function login(page: Page) {
   await page.locator('input[name="username"], input#username, input[type="text"]').first().fill(user);
   await page.locator('input[type="password"]').fill(password);
   await Promise.all([
-    page.waitForURL(/\/chat/, { timeout: 15_000 }).catch(() => undefined),
+    page.waitForURL((url) => url.pathname === "/" || url.pathname === "/chat", { timeout: 15_000 }).catch(() => undefined),
     page.locator('button[type="submit"]').click(),
   ]);
 }

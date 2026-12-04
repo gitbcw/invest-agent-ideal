@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Fragment } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { nanoid } from "nanoid";
+import { History } from "lucide-react";
 
 import { Sidebar } from "./Sidebar";
 import {
@@ -86,7 +87,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const [hasNextConversations, setHasNextConversations] = useState(false);
   const [processingConversations, setProcessingConversations] = useState<Record<string, boolean>>({});
   const [stoppingConversations, setStoppingConversations] = useState<Record<string, boolean>>({});
-  const [collapsed, setCollapsed] = useState(false);
+  // lg 以下对话历史是抽屉（方案一外壳：主导航｜对话历史｜对话）。
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
@@ -113,6 +115,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   // 引导式新建技能：开场白确定，本地渲染不调模型。
   const [guidedStart, setGuidedStart] = useState<string | null>(null);
   const [guidedPrompt, setGuidedPrompt] = useState<string | null>(null);
+  // 首页「问一句」带入的预填（new=1&prompt=），与引导流程的示例问题分开，发送或新建对话后清空。
+  const [composerPrefill, setComposerPrefill] = useState<string | null>(null);
   const [guidedAutoSend, setGuidedAutoSend] = useState<string | null>(null);
   const [composerContextRefs, setComposerContextRefs] = useState<ConversationContextRef[]>([]);
   // 待处理「AI分析」进入的既有会话：选中并加载完成后自动发送一次分析请求。
@@ -232,15 +236,16 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   );
 
   const clampRightPanelWidth = useCallback((requested: number) => {
-    const sidebarWidth = collapsed ? 72 : 224;
+    // PortalNav 56 + 对话历史 268。
+    const sidebarWidth = 324;
     const available = Math.max(0, window.innerWidth - sidebarWidth);
     return Math.max(360, Math.min(requested, available * 0.6, available - 480));
-  }, [collapsed]);
+  }, []);
 
   useEffect(() => {
     if (rightPanelWidth !== null) return;
     setRightPanelWidth(clampRightPanelWidth(Number.POSITIVE_INFINITY));
-  }, [clampRightPanelWidth, collapsed, rightPanelWidth]);
+  }, [clampRightPanelWidth, rightPanelWidth]);
 
   useEffect(() => {
     const onResize = () => setRightPanelWidth((width) => width === null ? null : clampRightPanelWidth(width));
@@ -629,6 +634,14 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         syncConversationNavigation(null);
         return;
       }
+      // 首页「问一句」等入口：new=1&prompt= 只预填输入框，不自动发送。
+      const prefill = url.searchParams.get("prompt");
+      if (url.searchParams.get("new") === "1" && prefill?.trim() && !GUIDE_OPENINGS[url.searchParams.get("guide") ?? ""]) {
+        setComposerContextRefs([]);
+        setComposerPrefill(prefill);
+        url.searchParams.delete("prompt");
+        window.history.replaceState(window.history.state, "", url.toString());
+      }
       const guide = url.searchParams.get("guide");
       if (url.searchParams.get("new") === "1" && guide && GUIDE_OPENINGS[guide]) {
         setGuidedStart(guide);
@@ -668,6 +681,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     activeIdRef.current = null;
     setActiveId(null);
     setComposerContextRefs([]);
+    setComposerPrefill(null);
     // 不再整体清空 processingConversations（2026-10-09 回归）：处理中标记以
     // 服务端 turnActive 为权威，切到新聊天不该把其它会话的「处理中」徽标
     // 一起抹掉；陈旧标记由 refreshConversations 的对账逻辑纠正。
@@ -1256,8 +1270,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           )
         }))}
         activeId={activeId}
-        collapsed={collapsed}
-        onToggleCollapsed={() => setCollapsed((value) => !value)}
         loading={loadingConversations}
         hasNext={hasNextConversations}
         searchQuery={searchQuery}
@@ -1274,10 +1286,10 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         onDropConversation={(conversation, labelId) => void handleDropConversation(conversation, labelId)}
         onDropConversationOrder={(conversation, target) => void handleDropConversationOrder(conversation, target)}
         username={initialUser.username}
-        onOpenAutomations={() => appNavigate("/automations")}
-        onOpenAssets={() => appNavigate("/assets")}
-        onOpenReview={() => appNavigate("/review")}
+        activeDestination="chat"
         attentionCount={attentionCount}
+        drawerOpen={historyDrawerOpen}
+        onCloseDrawer={() => setHistoryDrawerOpen(false)}
         onOpenManual={() => appNavigate("/manual")}
         onOpenUsage={() => appNavigate("/usage")}
         onChangePassword={() => setChangePasswordOpen(true)}
@@ -1286,6 +1298,15 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       <main className="flex min-w-0 flex-1 flex-col bg-white">
         <div className="flex h-14 items-center justify-between border-b border-black/10 bg-white px-3 sm:px-5">
         <div className="flex items-center">
+          <button
+            type="button"
+            className="mr-2 flex h-8 w-8 items-center justify-center rounded-md text-[#5f6368] transition hover:bg-black/5 hover:text-[#202123] lg:hidden"
+            aria-label="打开对话历史"
+            title="对话历史"
+            onClick={() => setHistoryDrawerOpen(true)}
+          >
+            <History size={18} strokeWidth={1.8} aria-hidden="true" />
+          </button>
           {status ? (
             <span
                 className={`flex items-center gap-1.5 px-1 text-[11px] font-medium ${
@@ -1411,6 +1432,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
             stopping={Boolean(activeId && stoppingConversations[activeId])}
             draftKey={composerDraftKey}
             initialDraft={guidedPrompt ?? undefined}
+            prefill={composerPrefill ?? undefined}
             contextRefs={composerContextRefs}
             onRemoveContext={(ref) => setComposerContextRefs((current) => current.filter((item) => !(item.kind === ref.kind && item.id === ref.id && item.versionId === ref.versionId)))}
             onSend={handleSend}

@@ -44,7 +44,7 @@ async function login(page: Page) {
   await page.fill('input[type="password"]', PASS);
   await page.click('button[type="submit"]');
   // The redirect is client-side routing, so there is no load event to wait for.
-  await page.waitForURL(/\/chat/, { timeout: 30_000, waitUntil: "commit" });
+  await page.waitForURL((url) => url.pathname === "/" || url.pathname === "/chat", { timeout: 30_000, waitUntil: "commit" });
   await page.locator(COMPOSER).first().waitFor({ state: "visible", timeout: 60_000 });
 }
 

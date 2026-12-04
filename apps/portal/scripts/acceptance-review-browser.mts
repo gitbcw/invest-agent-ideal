@@ -42,7 +42,7 @@ async function login(page: Page) {
   await page.fill('input[type="text"]', USER);
   await page.fill('input[type="password"]', PASS);
   await Promise.all([
-    page.waitForURL(/\/chat/, { timeout: 15000 }),
+    page.waitForURL((url) => url.pathname === "/" || url.pathname === "/chat", { timeout: 15000 }),
     page.click('button[type="submit"]'),
   ]);
 }
