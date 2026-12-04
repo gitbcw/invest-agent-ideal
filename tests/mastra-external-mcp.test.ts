@@ -15,7 +15,10 @@ test("external Mastra MCP uses the existing declarative registration and session
   assert.deepEqual(resolved.map((item) => item.id).sort(), ["market-data-tool", "qsse-qlib"]);
   assert.equal(resolved.find((item) => item.id === "market-data-tool")?.headers.Authorization, "Bearer test-token");
   assert.ok(resolved.find((item) => item.id === "market-data-tool")?.sessionKinds.includes("scheduled-read"));
+  // 常规定时任务不接 qsse（不占回测并发）；选股任务走独立的 scheduled-screen 会话。
   assert.ok(!resolved.find((item) => item.id === "qsse-qlib")?.sessionKinds.includes("scheduled-read"));
+  assert.ok(resolved.find((item) => item.id === "qsse-qlib")?.sessionKinds.includes("scheduled-screen"));
+  assert.ok(resolved.find((item) => item.id === "market-data-tool")?.sessionKinds.includes("scheduled-screen"));
 });
 
 test("external Mastra MCP fails closed when disabled or missing credentials", async () => {

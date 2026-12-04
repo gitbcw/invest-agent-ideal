@@ -109,7 +109,7 @@ async function ensureConnection(sessionKind: string, servers: ResolvedExternalMc
 }
 
 export async function resolveExternalMastraToolsets(
-  sessionKind: "interactive" | "scheduled-read",
+  sessionKind: "interactive" | "scheduled-read" | "scheduled-screen",
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ toolsets: Record<string, unknown>; disconnect: () => Promise<void> }> {
   const servers = listActivatedExternalMcps(env).filter((server) => server.sessionKinds.includes(sessionKind));

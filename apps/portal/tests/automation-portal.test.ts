@@ -17,7 +17,8 @@ import {
 } from "../src/lib/automation-schemas";
 import { PORTAL_TYPES } from "../src/lib/protocol";
 import { statusForCode } from "../src/lib/protocol/error-status";
-import { AUTOMATION_TEMPLATES, SCREEN_TASK_NAME_PREFIX } from "../src/lib/automation-templates";
+import { AUTOMATION_TEMPLATES } from "../src/lib/automation-templates";
+import { SCREEN_TASK_NAME_PREFIX } from "../src/lib/screen-scheme";
 
 test("automation protocol exposes every connector command", () => {
   assert.deepEqual(
@@ -218,7 +219,7 @@ test("automation template presets are valid create requests and contain no calle
   // 选股页按任务名前缀识别方案：模板名必须带前缀，且产物是候选表 xlsx。
   const screen = templates.get("strategy-stock-screen");
   assert.ok(screen?.preset.name?.startsWith(SCREEN_TASK_NAME_PREFIX));
-  assert.deepEqual(screen?.preset.output, { mode: "create", format: "xlsx", fileName: "选股结果" });
+  assert.deepEqual(screen?.preset.output, { mode: "create", format: "xlsx", fileName: "选股结果.xlsx" });
   assert.equal(screen?.requirements.length, 0);
   assert.deepEqual(templates.get("daily-market-information")?.preset.delivery, { mode: "wechat_on_condition", conditionVersion: 1 });
   for (const template of AUTOMATION_TEMPLATES) {

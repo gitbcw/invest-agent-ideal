@@ -62,7 +62,7 @@ export type McpTransport =
 
 export type McpTrustClass = "service-scoped" | "external-readonly";
 export type McpOwner = "invest-agent" | "external";
-export type McpSessionKind = "interactive" | "scheduled-read" | "evaluation";
+export type McpSessionKind = "interactive" | "scheduled-read" | "scheduled-screen" | "evaluation";
 
 /**
  * 声明式激活规则 (T-243)。声明后 isExternalRegistrationActivated 直接按规则求值，

@@ -51,7 +51,8 @@ export function buildMarketDataToolRegistration(): McpServerRegistration {
     },
     versionPolicy: { expected: "1.29.0", allowedRange: "^1" },
     // 开放式研究 + 定时只读可用; 不含 evaluation (eval 隔离会话不接入外部 MCP)
-    sessionKinds: ["interactive", "scheduled-read"],
+    // scheduled-screen：选股任务的运行（2026-12-04），与 scheduled-read 是两条独立连接。
+    sessionKinds: ["interactive", "scheduled-read", "scheduled-screen"],
     // 声明式激活 (T-243): dedicated 开关 + legacy 全局别名 (仅对本 server 生效)。
     activateIf: {
       kind: "env-any-of",
@@ -60,7 +61,10 @@ export function buildMarketDataToolRegistration(): McpServerRegistration {
   };
 }
 
-/** qsse-qlib 量化筛选 MCP。首版仅进入交互会话，避免占用定时任务并发。 */
+/**
+ * qsse-qlib 量化筛选 MCP。常规定时任务不接入（避免占用回测并发）；
+ * 选股任务的运行走独立的 scheduled-screen 会话（2026-12-04 用户裁决：能给 Agent 的选股工具要配齐）。
+ */
 export function buildQsseQlibRegistration(): McpServerRegistration {
   return {
     id: "qsse-qlib",
@@ -74,7 +78,7 @@ export function buildQsseQlibRegistration(): McpServerRegistration {
       requiredEnvRefs: ["QSSE_MCP_URL", "QSSE_MCP_TOKEN"],
     },
     versionPolicy: { expected: "0.1.0", allowedRange: "^0.1" },
-    sessionKinds: ["interactive"],
+    sessionKinds: ["interactive", "scheduled-screen"],
     // 声明式激活 (T-243): dedicated 开关。
     activateIf: { kind: "env-any-of", refs: ["INVEST_AGENT_MCP_QSSE_ENABLED"] },
     // 完整回测四工具（2026-11，T-826）只经 Invest 的 backtest.* 服务工具调用：

@@ -26,6 +26,7 @@ import { runMastraTurn } from "../mastra/run-turn.js";
 import { resolveAutoModel } from "../services/model-health.js";
 import { describeReviewReportFormat, readReviewReportFormat } from "../services/user-preferences.js";
 import { resolveExternalMastraToolsets, withExternalToolCallObserver } from "../mastra/external-mcp.js";
+import { scheduledExternalSessionKindForTask } from "../services/screen-scheme.js";
 import { buildAgentInstructions } from "./agent-instructions.js";
 import { buildAgentSpaceTurnOptions, isAgentSpaceAssemblyModeEnabled } from "./agent-space-context.js";
 
@@ -432,7 +433,12 @@ async function runScheduledAgentTask(input: ScheduledAgentTaskInput) {
       runId: input.runId,
       taskId: input.taskId,
     });
-    const externalMcp = await resolveExternalMastraToolsets("scheduled-read");
+    // 选股任务带量化筛选工具（独立会话）；其余定时任务不变。
+    const externalMcp = await resolveExternalMastraToolsets(scheduledExternalSessionKindForTask({
+      taskId: input.taskId,
+      userId: input.userContext.userId,
+      instanceId: input.userContext.instanceId,
+    }));
     const observedToolsets = withExternalToolCallObserver(externalMcp.toolsets, {
       userId: input.userContext.userId,
       projectId: input.userContext.projectId ?? DEFAULT_PROJECT_ID,
