@@ -42,7 +42,7 @@ export function ChangePasswordCard({ mustChange }: ChangePasswordCardProps) {
       }
       setDone(true);
       setTimeout(() => {
-        router.replace("/");
+        router.replace("/chat");
         router.refresh();
       }, 800);
     } catch (err) {
