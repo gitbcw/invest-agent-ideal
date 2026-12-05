@@ -823,11 +823,12 @@ export async function runMastraTurn(
           clearFirstTokenWatchdog();
           emitProgress?.({ kind: "first_token", at: new Date().toISOString() });
         },
-        emitProgress
-          ? (event) => {
-              if (event.kind === "tool_call" || event.kind === "tool_result") emitProgress(event);
-            }
-          : undefined,
+        (event) => {
+          // 首个工具调用证明模型已经响应；长工具执行不应再被首字看门狗掐断。
+          // 这里只解除看门狗，不记录 firstTokenMs，也不伪造 first_token 事件。
+          if (event.kind === "tool_call") clearFirstTokenWatchdog();
+          if (emitProgress && (event.kind === "tool_call" || event.kind === "tool_result")) emitProgress(event);
+        },
         observedToolCalls,
         (text) => { partialText.value = text; },
         budgetGuard),

@@ -105,3 +105,24 @@ test("Mastra map is constructed through the official createTool binding", async 
   assert.equal(created[0].id, "file.parse");
   assert.ok(!Object.keys(tools).includes("market_watch.snapshot"), "retired snapshot tool must stay unregistered");
 });
+
+test("Mastra execution abortSignal reaches the in-process service context", async () => {
+  const created: Array<Record<string, unknown>> = [];
+  let seenContext: { userId?: string; abortSignal?: AbortSignal } | undefined;
+  const tools = await createMastraToolMap(baseContext, {
+    Agent: class { stream() { throw new Error("not used"); } },
+    createTool: (options) => { created.push(options); return options; },
+  }, {
+    callServiceTool: async (_name, _input, context) => {
+      seenContext = context as { userId?: string; abortSignal?: AbortSignal };
+      return { ok: true };
+    },
+  });
+  const runGet = tools["backtest.run.get"] as {
+    execute: (input: Record<string, unknown>, context?: { abortSignal?: AbortSignal }) => Promise<unknown>;
+  };
+  const controller = new AbortController();
+  await runGet.execute({ runId: "brun_test", waitForTerminal: false }, { abortSignal: controller.signal });
+  assert.equal(seenContext?.userId, baseContext.userId);
+  assert.equal(seenContext?.abortSignal, controller.signal);
+});

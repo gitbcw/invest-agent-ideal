@@ -446,6 +446,47 @@ export function getBacktestRun(context: BacktestScope, runId: string): BacktestR
   return row;
 }
 
+/** 同一 Agent 回合里已经启动的同协议运行；用于拦住模型参数漂移造成的重复提交。 */
+export function findUnfinishedBacktestRunForTurn(context: BacktestRuntimeContext, protocolId: string): BacktestRunRecord | undefined {
+  if (!context.traceId) return undefined;
+  return sqlite.prepare(`
+    SELECT ${RUN_COLUMNS} FROM backtest_runs
+    WHERE user_id=? AND project_id=? AND instance_id=? AND trace_id=? AND protocol_id=?
+      AND status IN ('queued','preflighting','running')
+    ORDER BY created_at ASC LIMIT 1
+  `).get(context.userId, context.projectId, context.instanceId, context.traceId, protocolId) as BacktestRunRecord | undefined;
+}
+
+export async function waitForBacktestRunTerminal(input: {
+  context: BacktestScope;
+  runId: string;
+  timeoutMs?: number;
+  pollIntervalMs?: number;
+  signal?: AbortSignal;
+}): Promise<{ run: BacktestRunRecord; timedOut: boolean }> {
+  const timeoutMs = input.timeoutMs ?? 120_000;
+  const pollIntervalMs = input.pollIntervalMs ?? 1_000;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const run = getBacktestRun(input.context, input.runId);
+    if (BACKTEST_TERMINAL_STATUSES.has(run.status)) return { run, timedOut: false };
+    if (input.signal?.aborted) throw new BacktestError("BACKTEST_WAIT_ABORTED", "回测等待已停止；后台运行没有取消");
+    if (Date.now() >= deadline) return { run, timedOut: true };
+    await new Promise<void>((resolve, reject) => {
+      const signal = input.signal;
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, Math.min(pollIntervalMs, Math.max(1, deadline - Date.now())));
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new BacktestError("BACKTEST_WAIT_ABORTED", "回测等待已停止；后台运行没有取消"));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+}
+
 /** 最近的本会话回测运行（按需查询用；不是常驻列表）。 */
 export function listBacktestRuns(context: BacktestScope & { conversationId?: string }, limit = 20): BacktestRunRecord[] {
   return sqlite.prepare(`
@@ -633,7 +674,7 @@ export function updateRunFromRunner(context: BacktestScope, runId: string, expec
   );
   const updated = getBacktestRun(context, runId);
   if (BACKTEST_TERMINAL_STATUSES.has(updated.status)) {
-    // 终态推送（T-826 增补）：幂等一键、活动轮抑制与吞错都在 backtest-notify 内，失败不影响收口
+    // 终态推送（T-826 增补）：幂等一键与吞错都在 backtest-notify 内，失败不影响收口
     notifyBacktestRunTerminalQuietly({ scope: context, runId });
   }
   return updated;

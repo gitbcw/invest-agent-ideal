@@ -53,13 +53,20 @@ function messageOf(error: unknown): string {
 }
 
 /** 冻结一份协议：准备（服务端登记确认草案）→ 用户确认 → 冻结。 */
-async function freezeProtocol(f: Fixture, context: Record<string, unknown>, strategy: { strategyId: string }, protocol: unknown = PROTOCOL, key = "k1") {
+async function freezeProtocol(
+  f: Fixture,
+  context: Record<string, unknown>,
+  strategy: { strategyId: string },
+  protocol: unknown = PROTOCOL,
+  key = "k1",
+  scope: { userId: string; projectId: string; instanceId: string; conversationId: string } = f.scopeA,
+) {
   const prepared = await f.tools.callServiceTool("backtest.prepare", { strategyId: strategy.strategyId, protocol }, context) as Record<string, any>;
   // 同版本同内容的协议第二次直接复用——这正是设计要的“零二次确认”
   if (prepared.status === "reused") return prepared.protocol as { protocolId: string; protocolHash: string; summary: string[]; strategyVersionId: string };
   assert.equal(prepared.status, "requires_confirmation", JSON.stringify(prepared));
   assert.ok(prepared.confirmationId, "prepare registers the confirmation draft itself");
-  addUserConfirmation(f.db, f.scopeA, `msg-freeze-${key}`, "确认");
+  addUserConfirmation(f.db, scope, `msg-freeze-${key}`, "确认");
   const frozen = await f.tools.callServiceTool("backtest.protocol.freeze", { confirmationId: prepared.confirmationId, confirmedByUser: true }, context) as Record<string, any>;
   assert.equal(frozen.status, "frozen", JSON.stringify(frozen));
   assert.equal("canonicalJson" in frozen.protocol, false, "frozen answer exposes the public view, not the DB row");
@@ -311,6 +318,37 @@ test("rules that cannot be expressed are rejected instead of silently dropped", 
   );
 });
 
+test("an engine-invalid protocol is rejected before a confirmation is shown or registered", async () => {
+  const f = await fixture;
+  f.engine.mode = "clean";
+  f.engine.invalidExpressionMarker = "Foo(";
+  const scope = { userId: "bt-user-invalid-draft", projectId: PROJECT_ID, instanceId: "bt-instance-invalid-draft", conversationId: "bt-conv-invalid-draft" };
+  const context = await createContext(scope);
+  const strategy = await createStrategy(f.tools, context, "表达式预检策略", "按收盘价选最高的两只等权持有");
+  try {
+    await assert.rejects(
+      () => f.tools.callServiceTool("backtest.prepare", {
+        strategyId: strategy.strategyId,
+        protocol: {
+          definition: { market: "all" },
+          selection: {
+            mode: "top_n", top_n: 2, order: "desc", expression: "Div($close, Ref($close, 20))",
+            filter: "And(Foo($close,20), Less($volume, Mean($volume,5)))",
+          },
+        },
+      }, context),
+      /INVALID_EXPRESSION/,
+    );
+    const drafts = f.db.sqlite.prepare(`
+      SELECT COUNT(*) AS n FROM pending_sandbox_confirmations
+      WHERE user_id=? AND operation='backtest.protocol.freeze'
+    `).get(scope.userId) as { n: number };
+    assert.equal(drafts.n, 0, "an invalid draft must never become a user confirmation");
+  } finally {
+    f.engine.invalidExpressionMarker = undefined;
+  }
+});
+
 test("freezing is refused when the real model / run-basis provenance is unavailable", async () => {
   const f = await fixture;
   const scopeC = { userId: "bt-user-c", projectId: PROJECT_ID, instanceId: "bt-instance-c", conversationId: "bt-conv-c" };
@@ -556,6 +594,128 @@ test("frozen judgments carry server-stamped provenance and never leak Invest-pri
     "action", "as_of", "decision_date", "evidence_refs", "instruments", "judgment_id", "provenance", "rationale", "rule_key", "unknowns", "valid_from", "valid_to", "value",
   ]);
   assert.equal(run.status, "succeeded");
+});
+
+test("confirmed approximations are reused across conversations without reusing the old run parameters", async () => {
+  const f = await fixture;
+  f.engine.mode = "default";
+  f.engine.extraDegradations = [];
+  const morningScope = { userId: "bt-user-consent", projectId: PROJECT_ID, instanceId: "bt-instance-consent", conversationId: "bt-conv-consent-morning" };
+  const morning = await createContext(morningScope, { key: "consent-morning" });
+  const strategy = await createStrategy(f.tools, morning, "跨会话近似许可策略", "按收盘价选最高的两只等权持有");
+  const protocol = await freezeProtocol(f, morning, strategy, PROTOCOL, "k-consent", morningScope);
+
+  const asked = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId, tradingDays: 30 }, morning) as Record<string, any>;
+  assert.equal(asked.status, "degradation_confirmation_required");
+  addUserConfirmation(f.db, morningScope, "msg-consent-morning", "确认");
+  const first = await f.tools.callServiceTool("backtest.run.start", { confirmationId: asked.confirmationId, confirmedByUser: true }, morning) as Record<string, any>;
+  assert.equal(first.status, "started", JSON.stringify(first));
+  await waitForTerminal(f.tools, morning, first.run.runId);
+
+  const eveningScope = { ...morningScope, conversationId: "bt-conv-consent-evening" };
+  const evening = await createContext(eveningScope, { key: "consent-evening" });
+  const second = await f.tools.callServiceTool("backtest.run.start", {
+    protocolId: protocol.protocolId,
+    startDate: "2026-10-13",
+    endDate: "2026-12-01",
+    account: { initial_cash: 500000 },
+  }, evening) as Record<string, any>;
+  assert.equal(second.status, "started", JSON.stringify(second));
+  assert.deepEqual(second.reusedDataConsent.allow, ["approximate_limit"]);
+  assert.equal(second.run.request.trading_days, undefined, "the new explicit window wins; the old 30-day window is not reused");
+  assert.equal(second.run.request.start_date, "2026-10-13");
+  assert.equal(second.run.request.end_date, "2026-12-01");
+  assert.equal(second.run.request.account.initial_cash, 500000);
+  assert.equal(second.next.tool, "backtest.run.get");
+  await waitForTerminal(f.tools, evening, second.run.runId);
+  const drafts = f.db.sqlite.prepare(`
+    SELECT COUNT(*) AS n FROM pending_sandbox_confirmations
+    WHERE user_id=? AND operation='backtest.run.start'
+  `).get(morningScope.userId) as { n: number };
+  assert.equal(drafts.n, 1, "the second conversation does not register another confirmation");
+
+  try {
+    f.engine.extraDegradations = ["qfq_accounting"];
+    const laterScope = { ...morningScope, conversationId: "bt-conv-consent-new-code" };
+    const later = await createContext(laterScope, { key: "consent-new-code" });
+    const needsNewConsent = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId, tradingDays: 20 }, later) as Record<string, any>;
+    assert.equal(needsNewConsent.status, "degradation_confirmation_required", "an unseen approximation is not covered by the old consent");
+    assert.deepEqual(needsNewConsent.degradations.map((item: { code: string }) => item.code).sort(), ["approximate_limit", "qfq_accounting"]);
+  } finally {
+    f.engine.extraDegradations = [];
+  }
+});
+
+test("run.get waits for the existing run and a repeated start in the same active turn cannot duplicate it", async () => {
+  const f = await fixture;
+  f.engine.mode = "clean";
+  f.engine.settleDelayMs = 100;
+  const scope = { userId: "bt-user-wait", projectId: PROJECT_ID, instanceId: "bt-instance-wait", conversationId: "bt-conv-wait" };
+  const context = await createContext(scope, { key: "wait-duplicate" });
+  const strategy = await createStrategy(f.tools, context, "同步等待策略", "按收盘价选最高的两只等权持有");
+  const protocol = await freezeProtocol(f, context, strategy, PROTOCOL, "k-wait-duplicate", scope);
+  f.db.sqlite.prepare(`
+    INSERT INTO conversation_turn_active (user_id,instance_id,conversation_id,turn_id,started_at)
+    VALUES (?,?,?,?,?)
+  `).run(scope.userId, scope.instanceId, scope.conversationId, "turn-wait-duplicate", new Date().toISOString());
+
+  try {
+    const first = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId, tradingDays: 30 }, context) as Record<string, any>;
+    const duplicate = await f.tools.callServiceTool("backtest.run.start", {
+      protocolId: protocol.protocolId, startDate: "2026-10-13", endDate: "2026-12-01", account: { initial_cash: 500000 },
+    }, context) as Record<string, any>;
+    assert.equal(first.status, "started", JSON.stringify(first));
+    assert.equal(duplicate.status, "existing", JSON.stringify(duplicate));
+    assert.equal(duplicate.run.runId, first.run.runId);
+    assert.equal(duplicate.next.tool, "backtest.run.get");
+
+    const terminal = await f.tools.callServiceTool("backtest.run.get", {
+      runId: first.run.runId, waitForTerminal: true, waitTimeoutMs: 4000,
+    }, context) as Record<string, any>;
+    assert.equal(terminal.run.status, "succeeded", JSON.stringify(terminal));
+    assert.equal(terminal.waitTimedOut, false);
+    assert.deepEqual(terminal.next, { tool: "backtest.result.publish", input: { runId: first.run.runId } });
+    const runs = f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM backtest_runs WHERE user_id=?").get(scope.userId) as { n: number };
+    assert.equal(runs.n, 1, "parameter drift cannot create a second run in the same Agent turn");
+    assert.equal(f.engine.calls.filter((call) => call.tool === "run" && call.input.client_request_id === first.run.runId).length, 1);
+  } finally {
+    f.db.sqlite.prepare("DELETE FROM conversation_turn_active WHERE user_id=? AND instance_id=? AND conversation_id=?")
+      .run(scope.userId, scope.instanceId, scope.conversationId);
+    f.engine.settleDelayMs = 40;
+  }
+});
+
+test("a wait timeout continues in the same turn and aborting the wait does not cancel the run", async () => {
+  const f = await fixture;
+  f.engine.mode = "clean";
+  f.engine.settleDelayMs = 100;
+  const scope = { userId: "bt-user-abort", projectId: PROJECT_ID, instanceId: "bt-instance-abort", conversationId: "bt-conv-abort" };
+  const context = await createContext(scope, { key: "wait-abort" });
+  const strategy = await createStrategy(f.tools, context, "取消等待策略", "按收盘价选最高的两只等权持有");
+  const protocol = await freezeProtocol(f, context, strategy, PROTOCOL, "k-wait-abort", scope);
+  const started = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId }, context) as Record<string, any>;
+
+  try {
+    const waiting = await f.tools.callServiceTool("backtest.run.get", {
+      runId: started.run.runId, waitForTerminal: true, waitTimeoutMs: 10,
+    }, context) as Record<string, any>;
+    assert.ok(["queued", "preflighting", "running"].includes(waiting.run.status), waiting.run.status);
+    assert.equal(waiting.waitTimedOut, true);
+    assert.match(waiting.note, /继续等待/);
+    assert.deepEqual(waiting.next, { tool: "backtest.run.get", input: { runId: started.run.runId, waitForTerminal: true } });
+
+    const controller = new AbortController();
+    const aborted = f.tools.callServiceTool("backtest.run.get", {
+      runId: started.run.runId, waitForTerminal: true, waitTimeoutMs: 4000,
+    }, { ...context, abortSignal: controller.signal });
+    setTimeout(() => controller.abort(), 20);
+    await assert.rejects(aborted, /BACKTEST_WAIT_ABORTED|后台运行没有取消/);
+    const terminal = await waitForTerminal(f.tools, context, started.run.runId, 5000);
+    assert.equal(terminal.status, "succeeded", "stopping the wait leaves the background run alive");
+    assert.equal(f.engine.calls.filter((call) => call.tool === "run" && call.input.client_request_id === started.run.runId).length, 1);
+  } finally {
+    f.engine.settleDelayMs = 40;
+  }
 });
 
 test("runs are isolated by scope", async () => {

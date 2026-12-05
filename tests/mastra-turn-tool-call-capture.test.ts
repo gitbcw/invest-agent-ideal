@@ -135,3 +135,37 @@ test("timeout turn carries observed tool payloads on the error (T-459 abort-path
     },
   );
 });
+
+test("a real tool call disarms the first-token watchdog while the tool is still executing", async () => {
+  const agent: MastraAgentLike = {
+    stream() {
+      return {
+        fullStream: (async function* () {
+          yield { type: "tool-input-start", payload: { toolCallId: "slow-backtest", toolName: "backtest.run.get", args: { runId: "brun_1" } } };
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          yield { type: "text-delta", text: "回测完成" };
+        })(),
+      };
+    },
+  };
+  const runner = createMastraTurnRunner({ agent });
+  const result = await runner({ conversationId: "conv-long-tool", text: "等回测", firstTokenTimeoutMs: 10, timeoutMs: 500 });
+  assert.equal(result.text, "回测完成");
+});
+
+test("no model output at all still triggers the first-token watchdog", async () => {
+  const agent: MastraAgentLike = {
+    stream() {
+      return {
+        fullStream: (async function* () {
+          await new Promise<void>(() => {});
+        })(),
+      };
+    },
+  };
+  const runner = createMastraTurnRunner({ agent });
+  await assert.rejects(
+    runner({ conversationId: "conv-no-first-output", text: "测试", firstTokenTimeoutMs: 10, timeoutMs: 40 }),
+    (error: unknown) => (error as { code?: string }).code === "MASTRA_FIRST_TOKEN_TIMEOUT",
+  );
+});

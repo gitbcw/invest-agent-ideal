@@ -129,6 +129,10 @@ export class FakeQsseEngine {
   mode: FakeQsseMode = "default";
   /** run 工具创建运行后，隔多久进入终态（毫秒）。 */
   settleDelayMs = 40;
+  /** 额外准入近似，用来验证“新近似仍需确认、旧许可不覆盖新语义”。 */
+  extraDegradations: string[] = [];
+  /** 命中协议表达式片段时模拟 QSSE 的 INVALID_EXPRESSION。 */
+  invalidExpressionMarker?: string;
   private counter = 0;
 
   register(server: McpServer): void {
@@ -188,18 +192,36 @@ export class FakeQsseEngine {
   }
 
   preflight(input: Record<string, unknown>): Record<string, unknown> {
+    if (this.invalidExpressionMarker && JSON.stringify(input.protocol).includes(this.invalidExpressionMarker)) {
+      return { status: "blocked", issues: [{ code: "INVALID_EXPRESSION", severity: "blocking", detail: "表达式不可执行" }], degradations_required: [], window: null };
+    }
     if (this.mode === "blocked") {
       return { status: "blocked", issues: [{ code: "INSUFFICIENT_HISTORY", severity: "blocking", detail: "数据池只有 60 个交易日" }], degradations_required: [], window: null };
     }
     const policy = (input.data_policy ?? {}) as { mode?: string; allow?: string[] };
     // 与真实引擎同口径：协议保留涨跌停约束（缺省或给了阈值）就只能近似判定；显式 null 才是不约束
     const execution = ((input.protocol as Record<string, unknown> | undefined)?.execution ?? {}) as { limit_threshold?: number | null };
-    const needsApproximateLimit = execution.limit_threshold !== null;
-    if (this.mode === "default" && needsApproximateLimit) {
-      if (policy.mode === "allow_degraded" && (policy.allow ?? []).includes("approximate_limit")) {
-        return { status: "degraded", issues: [{ code: "approximate_limit", severity: "degrading", detail: "近似涨跌停", remedy: "接入真实涨跌停价" }], degradations_required: [], window: { trading_days: input.trading_days ?? 60 } };
-      }
-      return { status: "blocked", issues: [{ code: "approximate_limit", severity: "degrading", detail: "近似涨跌停", remedy: "接入真实涨跌停价" }, { code: "DEGRADATION_NOT_ALLOWED", severity: "blocking", detail: "当前 data_policy 是 strict" }], degradations_required: ["approximate_limit"], window: { trading_days: input.trading_days ?? 60 } };
+    const required = [...(execution.limit_threshold !== null ? ["approximate_limit"] : []), ...this.extraDegradations];
+    const allowed = new Set(policy.mode === "allow_degraded" ? policy.allow ?? [] : []);
+    const missing = required.filter((code) => !allowed.has(code));
+    if (this.mode === "default" && missing.length > 0) {
+      return {
+        status: "blocked",
+        issues: [
+          ...missing.map((code) => ({ code, severity: "degrading", detail: `近似：${code}`, remedy: "接入完整数据" })),
+          { code: "DEGRADATION_NOT_ALLOWED", severity: "blocking", detail: "当前 data_policy 未允许全部近似" },
+        ],
+        degradations_required: missing,
+        window: { trading_days: input.trading_days ?? 60 },
+      };
+    }
+    if (this.mode === "default" && required.length > 0) {
+      return {
+        status: "degraded",
+        issues: required.map((code) => ({ code, severity: "degrading", detail: `近似：${code}`, remedy: "接入完整数据" })),
+        degradations_required: [],
+        window: { trading_days: input.trading_days ?? 60 },
+      };
     }
     return { status: "ready", issues: [], degradations_required: [], window: { trading_days: input.trading_days ?? 60, start_date: input.start_date ?? "2024-03-26", end_date: input.end_date ?? "2024-06-17" } };
   }

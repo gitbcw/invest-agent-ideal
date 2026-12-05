@@ -1,8 +1,8 @@
 /**
  * T-826 回测终态推送：运行到终态后 push-queue 落一条 backtest_terminal job。
  *
- * 覆盖：各终态文案与数字格式、幂等（一条运行一生只推一次）、发起会话有活动轮时抑制、
- * 活动轮超过 30 分钟视为崩溃残留不再抑制、interrupted 经 markRunInterrupted 通知。
+ * 覆盖：各终态文案与数字格式、幂等（一条运行一生只推一次）、活动轮内也推送、
+ * interrupted 经 markRunInterrupted 通知。
  * 每个用例用独立会话：run.start 的默认幂等键含会话与请求指纹，共用会话会复用运行。
  */
 import assert from "node:assert/strict";
@@ -131,8 +131,8 @@ test("degraded 终态：推送模板含窗口、四项指标与近似说明，�
   assert.ok(job.expires_at && Date.parse(job.expires_at) > Date.now(), "job carries a future validity window");
 });
 
-test("发起会话有活动轮时不推送；轮结束后补推（幂等不因抑制被消费）", async () => {
-  const { f, scope, context } = await freshContext("suppress");
+test("发起会话有活动轮时也推送；重复触发仍只有一条", async () => {
+  const { f, scope, context } = await freshContext("active-turn");
   const protocol = await freezeProtocol(f);
   insertActiveTurn(f, scope.conversationId, new Date().toISOString());
   const run = await startRun(f, context, protocol.protocolId, {
@@ -141,11 +141,8 @@ test("发起会话有活动轮时不推送；轮结束后补推（幂等不因�
   });
   const terminal = await waitForTerminal(f.tools, context, run.runId);
   assert.equal(terminal.status, "degraded");
-  assert.equal(await waitForPushJob(f, run.runId, false), null, "active turn suppresses the push");
+  assert.ok(await waitForPushJob(f, run.runId, true), "synchronous conversation progress does not suppress IM");
 
-  // 模型轮结束（turn 行删除）后由后续任意触发补推：直接调用 notify 验证决策与幂等
-  f.db.sqlite.prepare("DELETE FROM conversation_turn_active WHERE user_id=? AND instance_id=? AND conversation_id=?")
-    .run(scope.userId, scope.instanceId, scope.conversationId);
   const notify = await import("../src/services/backtest-notify.js");
   const first = await notify.notifyBacktestRunTerminal({ scope, runId: run.runId });
   const second = await notify.notifyBacktestRunTerminal({ scope, runId: run.runId });
@@ -155,7 +152,7 @@ test("发起会话有活动轮时不推送；轮结束后补推（幂等不因�
   assert.equal(rows.length, 1, "one push per run lifetime");
 });
 
-test("活动轮超过 30 分钟视为崩溃残留：照常推送", async () => {
+test("活动轮存在时间不影响终态推送", async () => {
   const { f, scope, context } = await freshContext("stale-turn");
   const protocol = await freezeProtocol(f);
   insertActiveTurn(f, scope.conversationId, new Date(Date.now() - 31 * 60 * 1000).toISOString());
@@ -165,7 +162,7 @@ test("活动轮超过 30 分钟视为崩溃残留：照常推送", async () => {
   });
   await waitForTerminal(f.tools, context, run.runId);
   const job = await waitForPushJob(f, run.runId, true);
-  assert.ok(job, "stale turn row no longer suppresses");
+  assert.ok(job);
 });
 
 test("blocked 终态：文案给准入原因与补救方向", async () => {

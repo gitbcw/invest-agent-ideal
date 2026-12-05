@@ -206,6 +206,26 @@ async function main() {
   const prepared = await call("backtest.prepare", { strategyId: strategy.strategyId, protocol: protocolDraft });
   check("首次回测需要确认执行语义", prepared.status === "requires_confirmation", prepared.status);
   check("确认草案由服务端登记，模型只拿 confirmationId", Boolean(prepared.confirmationId) && !("confirmation" in prepared));
+  const draftsBeforeInvalid = db.sqlite.prepare("SELECT COUNT(*) AS n FROM pending_sandbox_confirmations WHERE user_id=? AND operation='backtest.protocol.freeze'").get(scope.userId).n;
+  let invalidRejected = false;
+  let invalidError = "";
+  try {
+    await call("backtest.prepare", {
+      strategyId: strategy.strategyId,
+      protocol: {
+        definition: { market: "all" },
+        selection: {
+          mode: "top_n", top_n: 2, order: "desc", expression: "Div($close, Ref($close, 20))",
+          filter: "And(Foo($close,20), Less($volume, Mean($volume,5)))",
+        },
+      },
+    });
+  } catch (error) {
+    invalidError = String(error);
+    invalidRejected = invalidError.includes("INVALID_EXPRESSION");
+  }
+  const draftsAfterInvalid = db.sqlite.prepare("SELECT COUNT(*) AS n FROM pending_sandbox_confirmations WHERE user_id=? AND operation='backtest.protocol.freeze'").get(scope.userId).n;
+  check("无效表达式在展示和登记确认前被真实 QSSE 拒绝", invalidRejected && draftsAfterInvalid === draftsBeforeInvalid, invalidError);
   const frozen = await call("backtest.protocol.freeze", {
     confirmationId: await confirmDraft(prepared), confirmedByUser: true,
   });

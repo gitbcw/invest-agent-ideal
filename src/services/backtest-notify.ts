@@ -5,11 +5,8 @@
  * 原则与 automation-notify 一致：
  *   - 模板正文不跑模型；查询式决策，可安全重复调用；
  *   - 幂等键 = backtest:terminal:{runId}，一条运行一生只推一次；
- *   - 通知失败不反噬运行收口（Quietly 吞异常）。
- *
- * 抑制规则：发起会话仍有活动轮时不推——模型正在轮询 run.get 并会在对话内汇报，
- * 此刻推送只会造成双份通知；轮已结束（用户已离开）才推。活动轮以
- * conversation_turn_active 为准，超过 30 分钟视为进程崩溃残留，不再抑制。
+ *   - 通知失败不反噬运行收口（Quietly 吞异常）；
+ *   - 对话内同步等待与 IM 可以并存，不因活动轮抑制通知。
  */
 import { enqueuePushJob } from "./push-queue.js";
 import { sqlite } from "../db/index.js";
@@ -19,8 +16,6 @@ export const BACKTEST_TERMINAL_MESSAGE_KIND = "backtest_terminal";
 
 /** 与 automation 失败通知同量级的业务有效期：过期不再打扰。 */
 const BACKTEST_PUSH_VALIDITY_MS = 2 * 60 * 60 * 1000;
-/** 活动轮抑制的时效上限：超过视为崩溃残留的脏行。 */
-const ACTIVE_TURN_MAX_AGE_MS = 30 * 60 * 1000;
 /** 文案里 detail/remedy 的截断长度。 */
 const DETAIL_MAX_CHARS = 160;
 
@@ -32,7 +27,6 @@ interface NotifyRunRow {
   preflightJson: string | null;
   errorCode: string | null;
   errorMessage: string | null;
-  conversationId: string | null;
 }
 
 export interface BacktestNotifyResult {
@@ -50,8 +44,7 @@ export async function notifyBacktestRunTerminal(input: {
 }): Promise<BacktestNotifyResult> {
   const row = sqlite.prepare(`
     SELECT run_id AS runId,status,request_json AS requestJson,result_json AS resultJson,
-           preflight_json AS preflightJson,error_code AS errorCode,error_message AS errorMessage,
-           conversation_id AS conversationId
+           preflight_json AS preflightJson,error_code AS errorCode,error_message AS errorMessage
     FROM backtest_runs
     WHERE run_id=? AND user_id=? AND project_id=? AND instance_id=?
   `).get(input.runId, input.scope.userId, input.scope.projectId, input.scope.instanceId) as NotifyRunRow | undefined;
@@ -59,10 +52,6 @@ export async function notifyBacktestRunTerminal(input: {
 
   const TERMINAL = new Set(["succeeded", "degraded", "blocked", "failed", "interrupted"]);
   if (!TERMINAL.has(row.status)) return { notified: false, reason: `status_${row.status}` };
-
-  if (row.conversationId && hasFreshActiveTurn(input.scope, row.conversationId)) {
-    return { notified: false, reason: "conversation_turn_active" };
-  }
 
   const message = terminalMessage(row);
   const job = await enqueuePushJob({
@@ -91,16 +80,6 @@ export function notifyBacktestRunTerminalQuietly(input: {
     .catch((error) => {
       logger.warn(`backtest notify skipped run=${input.runId} error=${String(error).slice(0, 140)}`);
     });
-}
-
-function hasFreshActiveTurn(scope: { userId: string; instanceId: string }, conversationId: string): boolean {
-  const row = sqlite.prepare(`
-    SELECT started_at AS startedAt FROM conversation_turn_active
-    WHERE user_id=? AND instance_id=? AND conversation_id=?
-  `).get(scope.userId, scope.instanceId, conversationId) as { startedAt?: string } | undefined;
-  if (!row?.startedAt) return false;
-  const age = Date.now() - Date.parse(row.startedAt);
-  return Number.isFinite(age) && age >= 0 && age <= ACTIVE_TURN_MAX_AGE_MS;
 }
 
 // ===== 文案（纯模板，数字全部来自已落库的结果，不重算） =====

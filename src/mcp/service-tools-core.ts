@@ -124,11 +124,13 @@ import {
   type BacktestRuntimeContext,
 } from "../services/backtest-protocols.js";
 import {
-  BACKTEST_RESULT_STATUSES, assertSection, getBacktestRun, listBacktestRuns, markRunPublished, normalizeJudgments,
-  normalizeRunRequest, publicBacktestRun, qsseBaseRequest, startBacktestRun, type BacktestRunInput,
+  BACKTEST_RESULT_STATUSES, assertSection, findUnfinishedBacktestRunForTurn, getBacktestRun, listBacktestRuns,
+  markRunPublished, normalizeJudgments, normalizeRunRequest, publicBacktestRun, qsseBaseRequest, startBacktestRun,
+  waitForBacktestRunTerminal, type BacktestRunInput,
 } from "../services/backtest-runs.js";
 import { backtestReportFileName, buildBacktestWorkbook, fetchBacktestSections } from "../services/backtest-report.js";
 import { listOperations, normalizeOperationRecord, operationNotice, recordOperation } from "../services/operation-records.js";
+import { getCurrentTurnId } from "../services/conversation-turns.js";
 
 export interface ServiceToolContext {
   userId: string;
@@ -143,6 +145,8 @@ export interface ServiceToolContext {
   taskId?: string;
   /** Agent-trace correlation key (runtime message id) for audit linkage. */
   traceId?: string;
+  /** 交互轮取消信号：只中断工具内等待，不取消已提交的后台任务。 */
+  abortSignal?: AbortSignal;
   expectedReviewKind?: "daily" | "weekly" | "monthly";
   expectedReviewKey?: string;
   /** 完整回测的 provenance 来源：本轮实际执行工具调用的模型与 run-basis（装配模式）。
@@ -3551,9 +3555,9 @@ const BACKTEST_PROTOCOL_SHAPE = {
   unsupportedRules: "[...] 策略里无法用以上形状表达的规则；非空时服务拒绝冻结——先落实成判断槽，或经用户同意放弃",
 };
 
-const STARTED_NOTE = "回测已异步启动。稍后用 backtest.run.get（runId）查询状态；到终态后再取 summary 或发布 XLSX，不要重复提交。运行到终态时服务会向用户推送结果摘要（本会话仍有活动轮时除外——那时由你在对话内汇报即可）。";
+const STARTED_NOTE = "回测已提交，后台只执行这一笔。现在立即按 next 调用 backtest.run.get 同步等待终态，不要结束本轮，不要重复启动，也不要让用户提供结果。succeeded/degraded 后继续 backtest.result.publish 并汇报；其它终态如实解释。终态服务还会向用户推送一条 IM 摘要。";
 const START_NEEDS_NO_CONFIRMATION = "启动回测只需要 protocolId（backtest.protocol.freeze 返回的 protocol.protocolId，bproto_…），不要带 confirmedByUser。只有上一次调用返回 degradation_confirmation_required 并给了 confirmationId 时，才在用户同意后带 confirmationId 与 confirmedByUser:true。";
-const REPLAY_NOTE = "重放已提交：沿用原协议、原快照与原判断，不重新做数据准入。用 backtest.run.get 查询；replay_check.matches_source 表示财务哈希与源运行一致。";
+const REPLAY_NOTE = "重放已提交：沿用原协议、原快照与原判断，不重新做数据准入。现在立即按 next 调用 backtest.run.get 同步等待终态；replay_check.matches_source 表示财务哈希与源运行一致。";
 
 function backtestScope(context: ServiceToolContext): BacktestRuntimeContext {
   return { ...context, projectId: context.projectId || DEFAULT_PROJECT_ID } as BacktestRuntimeContext;
@@ -3571,6 +3575,31 @@ async function withBacktestClient<T>(context: ServiceToolContext, run: (client: 
     return await run(client);
   } finally {
     await client.close().catch(() => undefined);
+  }
+}
+
+/** 新草案在展示和登记确认前先过引擎表达式预检；其它运行期阻断留到 run.start 处理。 */
+async function assertProtocolDraftEngineValid(
+  outcome: Extract<ReturnType<typeof prepareBacktestProtocol>, { status: "requires_confirmation" }>,
+  context: ServiceToolContext,
+): Promise<void> {
+  const { definition, ...protocol } = outcome.protocolDraft;
+  const preflight = await withBacktestClient(context, (client) => client.preflight({
+    definition: definition as unknown as Record<string, unknown>,
+    protocol,
+    trading_days: 35,
+    data_policy: { mode: "strict", allow: [] },
+    account: {},
+    judgments: [],
+  })).then(toPreflightView).catch(() => null);
+  // 引擎暂不可达不阻断草案流程；run.start 仍会完整检查并如实失败。
+  if (!preflight) return;
+  const invalid = preflight.issues.find((issue) => issue.code === "INVALID_EXPRESSION");
+  if (invalid) {
+    throw new BacktestError(
+      "BACKTEST_PROTOCOL_INVALID_EXPRESSION",
+      `协议表达式未通过引擎预检：${invalid.detail ?? invalid.remedy ?? "INVALID_EXPRESSION"}。请修正后重新 backtest.prepare；这份草案不会展示给用户，也不会登记确认。`,
+    );
   }
 }
 
@@ -3629,6 +3658,16 @@ async function prepareBacktestTool(input: Record<string, unknown> | undefined, c
         message: "用户当前消息已经确认了这个策略版本的执行协议草案：不要再展示，也不要再要求确认，立即调用 backtest.protocol.freeze（只传 confirmationId 与 confirmedByUser:true）。本轮重新起草的协议内容不作数，以用户确认的草案为准；冻结后再启动回测。",
       };
     }
+  }
+  try {
+    await assertProtocolDraftEngineValid(outcome, context);
+  } catch (error) {
+    await audit(context, {
+      operation: "backtest.prepare", resourceType: "backtest_protocol", resourceId: strategyId,
+      requestBody: { strategyId, versionId }, status: "denied",
+      resultSummary: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   }
   // 确认草案由服务端登记（2026-11-30 镜像定性：让模型转述 operation 与 payload 时，
   // 它凭记忆把草案登记成了 method_changes.propose，费率也被改——草案只能来自持有
@@ -3714,9 +3753,55 @@ function protocolFrozenBy(scope: BacktestRuntimeContext, confirmationId: string)
   return row?.protocol_id;
 }
 
+async function startBacktestRunForCurrentTurn(context: ServiceToolContext, scope: BacktestRuntimeContext, run: BacktestRunInput) {
+  const activeTurn = context.conversationId
+    ? getCurrentTurnId({ userId: context.userId, instanceId: context.instanceId, conversationId: context.conversationId })
+    : null;
+  if (activeTurn) {
+    const existing = findUnfinishedBacktestRunForTurn(scope, run.protocolId);
+    if (existing) return { status: "existing" as const, run: publicBacktestRun(existing) };
+  }
+  return startBacktestRun({ context: scope, run });
+}
+
+function startedBacktestResponse(
+  context: ServiceToolContext,
+  started: { status: "started" | "existing"; run: ReturnType<typeof publicBacktestRun> },
+  note: string,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    ok: true, userId: context.userId, instanceId: context.instanceId, status: started.status, run: started.run, ...extra,
+    next: { tool: "backtest.run.get", input: { runId: started.run.runId, waitForTerminal: true } },
+    note: started.status === "existing" ? `本轮已经有一笔同协议回测在执行，复用该运行，不按漂移后的参数另跑一笔。${STARTED_NOTE}` : note,
+  };
+}
+
+function findConfirmedBacktestDataPolicy(
+  scope: BacktestRuntimeContext,
+  protocolId: string,
+  required: string[],
+): { confirmationId: string; dataPolicy: NonNullable<BacktestRunInput["dataPolicy"]> } | undefined {
+  const rows = sqlite.prepare(`
+    SELECT id,request_body FROM pending_sandbox_confirmations
+    WHERE user_id=? AND project_id=? AND instance_id=? AND operation='backtest.run.start' AND status='confirmed'
+    ORDER BY updated_at DESC LIMIT 50
+  `).all(scope.userId, scope.projectId, scope.instanceId) as Array<{ id: string; request_body: string }>;
+  for (const row of rows) {
+    const body = safeJson(row.request_body) as Record<string, unknown>;
+    if (stringInput(body.protocolId) !== protocolId) continue;
+    const policy = body.dataPolicy;
+    if (!isRecord(policy) || policy.mode !== "allow_degraded" || !Array.isArray(policy.allow)) continue;
+    const allowed = new Set(policy.allow.filter((item): item is string => typeof item === "string"));
+    if (required.every((code) => allowed.has(code))) {
+      return { confirmationId: row.id, dataPolicy: { mode: "allow_degraded", allow: [...required].sort() } };
+    }
+  }
+  return undefined;
+}
+
 async function startBacktestRunTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const scope = backtestScope(context);
-  const base = { ok: true, userId: context.userId, instanceId: context.instanceId, status: "started" };
 
   // 带了确认字段的调用分两种（2026-11-30 镜像：模型在协议冻结后反复把冻结用的
   // confirmationId 带进这里，一次实测连拒十次也没自纠）：
@@ -3736,8 +3821,8 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
     if (owner?.operation !== "backtest.protocol.freeze") {
       if (!confirmationId) throw new Error(START_NEEDS_NO_CONFIRMATION);
       const confirmation = await prepareBoundConfirmation(input, context, "backtest.run.start");
-      const started = await startBacktestRun({
-        context: scope, run: { ...(confirmation.payload as unknown as BacktestRunInput), idempotencyKey: `confirmed:${confirmation.confirmationId}` },
+      const started = await startBacktestRunForCurrentTurn(context, scope, {
+        ...(confirmation.payload as unknown as BacktestRunInput), idempotencyKey: `confirmed:${confirmation.confirmationId}`,
       });
       await confirmation.consume();
       await audit(context, {
@@ -3745,7 +3830,7 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
         requestBody: { protocolId: started.run.protocolId, confirmationId: confirmation.confirmationId },
         resultSummary: `started ${started.status} status=${started.run.status}`,
       });
-      return { ...base, run: started.run, note: STARTED_NOTE };
+      return startedBacktestResponse(context, started, STARTED_NOTE);
     }
     // 冻结的确认只用来定位协议：没带 protocolId 时，用的就是这张确认冻结出的那份协议
     const protocolId = stringInput(input?.protocolId) ?? protocolFrozenBy(scope, confirmationId!);
@@ -3763,12 +3848,12 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
     );
   }
   if (run.replayOfRunId) {
-    const started = await startBacktestRun({ context: scope, run });
+    const started = await startBacktestRunForCurrentTurn(context, scope, run);
     await audit(context, {
       operation: "backtest.run.start", resourceType: "backtest_run", resourceId: started.run.runId,
       requestBody: { protocolId: run.protocolId, replayOfRunId: run.replayOfRunId }, resultSummary: `replay ${started.status}`,
     });
-    return { ...base, run: started.run, note: REPLAY_NOTE };
+    return startedBacktestResponse(context, started, REPLAY_NOTE);
   }
 
   // 首次提交：先做数据准入。需要用户同意近似时不启动、由服务端登记确认草案；其它阻断如实返回、不建运行。
@@ -3791,8 +3876,8 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
         const confirmation = await prepareBoundConfirmation(
           { confirmationId: agreed!.record.id, confirmedByUser: true }, context, "backtest.run.start",
         );
-        const started = await startBacktestRun({
-          context: scope, run: { ...(confirmation.payload as unknown as BacktestRunInput), idempotencyKey: `confirmed:${confirmation.confirmationId}` },
+        const started = await startBacktestRunForCurrentTurn(context, scope, {
+          ...(confirmation.payload as unknown as BacktestRunInput), idempotencyKey: `confirmed:${confirmation.confirmationId}`,
         });
         await confirmation.consume();
         await audit(context, {
@@ -3800,9 +3885,27 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
           requestBody: { protocolId: started.run.protocolId, confirmationId: confirmation.confirmationId },
           resultSummary: `started ${started.status} status=${started.run.status} (agreement draft registered before the user's confirmation)`,
         });
-        return { ...base, run: started.run, note: `${STARTED_NOTE} 用户已同意的数据近似按已登记的草案生效，运行参数以该草案为准。` };
+        return startedBacktestResponse(context, started, `${STARTED_NOTE} 用户已同意的数据近似按已登记的草案生效，运行参数以该草案为准。`);
       }
     }
+
+    // 近似许可属于同协议下的用户授权事实，可跨会话和运行复用；只带许可代码，
+    // 不带历史窗口、账户或判断。每次仍先 preflight，新近似代码必须重新确认。
+    const previousConsent = run.dataPolicy?.mode === "strict"
+      ? undefined
+      : findConfirmedBacktestDataPolicy(scope, run.protocolId, preflight.degradations_required);
+    if (previousConsent) {
+      const started = await startBacktestRunForCurrentTurn(context, scope, { ...run, dataPolicy: previousConsent.dataPolicy });
+      await audit(context, {
+        operation: "backtest.run.start", resourceType: "backtest_run", resourceId: started.run.runId,
+        requestBody: { protocolId: started.run.protocolId, reusedDataConsentId: previousConsent.confirmationId },
+        resultSummary: `started ${started.status} status=${started.run.status} (reused confirmed data approximations)`,
+      });
+      return startedBacktestResponse(context, started, `${STARTED_NOTE} 本次所需近似与同协议此前已确认的许可一致，无需重复确认。`, {
+        preflight, reusedDataConsent: { confirmationId: previousConsent.confirmationId, allow: previousConsent.dataPolicy.allow },
+      });
+    }
+
     // 同 backtest.prepare：同意近似的草案由服务端登记（走 confirmations.request 入口），模型不转述 payload
     const registered = await requestConfirmation(
       {
@@ -3835,12 +3938,12 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
       message: "数据准入未通过，没有启动回测，也没有生成任何成交或绩效。把 preflight.issues 里的阻断原因与 remedy 告诉用户；解决后再重新发起。",
     };
   }
-  const started = await startBacktestRun({ context: scope, run });
+  const started = await startBacktestRunForCurrentTurn(context, scope, run);
   await audit(context, {
     operation: "backtest.run.start", resourceType: "backtest_run", resourceId: started.run.runId,
     requestBody: { protocolId: run.protocolId, request }, resultSummary: `started ${started.status} (preflight ${preflight.status})`,
   });
-  return { ...base, run: started.run, preflight, note: STARTED_NOTE };
+  return startedBacktestResponse(context, started, STARTED_NOTE, { preflight });
 }
 
 async function getBacktestRunTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
@@ -3851,8 +3954,19 @@ async function getBacktestRunTool(input: Record<string, unknown> | undefined, co
     await audit(context, { operation: "backtest.run.get", resourceType: "backtest_run", requestBody: {}, resultSummary: `listed ${runs.length} runs` });
     return { ok: true, userId: context.userId, instanceId: context.instanceId, runs, note: "本会话最近的回测运行。" };
   }
-  const row = getBacktestRun(scope, runId);
   const section = stringInput(input?.section);
+  const shouldWait = !section && input?.waitForTerminal !== false
+    && (input?.waitForTerminal === true || Boolean(context.conversationId && !context.taskType));
+  let row = getBacktestRun(scope, runId);
+  let waitTimedOut = false;
+  if (shouldWait) {
+    const waited = await waitForBacktestRunTerminal({
+      context: scope, runId, signal: context.abortSignal,
+      timeoutMs: clampInteger(input?.waitTimeoutMs, 1, 120_000, 120_000),
+    });
+    row = waited.run;
+    waitTimedOut = waited.timedOut;
+  }
   let sectionData: Record<string, unknown> | null = null;
   // 明细分节按需从 QSSE 读取；只有到了 QSSE 终态的运行才有结果可读
   if (section && row.qsseRunId && (QSSE_RUN_TERMINAL_STATUSES as readonly string[]).includes(row.status)) {
@@ -3863,11 +3977,23 @@ async function getBacktestRunTool(input: Record<string, unknown> | undefined, co
   }
   await audit(context, {
     operation: "backtest.run.get", resourceType: "backtest_run", resourceId: runId,
-    requestBody: { section }, resultSummary: `status=${row.status}`,
+    requestBody: { section, waitForTerminal: shouldWait, waitTimedOut }, resultSummary: `status=${row.status}`,
   });
+  const hasResult = BACKTEST_RESULT_STATUSES.has(row.status);
   return {
     ok: true, userId: context.userId, instanceId: context.instanceId, run: publicBacktestRun(row),
     ...(sectionData ? { section: sectionData } : {}),
+    ...(shouldWait ? { waitForTerminal: true, waitTimedOut } : {}),
+    ...(hasResult
+      ? { next: { tool: "backtest.result.publish", input: { runId } } }
+      : waitTimedOut
+        ? { next: { tool: "backtest.run.get", input: { runId, waitForTerminal: true } } }
+        : {}),
+    ...(waitTimedOut
+      ? { note: "本次同步等待窗口已到，但回测仍在执行，这不是失败。立即按 next 用相同 runId 继续等待；不要结束本轮，不要重复启动，也不要让用户提供结果。" }
+      : hasResult
+        ? { note: "回测已到可发布终态。立即按 next 调用 backtest.result.publish 生成 XLSX，再根据真实结果完成本轮回复。" }
+        : {}),
   };
 }
 

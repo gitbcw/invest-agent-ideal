@@ -1,5 +1,5 @@
 /**
- * 回测运行的后台编排：一次性异步，不复用自动化任务、不建 schedule、不推送。
+ * 回测运行的后台编排：一次性异步，不复用自动化任务、不建 schedule；终态经统一挂点推送。
  *
  *   queued → preflighting → running → succeeded / degraded / blocked / failed
  *
