@@ -1,0 +1,84 @@
+.root {
+  color-scheme: dark;
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 12% -8%, rgba(50, 107, 180, 0.16), transparent 32rem),
+    radial-gradient(circle at 92% 18%, rgba(78, 53, 139, 0.11), transparent 28rem),
+    #070b12;
+  color: #dce7f5;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(139, 172, 211, 0.17);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(18, 28, 42, 0.96), rgba(10, 16, 26, 0.97));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 12px 30px rgba(0, 0, 0, 0.12);
+}
+
+.panelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a9c6e7;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.panelTitle::before {
+  width: 3px;
+  height: 14px;
+  border-radius: 999px;
+  background: #70b5ff;
+  box-shadow: 0 0 12px rgba(112, 181, 255, 0.5);
+  content: "";
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.scrollArea {
+  scrollbar-color: rgba(112, 154, 199, 0.35) transparent;
+  scrollbar-width: thin;
+}
+
+.scrollArea::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.scrollArea::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(112, 154, 199, 0.35);
+}
+
+.backdrop {
+  background: rgba(2, 6, 12, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.safeBottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.root[data-density="comfortable"] .densityRow {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.root[data-density="comfortable"] .densityCard {
+  padding: 1.1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root *,
+  .root *::before,
+  .root *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
