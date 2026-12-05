@@ -160,6 +160,11 @@ Artifact publication tool:
 - `backtest.run.start`：按已冻结协议发起一次异步回测，启动只需 protocolId。默认最近 60 个完整交易日（用户没有明确要日期区间时不要自行换算日期）；改日期、基准、账户参数只产生新运行、不需要协议确认。每次仍做数据准入；同 user/project/instance、同协议、同近似代码的已确认许可跨会话/运行复用，只复用 `dataPolicy`，不带历史窗口、账户或判断，新近似代码仍需确认。启动成功后返回同步等待的 `next`；同一 Agent 回合同协议已有非终态运行时返回原运行，不按漂移参数重复提交。重放传 replayOfRunId。
 - `backtest.run.get`：交互会话默认有界同步等待已有运行到终态（单次最长 120 秒；超时用相同 runId 继续等），只读本地运行状态，不重复提交 QSSE；停止等待不取消后台运行。`succeeded/degraded` 返回发布报告的 `next`，其它终态如实说明；即时查询可显式传 `waitForTerminal:false`。可按 section 分页读取明细。trade_win_rate 是扣费后完整交易周期的胜率（无样本为 null），daily_win_rate 是日胜率，两者不同。
 - `backtest.result.publish`：把 succeeded/degraded 的运行生成为 XLSX 报告并以附件卡片交付；数字全部来自回测结果。保存到「我的文件」仍是用户在卡片上的主动操作。
+- `review.method.list`：列出当前用户的复盘方法（名称、周期、复盘项、已累积的周期数）。用户谈到自己的复盘、想看复盘结果或想改复盘做法时使用。
+- `review.method.draft`：用户要新建或修改复盘方法时使用。把用户自然语言的复盘做法（范围、周期、每期固定回答的问题）整理成契约并提交校验；契约由服务端登记确认草案并返回 confirmationId，模型只负责展示 contractSummary 与等确认。每个复盘项只有一种输出形态：table（每个实体一行，可选 dateKey 以便跨周期累积）、entries（一组条目，可带状态、验证规则与命中/证伪状态）、text（Markdown）；有且只有一个文本项是结论项。修改已有方法带 methodId，冻结后成为新版本，历史结果不受影响。不要用 confirmations.request 登记复盘方法草案。
+- `review.method.freeze`：用户确认契约后冻结为新版本并绑定定时运行，只传 confirmationId 与 confirmedByUser=true。
+- `review.result.save`：在复盘方法的定时运行里保存本次结构化结果，周期键由服务端按调度日期决定。items 必须覆盖契约里的每一个复盘项；取不到的数据给 null 并在 note 里说明。没有保存结果的运行不算成功。
+- `review.results.query`：只读查询。不带参数列出方法；带 methodId 返回最近一个周期（或指定 periodKey）的全部复盘项与状态汇总；带 methodId、itemId、metric 返回该表某列跨周期的走势。
 - `operation.record`：用户主动要求记录一笔自己的操盘（live/paper/backtest 的买入、卖出、调仓）时使用。带记录字段调用即由服务端校验并登记确认草案、返回 confirmationId 与待确认的记录；用户确认后带 confirmationId 与 confirmedByUser=true 执行，用户已确认后重复提交按已确认的草案保存。只记录：不改持仓、不触发交易；不从回测或对话自动生成。live 仅表示用户自述实盘、未经券商核验。
 - `operation.list`：按需查询操盘记录，可按环境、代码、日期范围筛选；三种环境分开统计。
 

@@ -37,6 +37,8 @@ test("buildAgentInstructions carries identity, discipline, tool doctrine and met
     "未经明确确认不得写入",
     "结构化草案",
     "只有返回 protocol_draft_required 才起草新协议",
+    "用 review.method.list 查已有方法",
+    "不要用改任务指令的方式代替复盘方法",
     "新协议先通过引擎表达式预检",
     "methods/strategy-rules.md",
     "可进化资产",

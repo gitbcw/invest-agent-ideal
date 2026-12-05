@@ -38,6 +38,7 @@ import { describeReviewReportFormat, readReviewReportFormat } from "./user-prefe
 import { hasReviewArtifactPublication } from "./conversation-artifacts.js";
 import { classifyThinkingDepth } from "./thinking-depth-router.js";
 import { buildScreenSchemeFacts, SCREEN_PARAMS_MARKER } from "./screen-scheme.js";
+import { buildReviewRunFacts, hasReviewResultForRun, readReviewMethodHint } from "./review-methods.js";
 import {
   appendRowsToXlsxBytes,
   describeSchemaMismatch,
@@ -151,6 +152,8 @@ export const GENERIC_AUTOMATION_TOOL_ALLOWLIST = [
   "watchlist.read",
   "plans.read",
   "spreadsheet.create",
+  // 复盘方法的运行（T-837）：结果经服务层按契约校验后落库，是这类任务唯一的额外能力。
+  "review.result.save",
 ] as const;
 
 const GENERIC_AUTOMATION_CONTEXT_TASK_TYPE = "automation-execution";
@@ -482,6 +485,17 @@ export async function runGenericAutomationTaskNow(input: {
           `REVIEW_ARTIFACT_NOT_PUBLISHED:${reviewTarget.kind}:${reviewTarget.reportKey}`,
         );
       }
+      // 复盘方法的运行（T-837）：没有保存结果的运行不算成功——同 2026-08-19「succeeded 但零写入」的教训。
+      const boundReviewMethodId = readReviewMethodHint(task.revision.instruction);
+      if (boundReviewMethodId && !hasReviewResultForRun(
+        { userId: input.scope.userId, projectId: input.scope.projectId, instanceId: input.scope.instanceId },
+        run.runId,
+      )) {
+        throw new AutomationTaskError(
+          "AUTOMATION_RUN_INVALID_RESULT",
+          `REVIEW_RESULT_NOT_SAVED:${boundReviewMethodId}: 本次运行没有通过 review.result.save 保存复盘结果。必须先调用 review.result.save（items 覆盖契约里的每一个复盘项）再输出最终回复；没有保存结果的复盘运行不能算成功。`,
+        );
+      }
       await assertAutomationTaskRunLease({ ...input.scope, runId: run.runId, leaseToken: run.leaseToken });
       let result;
       try {
@@ -793,6 +807,14 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
   const screenSchemeFacts = input.task.revision.instruction.trimStart().startsWith(SCREEN_PARAMS_MARKER)
     ? await buildScreenSchemeFacts({ scope: input.scope, instruction: input.task.revision.instruction })
     : null;
+  // 复盘方法的运行（T-837）：契约全文、保存要求与未决条目由服务端注入，模型不自行决定复盘口径。
+  const reviewMethodId = readReviewMethodHint(input.task.revision.instruction);
+  const reviewMethodFacts = reviewMethodId
+    ? buildReviewRunFacts(
+      { userId: input.scope.userId, projectId: input.scope.projectId, instanceId: input.scope.instanceId },
+      reviewMethodId,
+    )
+    : null;
   // 报告格式偏好（owner 2026-10-12）：复盘任务注入当前用户对该类复盘的格式偏好，
   // 使存量迁移任务（revision 指令冻结为旧文本）也能感知偏好并按其生成报告。
   const reviewFormatPrompt = reviewTarget
@@ -822,6 +844,7 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
         "结果必须严格围绕任务说明的主题和范围；不要为了填满结果扩展到无关的泛行业内容。若可用资料与任务主题不一致或只能部分覆盖，必须在 summary 中明确标记“部分符合/需要复核”，不要把偏题内容当作完整成功结果。",
         ...(marketWatchUniverse ? [marketWatchUniverse] : []),
         ...(screenSchemeFacts ? [screenSchemeFacts] : []),
+        ...(reviewMethodFacts ? [reviewMethodFacts] : []),
         `本次输出策略（明确格式和文件名必须严格遵守）：${JSON.stringify(input.task.revision.output)}。`,
         `本次绑定文件（任务对象，不得用全局文件列表替换）：${JSON.stringify(input.inputs.map((item, index) => ({ assetId: item.descriptor.assetId, versionId: item.descriptor.versionId, stagedPath: `inputs/${index + 1}-${item.descriptor.fileName}`, fileName: item.descriptor.fileName, mimeType: item.descriptor.mimeType, format: item.descriptor.format })))}。`,
         `可更新目标（仅这些文件允许 operation='update'）：${JSON.stringify(input.writableTargets)}。`,

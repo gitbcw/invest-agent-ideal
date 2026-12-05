@@ -80,6 +80,7 @@ import {
 } from "../services/attention-items.js";
 import { getAutomationTaskDetail } from "../services/automation-detail.js";
 import { getReviewRowDetail, getReviewTableRows, listReviewTables } from "../services/review-table.js";
+import { getReviewResult, getReviewSeries, listReviewMethods, listReviewPeriods, reviewMethodContract, ReviewMethodError } from "../services/review-methods.js";
 import {
   fetchBacktestSections,
 } from "../services/backtest-report.js";
@@ -211,6 +212,12 @@ const TYPES = {
   REVIEW_TABLES_LIST: "review.tables.list",
   REVIEW_TABLE_GET: "review.table.get",
   REVIEW_ROW_GET: "review.row.get",
+  // Review methods and structured results (T-837, 2026-12-05): read-only views of
+  // the method contracts and their persisted results.
+  REVIEW_METHODS_LIST: "review.methods.list",
+  REVIEW_METHOD_GET: "review.method.get",
+  REVIEW_RESULT_GET: "review.result.get",
+  REVIEW_SERIES_GET: "review.series.get",
   BACKTEST_REPORT_GET: "backtest.report.view",
   // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
   BACKTEST_RUNS_LIST: "backtest.runs.list",
@@ -1921,6 +1928,45 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const detail = await getReviewRowDetail(s, args.value.taskId, args.value.date, args.value.name);
       if (!detail) return finish(fail(message.type, message.requestId, "REVIEW_ROW_NOT_FOUND", `${args.value.date} ${args.value.name}`));
       return finish(ok(message.type, message.requestId, detail));
+    }
+    case TYPES.REVIEW_METHODS_LIST:
+      return finish(ok(message.type, message.requestId, { methods: listReviewMethods(automationScope(scope)) }));
+    // ---------- 复盘方法与结果（T-837；只读，scope 一律来自注册 connector） ----------
+    case TYPES.REVIEW_METHOD_GET:
+    case TYPES.REVIEW_RESULT_GET:
+    case TYPES.REVIEW_SERIES_GET: {
+      // 复盘方法不存在等业务错误转成失败响应，不落到运行时错误。
+      try {
+        const s = automationScope(scope);
+        const methodId = workspaceString(message.payload, "methodId", { required: true, max: 100 });
+        if (!methodId) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "methodId is required"));
+        if (message.type === TYPES.REVIEW_METHOD_GET) {
+          const resolved = reviewMethodContract(s, methodId);
+          return finish(ok(message.type, message.requestId, {
+            method: { methodId: resolved.method.method_id, name: resolved.method.name, status: resolved.method.status, version: resolved.version, taskId: resolved.method.task_id },
+            contract: resolved.contract, frozenAt: resolved.frozenAt,
+            periods: listReviewPeriods(s, methodId).map((period) => period.periodKey),
+          }));
+        }
+        if (message.type === TYPES.REVIEW_RESULT_GET) {
+          const periodKey = workspaceString(message.payload, "periodKey", { max: 10 }) || null;
+          const result = getReviewResult(s, methodId, periodKey);
+          if (!result) return finish(fail(message.type, message.requestId, "REVIEW_RESULT_NOT_FOUND", `${methodId} ${periodKey ?? "latest"}`));
+          return finish(ok(message.type, message.requestId, result));
+        }
+        const itemId = workspaceString(message.payload, "itemId", { required: true, max: 40 });
+        const metric = workspaceString(message.payload, "metric", { required: true, max: 40 });
+        if (!itemId || !metric) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "itemId and metric are required"));
+        const entities = Array.isArray(message.payload?.entities)
+          ? (message.payload.entities as unknown[]).filter((item): item is string => typeof item === "string").slice(0, 12)
+          : undefined;
+        const series = getReviewSeries(s, methodId, itemId, metric, entities);
+        if (!series) return finish(fail(message.type, message.requestId, "REVIEW_SERIES_NOT_FOUND", `${itemId}.${metric}`));
+        return finish(ok(message.type, message.requestId, series));
+      } catch (error) {
+        if (error instanceof ReviewMethodError) return finish(fail(message.type, message.requestId, error.code, error.message));
+        throw error;
+      }
     }
     // ---------- backtest.report.view（T-832 回测结果可视化；只读，scope 一律来自注册 connector） ----------
     // 数据全部来自运行终态：摘要取 backtest_runs.result_json 的缓存，明细分节按需从 QSSE 的

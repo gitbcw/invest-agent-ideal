@@ -799,6 +799,53 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
+  // ── 复盘方法与结果（T-837，2026-12-05）──
+  {
+    id: "review.method.list",
+    description: "List the current user's review methods (name, schedule, review items, accumulated periods). Use when the user asks about their reviews, wants to see review results, or wants to change how a review is done.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  },
+  {
+    id: "review.method.draft",
+    description: "Draft a review method contract from the user's natural-language description of how they review (scope, schedule, and the fixed questions to answer each period). The contract is validated by the service and registered as a confirmation draft; show contractSummary in the user's words and wait for one explicit confirmation, then call review.method.freeze. Pass methodId only when revising an existing method (a new version; history is kept). Each item has one shape: table (one row per entity, optional dateKey so it accumulates over periods), entries (list of items, optionally with statuses/verify/hit/miss) or text (Markdown). Exactly one text item is the conclusion and must state the action state. Never register review contracts with confirmations.request.",
+    inputSchema: {
+      methodId: z.string().min(1).optional(),
+      contract: z.record(z.string(), z.unknown()),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "review.method.freeze",
+    description: "Freeze a confirmed review method contract as a new version and bind its scheduled run. Call only after the user's explicit confirmation, passing ONLY confirmationId and confirmedByUser:true.",
+    inputSchema: {
+      confirmationId: z.string().min(1),
+      confirmedByUser: z.literal(true),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "review.result.save",
+    description: "Save the structured result of one review-method run. Only valid inside a scheduled run of a review method; the service decides the period. items must cover every item of the injected contract: table → rows keyed by column key (numbers or null), entries → entries with fields and, when the contract declares statuses, a status and a stable id (reuse the id when re-judging a pending entry), text → text. Never invent numbers; give null and explain in note.",
+    inputSchema: {
+      items: z.array(z.record(z.string(), z.unknown())).min(1),
+      note: z.string().max(2000).optional(),
+      status: z.enum(["succeeded", "degraded"]).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    id: "review.results.query",
+    description: "Read review results. Without arguments lists methods; with methodId returns the latest period (or periodKey) with every item's rows, entries and text plus status summary; with methodId+itemId+metric returns that table column as a cross-period series.",
+    inputSchema: {
+      methodId: z.string().min(1).optional(),
+      periodKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      itemId: z.string().min(1).optional(),
+      metric: z.string().min(1).optional(),
+      entities: z.array(z.string()).max(12).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
   // ── 完整策略回测与按需操盘记录（T-826，2026-11-30）──
   {
     id: "backtest.prepare",

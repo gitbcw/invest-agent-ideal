@@ -133,6 +133,14 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "backtest.run.start": "other-write",
   "backtest.result.publish": "other-write",
   "operation.record": "other-write",
+  // 复盘方法与结果（T-837）：list/query 只读；draft 登记契约确认草案，freeze 冻结并
+  // 绑定运行任务，result.save 写结果——都不进 scheduled 授权基线，首次确认必须由用户
+  // 在会话里完成；复盘运行里的保存经运行白名单单独放行。
+  "review.method.list": "read",
+  "review.results.query": "read",
+  "review.method.draft": "other-write",
+  "review.method.freeze": "other-write",
+  "review.result.save": "other-write",
 };
 
 /** 查表分类；未知工具默认归 other-write（保守）。 */

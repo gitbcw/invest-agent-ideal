@@ -60,6 +60,11 @@ export const INTERACTIVE_CORE_SERVICE_TOOLS: readonly string[] = [
   "backtest.run.start",
   "backtest.run.get",
   "backtest.result.publish",
+  // 复盘方法主路径（T-837）：方法要由 Agent 起草、用户确认后冻结，埋进目录会让模型
+  // 直接改任务指令而不进契约；result.save 只在复盘运行里用，走运行白名单
+  "review.method.list",
+  "review.method.draft",
+  "review.method.freeze",
   // 高频读（W13 持仓台账 ~40% 交互 + 联网检索）
   "portfolio.read",
   "watchlist.read",

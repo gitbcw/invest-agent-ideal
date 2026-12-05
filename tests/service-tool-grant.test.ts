@@ -36,6 +36,7 @@ const REGISTERED_TOOLS = [
   "strategy.list", "strategy.create", "strategy.read", "strategy.edit", "strategy.set_primary",
   "backtest.prepare", "backtest.protocol.freeze", "backtest.run.start", "backtest.run.get", "backtest.result.publish",
   "operation.record", "operation.list",
+  "review.method.list", "review.method.draft", "review.method.freeze", "review.result.save", "review.results.query",
 ];
 
 // ─── 分类表完整性 ──────────────────────────────────────────────

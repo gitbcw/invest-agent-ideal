@@ -56,6 +56,9 @@
 
 服务层新对象域（`agent_space_*`，见 [W1-delivery](./agent-space-execution/W1-delivery.md)、[W2](./agent-space-execution/W2-delivery.md)/[W3](./agent-space-execution/W3-delivery.md)/[W4](./agent-space-execution/W4-delivery.md)）：方法/技能/发布/安装/绑定/授权、任务依赖与不可变运行快照、T-524 状态对象（Fact/Lesson/Workflow/Commitment/履约）、运行装配 run-basis 与统一审计。归属服务层 SQLite；内容底座复用 `user_assets`/`user_asset_versions`（只存引用+checksum，不复制正文；系统技能字节走内容寻址存储）；用户域对象强制 user/project/instance scope，系统域（domain='system'）scope 列为 NULL 物理分域。回滚=DROP 该前缀表集合（仅测试夹具重置），真实恢复=验证备份/定向前向修复，前向修复=重放 initDb（幂等）。
 
+### 🟢 复盘方法与结果（T-837，2026-12-05 新增，6 张）
+`review_methods`（方法与绑定的运行任务）、`review_method_versions`（冻结的契约，不可变）、`review_results`（一次运行一条，按「方法 + 周期」唯一）、`review_result_tables` / `review_result_entries` / `review_result_texts`（三种输出形态的行）。全部按 user/project/instance scope 归属服务层 SQLite，additive、不回填旧数据；设计见 [review-method-design.md](./review-method-design.md)。
+
 ### 🟢 完整策略回测（T-826，2026-11-30 新增，3 张）
 
 `backtest_protocols`（策略版本的执行协议：canonical JSON、协议哈希、服务端盖章的 provenance、确认单号；触发器禁止 UPDATE/DELETE，冻结后不可变）、`backtest_runs`（单次运行：运行级请求、判断 bundle 哈希、QSSE 运行号与快照号、状态、缓存的摘要与财务哈希；无 schedule、无 nextRunAt；终态只写一次）、`backtest_judgments`（冻结判断：决策日、as-of、生效期、证据引用、provenance；触发器禁止 UPDATE/DELETE，只追加）。全部按 user/project/instance scope 归属服务层 SQLite，additive、不回填旧数据。按需操盘记录不建新表：作为 `agent_space_facts` 的 `operation_record` 事件存放（同 scope + 幂等键唯一）。回滚=DROP 这三张表（仅测试夹具重置）；前向修复=重放 initDb（幂等，含 `backtest_judgments.decision_date` 补列迁移）。契约见 [backtest-v0.2-design.md](./backtest-v0.2-design.md)。

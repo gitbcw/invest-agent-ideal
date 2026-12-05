@@ -131,6 +131,11 @@ import {
 import { backtestReportFileName, buildBacktestWorkbook, fetchBacktestSections } from "../services/backtest-report.js";
 import { listOperations, normalizeOperationRecord, operationNotice, recordOperation } from "../services/operation-records.js";
 import { getCurrentTurnId } from "../services/conversation-turns.js";
+import { normalizeReviewContract, ReviewContractError, ReviewResultError, type ReviewMethodContract } from "../services/review-contract.js";
+import {
+  enableReviewMethodSchedule, freezeReviewMethod, getReviewResult, getReviewSeries, listReviewMethods,
+  reviewMethodContract, reviewMethodForTask, reviewPeriodKeyForRun, saveReviewResult, type ReviewScope,
+} from "../services/review-methods.js";
 
 export interface ServiceToolContext {
   userId: string;
@@ -209,7 +214,7 @@ export async function callServiceTool(
       ? await withResourceMutationLock(context, resourceKeys, () => dispatchServiceTool(name, input, context))
       : await dispatchServiceTool(name, input, context);
   } catch (error) {
-    if (CONFIRMED_WRITE_OPERATIONS.has(name) || DRAFT_OPERATIONS.has(name) || DIRECT_AUTOMATION_OPERATIONS.has(name) || name === "confirmations.request" || name === "reviews.save" || name === "artifacts.publish" || name === "research.web_search" || name === "research.web_read" || name.startsWith("assets.") || name.startsWith("skill.") || name.startsWith("backtest.") || name.startsWith("operation.")) {
+    if (CONFIRMED_WRITE_OPERATIONS.has(name) || DRAFT_OPERATIONS.has(name) || DIRECT_AUTOMATION_OPERATIONS.has(name) || name === "confirmations.request" || name === "reviews.save" || name === "artifacts.publish" || name === "research.web_search" || name === "research.web_read" || name.startsWith("assets.") || name.startsWith("skill.") || name.startsWith("backtest.") || name.startsWith("operation.") || name.startsWith("review.")) {
       await audit(context, {
         operation: name,
         resourceType: "service_tool",
@@ -891,6 +896,17 @@ async function dispatchServiceTool(
       return getBacktestRunTool(input, context);
     case "backtest.result.publish":
       return publishBacktestResultTool(input, context);
+    // 复盘方法与结果（T-837）
+    case "review.method.list":
+      return listReviewMethodsTool(input, context);
+    case "review.method.draft":
+      return draftReviewMethodTool(input, context);
+    case "review.method.freeze":
+      return freezeReviewMethodTool(input, context);
+    case "review.result.save":
+      return saveReviewResultTool(input, context);
+    case "review.results.query":
+      return queryReviewResultsTool(input, context);
     case "operation.record":
       return recordOperationTool(input, context);
     case "operation.list":
@@ -4136,6 +4152,8 @@ async function listOperationsTool(input: Record<string, unknown> | undefined, co
 }
 
 const CONFIRMED_WRITE_OPERATIONS = new Set([
+  // 复盘方法契约（T-837）：首次起草或修改后冻结，草案由 review.method.draft 在服务端登记
+  "review.method.freeze",
   "portfolio.apply_changes",
   "onboarding.confirm_portfolio",
   "onboarding.confirm_step",
@@ -4160,6 +4178,176 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   "backtest.run.start",
   "operation.record",
 ]);
+
+// ===== 复盘方法与结果（T-837，2026-12-05） =====
+
+function reviewScopeOf(context: ServiceToolContext): ReviewScope {
+  return { userId: context.userId, projectId: context.projectId || DEFAULT_PROJECT_ID, instanceId: context.instanceId };
+}
+
+/** 契约的人读摘要：给模型展示给用户确认用，不替代契约全文。 */
+function reviewContractSummary(contract: ReviewMethodContract): string {
+  return contract.items.map((item) => {
+    const shape = item.shape === "table"
+      ? `表格（每行：${item.table!.entityKey.join(" + ")}${item.table!.dateKey ? "，按日期累积" : ""}；列：${item.table!.columns.map((column) => column.label).join("、")}）`
+      : item.shape === "entries"
+        ? `条目（字段：${item.entries!.fields.join("、")}${item.entries!.statuses ? `；状态：${item.entries!.statuses.join(" / ")}` : ""}）`
+        : "文本";
+    return `- ${item.itemId}${item.conclusion ? "（结论）" : ""}：${item.question} → ${shape}`;
+  }).join("\n");
+}
+
+async function listReviewMethodsTool(_input: Record<string, unknown> | undefined, context: ServiceToolContext) {
+  const methods = listReviewMethods(reviewScopeOf(context));
+  await audit(context, { operation: "review.method.list", resourceType: "review_method", requestBody: {}, resultSummary: `${methods.length} methods` });
+  return {
+    ok: true, userId: context.userId, instanceId: context.instanceId, methods,
+    note: "当前用户的复盘方法（名称、周期、复盘项与已累积的周期数）。要看某次结果用 review.results.query；要新建或修改方法用 review.method.draft。",
+  };
+}
+
+/**
+ * 起草复盘方法：模型把用户的自然语言方法翻译成契约，服务端校验后登记确认草案。
+ * 草案只能来自这里，不让模型经 confirmations.request 转述（同回测协议的做法）。
+ */
+async function draftReviewMethodTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
+  const scope = reviewScopeOf(context);
+  let contract: ReviewMethodContract;
+  try {
+    contract = normalizeReviewContract(input?.contract);
+  } catch (error) {
+    await audit(context, {
+      operation: "review.method.draft", resourceType: "review_method", status: "denied", requestBody: { contract: input?.contract },
+      resultSummary: error instanceof Error ? error.message : String(error),
+    });
+    throw new Error(`契约草案未通过校验：${(error as Error).message}。请修正后重新调用 review.method.draft，不要把未通过的草案交给用户确认。`);
+  }
+  const methodId = stringInput(input?.methodId) || null;
+  if (methodId) reviewMethodContract(scope, methodId); // 必须是当前用户已有的方法
+  const registered = await requestConfirmation(
+    {
+      operation: "review.method.freeze",
+      payload: { ...(methodId ? { methodId } : {}), contractJson: JSON.stringify(contract) },
+      summary: `复盘方法契约草案：${contract.name}`,
+    },
+    context,
+  ) as Record<string, unknown>;
+  const userConfirmed = registered.reused === true;
+  const warning = stringInput(registered.warning);
+  return {
+    ok: true, userId: context.userId, instanceId: context.instanceId, status: "requires_confirmation", userConfirmed,
+    method: { methodId: methodId ?? null, name: contract.name, version: methodId ? reviewMethodContract(scope, methodId).version + 1 : 1 },
+    contract, contractSummary: reviewContractSummary(contract),
+    confirmationId: registered.confirmationId, expiresAt: registered.expiresAt,
+    ...(warning ? { warning } : {}),
+    message: userConfirmed
+      ? "这份契约草案已登记，且用户当前消息已经确认它：不要再展示，立即调用 review.method.freeze（只传 confirmationId 与 confirmedByUser:true）。"
+      : [
+        "复盘方法的契约草案已登记（confirmationId）。",
+        `向用户展示 contractSummary（${methodId ? `这是对方法「${contract.name}」的修改，冻结后成为新版本，历史结果不受影响` : "这是新方法，冻结后会按 ${contract.schedule.frequency} ${contract.schedule.time} 自动运行"}），用用户能理解的话说明每个复盘项问什么、结果长什么样。`,
+        "用户确认后调用 review.method.freeze（只传 confirmationId 与 confirmedByUser:true）。用户有异议就修改 contract 重新 review.method.draft，不要跳过确认。",
+        "不要用 confirmations.request 另行登记复盘方法草案。",
+      ].join(""),
+  };
+}
+
+async function freezeReviewMethodTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
+  const scope = reviewScopeOf(context);
+  const confirmation = await prepareBoundConfirmation(input, context, "review.method.freeze");
+  const raw = confirmation.payload.contractJson;
+  let contractJson: unknown;
+  try {
+    contractJson = JSON.parse(typeof raw === "string" ? raw : "");
+  } catch {
+    throw new Error("confirmation invalid: 草案里的契约不是合法 JSON。请重新 review.method.draft。");
+  }
+  const methodId = stringInput(confirmation.payload.methodId) || null;
+  let frozen: Awaited<ReturnType<typeof freezeReviewMethod>>;
+  try {
+    frozen = await freezeReviewMethod(scope, {
+      methodId, contract: contractJson,
+      provenance: { confirmationId: confirmation.confirmationId, traceId: context.traceId ?? null, model: context.actualModel ?? null, modelSource: context.modelSource ?? null },
+    });
+  } catch (error) {
+    throw new Error(`复盘方法冻结失败，没有写入任何内容：${(error as Error).message}`);
+  }
+  if (frozen.created) await enableReviewMethodSchedule(scope, frozen.methodId);
+  await confirmation.consume();
+  await audit(context, {
+    operation: "review.method.freeze", resourceType: "review_method", resourceId: frozen.methodId,
+    requestBody: { methodId: frozen.methodId, versionId: frozen.versionId, confirmationId: confirmation.confirmationId },
+    resultSummary: `${frozen.created ? "created" : "new version"} v${frozen.version}`,
+  });
+  return {
+    ok: true, userId: context.userId, instanceId: context.instanceId,
+    methodId: frozen.methodId, versionId: frozen.versionId, version: frozen.version, created: frozen.created, taskId: frozen.taskId,
+    contract: contractJson as ReviewMethodContract,
+    note: frozen.created
+      ? `复盘方法「${(contractJson as ReviewMethodContract).name}」已冻结为第 1 版，并已启用定时运行。Portal 的「复盘」页会按契约展示每次运行的结果。用户要现在就跑一次时，触发这个任务的立即运行（automation 任务 ${frozen.taskId}）。`
+      : `复盘方法已冻结为第 ${frozen.version} 版，从下一次运行起生效；历史结果留在原版本下。`,
+  };
+}
+
+/** 复盘运行里保存结果：只在绑定复盘方法的自动化任务运行中可用，周期键由服务端决定。 */
+async function saveReviewResultTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
+  const scope = reviewScopeOf(context);
+  const bound = reviewMethodForTask(scope, context.taskId);
+  if (!bound) {
+    throw new Error("review.result.save 只能在复盘方法的定时运行里调用。用户在对话里要求复盘时，先确认已有方法（review.method.list），再触发该方法的运行任务，不要在对话里直接保存结果。");
+  }
+  const periodKey = reviewPeriodKeyForRun(scope, bound.method.method_id, context.runId ?? context.traceId ?? null);
+  let saved: Awaited<ReturnType<typeof saveReviewResult>>;
+  try {
+    saved = saveReviewResult(scope, {
+      methodId: bound.method.method_id, periodKey, items: input?.items, runId: context.runId ?? context.traceId ?? null,
+      traceId: context.traceId ?? null, model: context.actualModel ?? null,
+      status: input?.status === "degraded" ? "degraded" : "succeeded",
+      note: typeof input?.note === "string" ? input.note : null,
+    });
+  } catch (error) {
+    if (error instanceof ReviewResultError) {
+      await audit(context, {
+        operation: "review.result.save", resourceType: "review_method", resourceId: bound.method.method_id, status: "denied",
+        requestBody: { periodKey }, resultSummary: error.message,
+      });
+      throw new Error(`结果未通过契约校验，没有保存：${error.message}。请按契约修正 items 后重新调用 review.result.save；取不到的数据给 null 并在 note 里说明。`);
+    }
+    throw error;
+  }
+  await audit(context, {
+    operation: "review.result.save", resourceType: "review_method", resourceId: bound.method.method_id,
+    requestBody: { periodKey, versionId: saved.versionId }, resultSummary: saved.counts.map((count) => `${count.itemId}:${count.rows}rows/${count.entries}entries`).join(" "),
+  });
+  return {
+    ok: true, userId: context.userId, instanceId: context.instanceId, saved: true, methodId: bound.method.method_id,
+    periodKey, versionId: saved.versionId, counts: saved.counts,
+    note: `本次复盘结果已保存（周期 ${periodKey}）。在 summary 里如实说明哪些复盘项数据完整、哪些缺失。`,
+  };
+}
+
+async function queryReviewResultsTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
+  const scope = reviewScopeOf(context);
+  const methodId = stringInput(input?.methodId);
+  if (!methodId) {
+    const methods = listReviewMethods(scope);
+    await audit(context, { operation: "review.results.query", resourceType: "review_method", requestBody: {}, resultSummary: `${methods.length} methods` });
+    return { ok: true, userId: context.userId, instanceId: context.instanceId, methods, note: "当前用户的复盘方法。传 methodId 查看结果。" };
+  }
+  const metric = stringInput(input?.metric);
+  if (metric) {
+    const itemId = stringInput(input?.itemId);
+    if (!itemId) throw new Error("查走势需要同时给 itemId（哪个表）与 metric（哪一列）");
+    const series = getReviewSeries(scope, methodId, itemId, metric, Array.isArray(input?.entities) ? input.entities.filter((item): item is string => typeof item === "string") : undefined);
+    if (!series) throw new Error("itemId 不是带日期的表，或 metric 不是它的数值列");
+    await audit(context, { operation: "review.results.query", resourceType: "review_method", resourceId: methodId, requestBody: { itemId, metric }, resultSummary: `${series.dates.length} dates / ${series.series.length} entities` });
+    return { ok: true, userId: context.userId, instanceId: context.instanceId, kind: "series", series };
+  }
+  const result = getReviewResult(scope, methodId, stringInput(input?.periodKey) || null);
+  if (!result) throw new Error("这个复盘方法还没有任何周期的结果");
+  await audit(context, { operation: "review.results.query", resourceType: "review_method", resourceId: methodId, requestBody: { periodKey: result.periodKey }, resultSummary: `${result.items.length} items` });
+  const contract = reviewMethodContract(scope, methodId).contract;
+  return { ok: true, userId: context.userId, instanceId: context.instanceId, kind: "result", contract, result };
+}
 
 async function requestConfirmation(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const operation = stringInput(input?.operation);
@@ -4452,6 +4640,14 @@ async function validateConfirmationDraft(
       throw new Error(`确认草案不可执行：定时任务 ${taskId ?? "(空)"} 不存在、已删除或不属于当前用户。请核对 taskId 后重新登记草案。`);
     }
   }
+  if (operation === "review.method.freeze") {
+    // 登记后即可执行性：契约必须是合法 JSON 且过结构校验，避免用户确认后才在冻结时失败。
+    try {
+      normalizeReviewContract(JSON.parse(stringInput(payload.contractJson) || ""));
+    } catch (error) {
+      throw new Error(`确认草案不可执行：复盘方法契约无效（${error instanceof Error ? error.message : String(error)}）。请修正后重新 review.method.draft。`);
+    }
+  }
   if (operation === "skill.set_enabled" || operation === "skill.uninstall") {
     const skillId = stringInput(payload.skillId);
     const verb = operation === "skill.uninstall" ? "卸载" : "停用";
@@ -4711,7 +4907,8 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     "conversation.delete": "portal_conversation",
     "skill.set_enabled": "agent_space_skill_installation",
     "skill.uninstall": "agent_space_skill_installation",
-    "backtest.protocol.freeze": "backtest_protocol",
+    "review.method.freeze": "review_method",
+  "backtest.protocol.freeze": "backtest_protocol",
     "backtest.run.start": "backtest_run",
     "operation.record": "operation_record",
   };
@@ -4741,6 +4938,8 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
           ? context.instanceId
           : operation === "skill.set_enabled" || operation === "skill.uninstall"
             ? stringInput(payload.skillId)
+          : operation === "review.method.freeze"
+            ? stringInput(payload.methodId) || context.instanceId
           : operation === "backtest.protocol.freeze"
             ? stringInput(payload.strategyId)
           : operation === "backtest.run.start"
@@ -4754,7 +4953,7 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
       ? stripPreferencesConfirmationMetadata(payload)
     : operation === "portfolio.apply_changes"
       ? stripPortfolioConfirmationMetadata(payload)
-    : operation === "backtest.protocol.freeze" || operation === "backtest.run.start" || operation === "operation.record"
+    : operation === "backtest.protocol.freeze" || operation === "backtest.run.start" || operation === "operation.record" || operation === "review.method.freeze"
       ? stripPreferencesConfirmationMetadata(payload)   // 这三个操作只剥离 summary，其余即业务参数
       : payload;
   return {

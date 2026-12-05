@@ -1,0 +1,239 @@
+/**
+ * 复盘方法与结果（T-837）：契约校验、按契约校验结果、落库与读取、工作簿导入解析。
+ * 这些是服务层的确定性边界——契约与结果不合法就不能进库，页面不补位。
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import ExcelJS from "exceljs";
+
+const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-review-method-"));
+process.env.NODE_ENV = "test";
+process.env.DB_PATH = path.join(root, "review.db");
+process.env.WORKSPACE_ROOT = path.join(root, "workspaces");
+process.env.RUNTIME_DATA_ROOT = path.join(root, "runtime");
+mkdirSync(path.join(root, "workspaces"), { recursive: true });
+process.once("exit", () => rmSync(root, { recursive: true, force: true }));
+
+const fixture = (async () => {
+  const db = await import("../src/db/index.js");
+  db.initDb();
+  const contract = await import("../src/services/review-contract.js");
+  const methods = await import("../src/services/review-methods.js");
+  const importer = await import("../src/services/review-import.js");
+  return { contract, methods, importer };
+})();
+
+const scope = { userId: "review-user", projectId: "invest-agent", instanceId: "review-instance" };
+
+function draftContract(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    name: "行业复盘",
+    scope: "每个交易日收盘后取涨幅前 10 个行业",
+    schedule: { frequency: "trading_days", time: "19:30" },
+    items: [
+      {
+        itemId: "industries", question: "当日上榜行业", shape: "table",
+        table: {
+          entityKey: ["industry"], dateKey: "date", parent: null,
+          columns: [
+            { key: "industry", label: "行业", type: "text" }, { key: "date", label: "日期", type: "text" },
+            { key: "change", label: "当日涨跌幅", type: "number", unit: "%" },
+            { key: "judgment", label: "趋势判断", type: "text" },
+          ],
+        },
+      },
+      {
+        itemId: "risks", question: "验证条件与风险", shape: "entries",
+        entries: { fields: ["行业", "条件"], statuses: ["待验证", "已验证", "证伪"], hit: "已验证", miss: "证伪", verify: { when: "之后的交易日", by: "对照行情" } },
+      },
+      { itemId: "summary", question: "当日主线", shape: "text", conclusion: true },
+    ],
+    unknowns: [],
+  };
+}
+
+function draftResult(): Record<string, unknown> {
+  return {
+    items: [
+      { itemId: "industries", rows: [
+        { industry: "传媒", date: "2026-11-02", change: 7.77, judgment: "放量急涨" },
+        { industry: "计算机", date: "2026-11-02", change: "4.96" },
+      ] },
+      { itemId: "risks", entries: [{ id: "2026-11-02|传媒", fields: { 行业: "传媒", 条件: "次日涨停维持" }, status: "待验证", date: "2026-11-02" }] },
+      { itemId: "summary", text: "传媒主线，继续观察。" },
+    ],
+  };
+}
+
+test("契约校验：合法契约归一化；缺结论项、状态缺验证规则、引用不存在的复盘项都被拒", async () => {
+  const { contract } = await fixture;
+  const normalized = contract.normalizeReviewContract(draftContract());
+  assert.equal(normalized.items.length, 3);
+  assert.equal(normalized.items[2].conclusion, true);
+  assert.equal(normalized.items[0].display.component, "table", "展示组件默认按形态选");
+
+  const noConclusion = draftContract();
+  (noConclusion.items as Array<Record<string, unknown>>)[2].conclusion = false;
+  assert.throws(() => contract.normalizeReviewContract(noConclusion), /有且只有一个复盘项可以标记为结论项/);
+
+  const twoConclusions = draftContract();
+  (twoConclusions.items as Array<Record<string, unknown>>)[0].conclusion = true;
+  assert.throws(() => contract.normalizeReviewContract(twoConclusions), /结论项必须是 text 形态|有且只有一个/);
+
+  const noVerify = draftContract();
+  ((noVerify.items as Array<Record<string, unknown>>)[1].entries as Record<string, unknown>).verify = null;
+  assert.throws(() => contract.normalizeReviewContract(noVerify), /声明了状态，就要写明 entries\.verify/);
+
+  const badHit = draftContract();
+  const entries = (badHit.items as Array<Record<string, unknown>>)[1].entries as Record<string, unknown>;
+  entries.hit = "不存在";
+  assert.throws(() => contract.normalizeReviewContract(badHit), /必须是 statuses 里两个不同的状态/);
+
+  const dangling = draftContract();
+  ((dangling.items as Array<Record<string, unknown>>)[0].table as Record<string, unknown>).parent = "nobody";
+  assert.throws(() => contract.normalizeReviewContract(dangling), /引用的「nobody」不存在/);
+
+  const badKey = draftContract();
+  ((badKey.items as Array<Record<string, unknown>>)[0].table as { columns: Array<Record<string, unknown>> }).columns.push({ key: "涨跌幅", label: "X", type: "number" });
+  assert.throws(() => contract.normalizeReviewContract(badKey), /只能用小写字母、数字、下划线/);
+});
+
+test("结果校验：缺项、状态不在契约里、同一实体重复都被拒；数字字符串可解析、取不到的留空", async () => {
+  const { contract } = await fixture;
+  const normalizedContract = contract.normalizeReviewContract(draftContract());
+  const items = contract.normalizeReviewResult(normalizedContract, draftResult());
+  assert.equal(items.find((item) => item.itemId === "industries")?.rows[1].values.change, 4.96);
+  assert.equal(items.find((item) => item.itemId === "industries")?.rows[1].values.judgment, undefined);
+
+  const missing = draftResult();
+  (missing.items as unknown[]).pop();
+  assert.throws(() => contract.normalizeReviewResult(normalizedContract, missing), /结果缺少契约里的「summary」/);
+
+  const badStatus = draftResult();
+  ((badStatus.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>)[0].status = "通过";
+  assert.throws(() => contract.normalizeReviewResult(normalizedContract, badStatus), /状态「通过」不在契约里/);
+
+  const duplicated = draftResult();
+  const rows = (duplicated.items as Array<Record<string, unknown>>)[0].rows as unknown[];
+  rows.push({ ...rows[0] });
+  assert.throws(() => contract.normalizeReviewResult(normalizedContract, duplicated), /同一个实体和日期/);
+
+  const unparseable = draftResult();
+  ((unparseable.items as Array<Record<string, unknown>>)[0].rows as Array<Record<string, unknown>>)[0].change = "数据缺失";
+  assert.equal(contract.normalizeReviewResult(normalizedContract, unparseable)[0].rows[0].values.change, null);
+});
+
+test("落库与读取：冻结方法、保存两期、走势累积、未决条目回读、同周期替换", async () => {
+  const { contract, methods } = await fixture;
+  const frozen = await methods.freezeReviewMethod(scope, { contract: draftContract(), provenance: { source: "test" } });
+  assert.equal(frozen.created, true);
+  assert.equal(frozen.version, 1);
+  assert.match(frozen.taskId, /^at_/);
+  assert.ok(methods.reviewMethodForTask(scope, frozen.taskId), "任务绑定到方法");
+
+  assert.equal(methods.getReviewResult(scope, frozen.methodId), null);
+
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-02", items: draftResult().items, runId: "run-1" });
+  assert.equal(methods.hasReviewResultForRun(scope, "run-1"), true);
+  assert.equal(methods.hasReviewResultForRun(scope, "run-x"), false);
+
+  const second = draftResult();
+  ((second.items as Array<Record<string, unknown>>)[0].rows as unknown[]) = [{ industry: "传媒", date: "2026-11-03", change: "2.1" }];
+  ((second.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>)[0] = { id: "2026-11-02|传媒", fields: { 行业: "传媒", 条件: "次日涨停维持" }, status: "已验证", date: "2026-11-03", verifiedAt: "2026-11-03" };
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-03", items: second.items, runId: "run-2" });
+
+  const latest = methods.getReviewResult(scope, frozen.methodId);
+  assert.equal(latest?.periodKey, "2026-11-03");
+  assert.equal(latest?.actionState, "继续观察");
+  assert.deepEqual(latest?.periods, ["2026-11-03", "2026-11-02"]);
+  assert.equal(latest?.statusSummary[0].hit, 1);
+
+  const series = methods.getReviewSeries(scope, frozen.methodId, "industries", "change");
+  assert.deepEqual(series?.dates, ["2026-11-02", "2026-11-03"]);
+  const media = series?.series.find((item) => item.entity === "传媒");
+  assert.deepEqual(media?.points.map((point) => point.value), [7.77, 2.1]);
+  const it = series?.series.find((item) => item.entity === "计算机");
+  assert.deepEqual(it?.points.map((point) => point.value), [4.96, null], "没有的日期留空，不补位");
+  assert.equal(methods.getReviewSeries(scope, frozen.methodId, "industries", "judgment"), null, "文本列没有走势");
+
+  assert.equal(methods.listPendingReviewEntries(scope, frozen.methodId).length, 0, "已回判的条目不再未决");
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-04", items: draftResult().items, runId: "run-3" });
+  const pending = methods.listPendingReviewEntries(scope, frozen.methodId);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].entries[0].id, "2026-11-02|传媒");
+  assert.match(methods.buildReviewRunFacts(scope, frozen.methodId) ?? "", /id="2026-11-02\|传媒"/, "未决条目注入给模型回判");
+
+  // 同周期替换：旧结果整体不残留
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-04", items: second.items, runId: "run-4" });
+  assert.equal(methods.getReviewResult(scope, frozen.methodId, "2026-11-04")?.items[0].rows.length, 1);
+
+  // 跨 scope 不可见
+  assert.throws(() => methods.getReviewResult({ ...scope, userId: "someone-else" }, frozen.methodId), /不存在/);
+
+  // 修改方法：新版本，历史结果仍在
+  const revised = draftContract();
+  revised.name = "行业复盘（改）";
+  const version2 = await methods.freezeReviewMethod(scope, { methodId: frozen.methodId, contract: revised, provenance: { source: "test" } });
+  assert.equal(version2.version, 2);
+  assert.equal(version2.taskId, frozen.taskId, "任务沿用");
+  assert.equal(methods.getReviewResult(scope, frozen.methodId)?.name, "行业复盘（改）");
+  assert.equal(methods.listReviewMethods(scope).length, 1);
+  void contract;
+});
+
+test("周期键按上海日期计算：周频取周一、月频取 1 日", async () => {
+  const { contract } = await fixture;
+  // 2026-12-05 23:30 上海时间 = 15:30 UTC
+  const at = new Date("2026-12-05T15:30:00Z");
+  assert.equal(contract.reviewPeriodKey("trading_days", at), "2026-12-05");
+  assert.equal(contract.reviewPeriodKey("weekly", at), "2026-11-30");
+  assert.equal(contract.reviewPeriodKey("monthly", at), "2026-12-01");
+});
+
+test("工作簿导入：表头在第 1 行或第 2 行都能识别，布局不一致的行只还原日期与行业名称", async () => {
+  const { importer, contract } = await fixture;
+  assert.deepEqual(Object.keys(contract.normalizeReviewContract(importer.MG_INDUSTRY_REVIEW_CONTRACT)).sort(), ["items", "name", "schedule", "schemaVersion", "scope", "unknowns"]);
+
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("行业复盘");
+  sheet.addRow(["2026年11月行业复盘表", "标题行"]);
+  sheet.addRow(["序号", "复盘日期", "行业代码", "行业名称", "当日涨跌幅(%)", "主力净流入(亿元)", "5日主力净流入(亿元)", "成交额(亿元)", "涨跌家数", "涨停公司", "资金流入较强公司", "公司主力净流入(亿元)", "趋势判断", "主要原因", "验证条件/风险", "来源与时间"]);
+  sheet.addRow([1, "2026-11-02", "801760", "传媒", 7.77, 55.19, -4.21, 752.42, "126涨/4跌", "1.华数传媒\n2.天威视讯", "1.捷成股份", "1. 0.31\n2. 0.14", "放量急涨", "AI 算力", "验证：次日维持。失效：退潮。", "腾讯"]);
+  sheet.addRow([2, "2026-11-02", "801750", "计算机", "4.96", 21.14, null, 1060.52, "数据缺失", "无涨停 / 不适用", "不适用", "数据缺失", "金融 IT", "软件涨停", "验证：5 日转正。", "腾讯"]);
+  // 真实历史数据里的错位行：行业名称落在第 3 列，「行业名称」表头对应的第 4 列是数字
+  sheet.addRow([3, "2026-11-03", "银行", 33636128, "未取得", "未取得", null, null, null, null, null, null, "资金接近中性", "缺少明细", "观察", "矩阵"]);
+  sheet.addRow([null, null, null, null]);
+  const notes = workbook.addWorksheet("说明与来源");
+  notes.addRow(["项目", "说明"]);
+
+  const periods = importer.parseIndustryReviewSheet(sheet, sheet.name);
+  assert.equal(importer.parseIndustryReviewSheet(notes, notes.name).length, 0, "非复盘表跳过");
+  assert.equal(periods.length, 2);
+
+  const first = periods[0];
+  assert.equal(first.periodKey, "2026-11-02");
+  // 导入产物与 review.result.save 的入参同一形状：过契约校验后才是页面读的形状
+  const normalizedItems = contract.normalizeReviewResult(importer.MG_INDUSTRY_REVIEW_CONTRACT, { items: first.items });
+  const industries = normalizedItems.find((item) => item.itemId === "industries")!;
+  assert.equal(industries.rows.length, 2);
+  assert.deepEqual(industries.rows[0].values, { change: 7.77, net_inflow: 55.19, net_inflow_5d: -4.21, turnover: 752.42 });
+  assert.equal(industries.rows[1].values.change, 4.96, "数字字符串可解析");
+  assert.equal(industries.rows[1].values.net_inflow_5d, null);
+  assert.equal(industries.rows[1].texts.breadth, "数据缺失", "非数字的说明留在文本列，不进数值");
+  const companies = normalizedItems.find((item) => item.itemId === "limit_up_companies")!;
+  assert.deepEqual(companies.rows.map((row) => [row.entity.company, row.values.net_inflow]), [["华数传媒", 0.31], ["天威视讯", 0.14]]);
+  assert.equal(normalizedItems.find((item) => item.itemId === "strong_inflow_companies")!.entries[0].fields.公司, "捷成股份");
+  assert.equal(normalizedItems.find((item) => item.itemId === "risks")!.entries.length, 2);
+  assert.equal(normalizedItems.find((item) => item.itemId === "risks")!.entries[0].status, null, "导入的条目未经回判，状态留空");
+
+  const mismatched = contract.normalizeReviewResult(importer.MG_INDUSTRY_REVIEW_CONTRACT, { items: periods[1].items }).find((item) => item.itemId === "industries")!;
+  assert.equal(mismatched.rows.length, 1);
+  assert.equal(mismatched.rows[0].entity.industry, "银行");
+  assert.deepEqual(mismatched.rows[0].values, { change: null, net_inflow: null, net_inflow_5d: null, turnover: null });
+  assert.match(mismatched.rows[0].texts.judgment, /列顺序与工作簿表头不一致/);
+  assert.ok(first.notes.length > 0 || periods[1].notes.some((note) => /列顺序/.test(note)));
+});

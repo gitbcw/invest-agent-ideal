@@ -106,6 +106,12 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "backtest.run.get",
   "backtest.result.publish",
   "operation.record",
+  // 复盘方法与结果（T-837）：方法起草/冻结是产品主路径；result.save 在复盘运行里使用
+  "review.method.list",
+  "review.method.draft",
+  "review.method.freeze",
+  "review.result.save",
+  "review.results.query",
   "operation.list",
 ]);
 

@@ -162,6 +162,12 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     judgments: { type: "array", required: false, label: "冻结判断列表（协议含判断槽时必填）" },
     replayOfRunId: { type: "string", required: false, label: "要重放的运行 runId（可选）" },
   },
+  // 复盘方法契约（T-837）。契约以规范化 JSON 字符串整体传递：结构校验在 review.method.draft
+  // 与冻结前各做一次，这里只约束外壳，避免通用载荷裁剪改写契约里有含义的 null。
+  "review.method.freeze": {
+    methodId: { type: "string", required: false, label: "要修改的复盘方法 methodId（新方法不传）" },
+    contractJson: { type: "string", required: true, nonEmpty: true, label: "review.method.draft 生成的契约 JSON 字符串（原样使用，不要改写）" },
+  },
   "operation.record": {
     environment: { type: "string", required: true, nonEmpty: true, label: "记录环境，必须是 live（实盘）/paper（模拟）/backtest（回测）之一" },
     occurredAt: { type: "string", required: true, nonEmpty: true, label: "成交时刻，带时区的 ISO 时刻（如 2024-03-25T14:30:00+08:00）" },

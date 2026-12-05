@@ -70,6 +70,11 @@ export const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
   "backtest.run.start": "按已冻结的协议发起一次完整回测。启动成功后立即按 next 调 backtest.run.get 同步等待终态，不要结束本轮或让用户提供结果。默认最近 60 个完整交易日；换日期、基准、费用不产生新协议、不需要协议确认。每次仍做数据准入；同协议、同近似代码的用户许可跨运行复用，有新近似才需要重新确认。同一 Agent 回合重复启动会复用未完成的运行，不重复提交。重放传 replayOfRunId。",
   "backtest.run.get": "查询回测运行；交互会话默认同步等待到终态。启动后带 waitForTerminal:true 立即调用，若 waitTimedOut:true 就用相同 runId 继续等待，不要结束本轮。succeeded/degraded 后立即调 backtest.result.publish；blocked/failed/interrupted 如实说明。waitForTerminal:false 只用于明确的即时状态查询。可按 section 分页读取明细（交易胜率按扣费后的完整交易周期计算，无样本为 null；daily_win_rate 是日胜率）。",
   "backtest.result.publish": "把一次已完成（succeeded/degraded）的回测结果生成为 XLSX 报告并作为附件卡片交付；数字全部来自回测结果。只有回测完成或用户要求时调用。",
+  "review.method.list": "查询当前用户的复盘方法：名称、周期、复盘项与已累积的周期数。用户谈到自己的复盘、想看复盘结果或想改复盘做法时使用。",
+  "review.method.draft": "用户要新建或修改复盘方法时使用：把用户自然语言的复盘做法（范围、周期、每期固定回答的问题）整理成契约并提交校验，服务端登记确认草案并返回 confirmationId。用用户能理解的话展示 contractSummary，等用户明确确认后调 review.method.freeze（只传 confirmationId 与 confirmedByUser:true）。修改已有方法时带 methodId，冻结后成为新版本，历史结果不受影响。不要用 confirmations.request 登记复盘方法草案。",
+  "review.method.freeze": "用户确认复盘方法契约后冻结：只传 confirmationId 与 confirmedByUser:true。冻结后成为新版本并绑定定时运行。",
+  "review.result.save": "在复盘方法的定时运行里保存本次结构化结果。items 必须覆盖契约里的每一个复盘项：表格给 rows，条目给 entries（声明了状态的项必须给 status，回判的旧条目沿用原 id），文本给 text。取不到的数据给 null 并在 note 里说明，不要编造。",
+  "review.results.query": "查询复盘结果。不带参数列出复盘方法；带 methodId 返回最近一个周期（或指定 periodKey）的全部复盘项与状态汇总；带 methodId、itemId、metric 返回该表某列跨周期的走势。",
   "operation.record": "用户主动要求记录一笔自己的操盘（实盘/模拟/回测的买入、卖出或调仓）时使用：先带记录字段调用，服务端校验并登记确认草案、返回 confirmationId 与待确认的记录；向用户展示后，用户确认时带 confirmationId 与 confirmedByUser:true 执行（不要用 confirmations.request 另行登记）。只记录，不改持仓、不触发交易；不要从回测结果或对话里自动生成记录。",
   "operation.list": "按需查询用户自己的操盘记录，可按环境（live/paper/backtest）、代码和日期范围筛选；三种环境分开统计。",
 };

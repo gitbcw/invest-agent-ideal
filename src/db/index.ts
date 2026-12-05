@@ -1096,6 +1096,54 @@ export function initDb() {
       BEFORE UPDATE ON backtest_judgments BEGIN SELECT RAISE(ABORT, 'backtest judgment is append-only'); END;
     CREATE TRIGGER IF NOT EXISTS backtest_judgments_append_only_delete
       BEFORE DELETE ON backtest_judgments BEGIN SELECT RAISE(ABORT, 'backtest judgment is append-only'); END;
+    -- 复盘方法与结果（T-837，2026-12-05）。方法是用户资产：契约按版本冻结、不可变；
+    -- 结果按「方法 + 周期」归档，同一周期重复保存时整体替换。全部 additive、不回填。
+    CREATE TABLE IF NOT EXISTS review_methods (
+      method_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      name TEXT NOT NULL, status TEXT NOT NULL,
+      current_version_id TEXT, task_id TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      CHECK(status IN ('active','paused'))
+    );
+    CREATE TABLE IF NOT EXISTS review_method_versions (
+      version_id TEXT PRIMARY KEY,
+      method_id TEXT NOT NULL, user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      version INTEGER NOT NULL, contract_json TEXT NOT NULL, provenance_json TEXT NOT NULL, created_at TEXT NOT NULL,
+      UNIQUE(method_id, version)
+    );
+    CREATE TABLE IF NOT EXISTS review_results (
+      result_id TEXT PRIMARY KEY,
+      method_id TEXT NOT NULL, version_id TEXT NOT NULL,
+      user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
+      period_key TEXT NOT NULL, run_id TEXT, trace_id TEXT, model TEXT,
+      status TEXT NOT NULL CHECK(status IN ('succeeded','degraded')),
+      as_of TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL,
+      UNIQUE(method_id, period_key)
+    );
+    CREATE TABLE IF NOT EXISTS review_result_tables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      result_id TEXT NOT NULL, item_id TEXT NOT NULL,
+      entity_json TEXT NOT NULL, date_key TEXT, values_json TEXT NOT NULL, texts_json TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS review_result_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      result_id TEXT NOT NULL, item_id TEXT NOT NULL, entry_id TEXT NOT NULL,
+      fields_json TEXT NOT NULL, status TEXT, date_key TEXT, verified_at TEXT, note TEXT
+    );
+    CREATE TABLE IF NOT EXISTS review_result_texts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      result_id TEXT NOT NULL, item_id TEXT NOT NULL, text TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_review_methods_scope ON review_methods(user_id, project_id, instance_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_review_methods_task ON review_methods(task_id);
+    CREATE INDEX IF NOT EXISTS idx_review_results_scope_period ON review_results(method_id, period_key);
+    CREATE INDEX IF NOT EXISTS idx_review_result_tables_result ON review_result_tables(result_id, item_id, date_key);
+    CREATE INDEX IF NOT EXISTS idx_review_result_entries_result ON review_result_entries(result_id, item_id);
+    CREATE TRIGGER IF NOT EXISTS review_method_versions_immutable_update
+      BEFORE UPDATE ON review_method_versions BEGIN SELECT RAISE(ABORT, 'review method version is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS review_method_versions_immutable_delete
+      BEFORE DELETE ON review_method_versions BEGIN SELECT RAISE(ABORT, 'review method version is immutable'); END;
   `);
   ensureDefaultUser();
   ensureDefaultAiInstance();
