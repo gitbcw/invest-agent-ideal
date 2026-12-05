@@ -257,8 +257,13 @@ export function childTitle(parent: ReviewItem, child: ReviewItem): string {
     return labels.join(" / ") || child.itemId;
   }
   const parentLabels = new Set((parent.table?.columns ?? []).filter((column) => parentKeys.has(column.key)).map((column) => column.label));
-  const fields = (child.entries?.fields ?? []).filter((field) => !parentLabels.has(field));
-  return fields[0] ?? child.itemId;
+  return (child.entries?.fields ?? []).filter((field) => !parentLabels.has(field))[0] ?? child.itemId;
+}
+
+/** 下钻面板里各小节的标题：从属项的短标签彼此重名时（两个都叫「公司」），改用它的问题前半句。 */
+export function childTitles(parent: ReviewItem, children: ReviewItem[]): string[] {
+  const labels = children.map((child) => childTitle(parent, child));
+  return children.map((child, index) => labels.filter((label) => label === labels[index]).length > 1 ? child.question.slice(0, 16) : labels[index]);
 }
 
 export const REVIEW_FREQUENCY_LABEL: Record<ReviewMethodContract["schedule"]["frequency"], string> = {

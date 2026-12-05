@@ -14,7 +14,7 @@ import { activateAutomation, pauseAutomation, runAutomationNow } from "@/compone
 import { useAppNavigate } from "@/lib/app-navigation";
 import {
   REVIEW_FREQUENCY_LABEL, STATUS_NULL_LABEL, deriveLayout, entityLabel, formatNumber, headlineMetric, metricCards,
-  childTitle, numericColumns, SERIES_COLORS, statusColor, tableTitle,
+  childTitles, numericColumns, SERIES_COLORS, statusColor, tableTitle,
 } from "@/components/review/method/model";
 
 // ECharts 只在复盘页用：与旧读模型共用同一个按需加载的包，不进首屏。
@@ -251,6 +251,8 @@ function EntityPanel({ label, item, view, layout, textColumns, children, onClose
   const rows = view.items.find((candidate) => candidate.itemId === item.itemId)?.rows ?? [];
   const row = rows.find((candidate) => entityLabel(candidate) === label);
   const parts = label.split(" · ");
+  // 小节标题：从属表在前、挂载的条目在后，与面板里的顺序一致。
+  const [tableTitles, entryTitles] = [childTitles(item, children.tables), childTitles(item, [...children.tables, ...children.entries]).slice(children.tables.length)];
   const own = Object.values(row?.entity ?? {});
   const related = (child: ReviewItem) => {
     const keys = child.table?.entityKey ?? [];
@@ -276,7 +278,7 @@ function EntityPanel({ label, item, view, layout, textColumns, children, onClose
         <div className="space-y-3">
           {children.tables.map((child) => (
             <div key={child.itemId}>
-              <p className="mb-1 text-xs text-[#8a918d]">{childTitle(item, child)}</p>
+              <p className="mb-1 text-xs text-[#8a918d]">{tableTitles[children.tables.indexOf(child)]}</p>
               {related(child).length === 0 ? <p className="text-sm text-[#7a827c]">没有记录。</p> : (
                 <ul className="space-y-0.5">
                   {related(child).slice(0, 12).map((rowOfChild) => (
@@ -291,7 +293,7 @@ function EntityPanel({ label, item, view, layout, textColumns, children, onClose
           ))}
           {children.entries.map((child) => (
             <div key={child.itemId}>
-              <p className="mb-1 text-xs text-[#8a918d]">{childTitle(item, child)}</p>
+              <p className="mb-1 text-xs text-[#8a918d]">{entryTitles[children.entries.indexOf(child)]}</p>
               {attached(child).length === 0 ? <p className="text-sm text-[#7a827c]">没有记录。</p> : (
                 <ul className="space-y-0.5">
                   {attached(child).slice(0, 12).map((entry: ReviewResultEntry) => (
