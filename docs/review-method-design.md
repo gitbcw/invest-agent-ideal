@@ -1,6 +1,6 @@
 # 复盘方法与结果存储设计（草案，T-837）
 
-> 状态：草案，2026-12-05，待 owner 认可。未实现。方向裁决见 [agent-space-execution/T823-T837-review-consolidation-20261205.md](./agent-space-execution/T823-T837-review-consolidation-20261205.md) §0。
+> 状态：owner 2026-12-05 认可并已实现首版（运行时 + Portal，分支 `feat/daily-stock-visualization`，未部署）；实现与验证状态见 [current-state.md](./current-state.md) 的 T-837 小节。§5.3 之后的条目以代码为准。方向裁决见 [agent-space-execution/T823-T837-review-consolidation-20261205.md](./agent-space-execution/T823-T837-review-consolidation-20261205.md) §0。
 
 ## 1. 已定的事（owner，2026-12-05）
 
