@@ -85,6 +85,7 @@ This directory keeps current, agent-useful knowledge small and navigable. Start 
 | [scheduled-flows-to-automation-design.md](./scheduled-flows-to-automation-design.md) | Review/market-watch to automation-task unification design (draft): task model extensions, preference field mapping, migration phases |
 | [automation-failure-notify-design.md](./automation-failure-notify-design.md) | Scheduled automation failure/recovery user notification (T-479): notify contract (first-failure + recovery aggregation), idempotency keys, copy templates, hooks, and acceptance map |
 | [screen-current-flow.md](./screen-current-flow.md) | 选股与复盘重新设计前的现状底稿（T-836 / T-837）：选股一次运行的入口、会话、模型预算、指令注入、产出校验，两套偏好存储，任务协议限制，复盘读模型，对已定方向的逐条对照，以及设计前要补的事实 |
+| [review-method-design.md](./review-method-design.md) | 复盘方法与结果存储设计草案（T-837，待 owner 认可）：复盘方法 → 方法契约（Agent 起草、用户确认）→ 结果落 SQLite → 组件按输出形态展示；方法变更规则、mg 行业复盘表达样例 |
 | [agent-space-execution/T823-T837-review-consolidation-20261205.md](./agent-space-execution/T823-T837-review-consolidation-20261205.md) | 复盘线任务总表（T-823 / T-837）：现状、待裁决 D1–D6、待补事实 F1–F4、候选工作 R1–R7、不做项 |
 | [automation-workbook-schema-contract.md](./automation-workbook-schema-contract.md) | Workbook schema contract for update-mode automation tasks (T-480): expectedSchema binding, auto-snapshot on edit, pre-model fail-fast gate, rollover create structural check, and the verified mg 17/10-column facts |
 | [archive/2026-10-consolidation/mastra-main-parity-verification.md](./archive/2026-10-consolidation/mastra-main-parity-verification.md) | 历史迁移 parity verification；保留作审计 |
