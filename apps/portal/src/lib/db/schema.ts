@@ -93,6 +93,13 @@ const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_conversation_labels_owner ON conversation_labels(user_id, assistant_id, position, created_at)`,
 
+  // Portal 自己的按用户界面偏好（T-836）：与运行时偏好表无关，只存页面默认值这类展示层设置。
+  `CREATE TABLE IF NOT EXISTS portal_user_ui_preferences (
+    user_id TEXT PRIMARY KEY,
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+  )`,
+
 
   // Runtime tables the Portal reads from — created with IF NOT EXISTS so
   // they co-exist with the runtime process's own schema initialization.

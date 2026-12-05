@@ -1,29 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FileSpreadsheet, Loader2, MessageCircle, Pencil, Play, Plus, Search } from "lucide-react";
 
 import type { AutomationTask, AutomationTaskRun } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
-import { activateAutomation, createAutomation, fetchAutomations, fetchAutomationRuns, runAutomationNow, updateAutomation } from "@/components/automation/api";
+import { fetchAutomations, fetchAutomationRuns, runAutomationNow } from "@/components/automation/api";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
 import { useAppNavigate } from "@/lib/app-navigation";
 import { semanticContextChatUrl } from "@/lib/semantic-context";
 
-import {
-  buildScreenInstruction, DEFAULT_SCREEN_PARAMS, parsePercent, readScreenParams, SCREEN_COLUMNS, SCREEN_DEPTH_LABEL,
-  SCREEN_OUTPUT, SCREEN_SCOPE_LABEL, screenColumnIndex, screenTaskName,
-  type ScreenSchemeParams,
-  SCREEN_TASK_NAME_PREFIX,
-} from "@/lib/screen-scheme";
+import { ScreenSchemeForm } from "@/components/screen/ScreenSchemeForm";
+import { readScreenParams, SCREEN_SCOPE_LABEL, SCREEN_TASK_NAME_PREFIX } from "@/lib/screen-scheme";
+import { sheetToScreenTable, splitScreenTable, type ScreenCandidate as Candidate, type ScreenTable as Table } from "@/lib/screen-table";
 import type { WorkbookPreviewData } from "@/lib/workbook-preview";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const RUN_LABEL: Record<string, string> = { running: "选股中", succeeded: "已完成", failed: "失败", skipped: "已跳过", cancelled: "已取消" };
-
-type Table = { header: string[]; rows: string[][] };
-interface Candidate { code: string; name: string; industry: string; change: number | null; rules: string; verdict: string; next: string; }
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -45,35 +39,6 @@ function scheduleLabel(task: AutomationTask): string {
   const schedule = task.revision.schedule;
   const frequency: Record<string, string> = { daily: "每天", trading_days: "交易日", weekdays: "工作日", weekly: "每周", monthly: "每月" };
   return `${frequency[schedule.frequency] ?? schedule.frequency} ${schedule.time}`;
-}
-
-/** 工作簿第一张表按原样读成表格：第一行是表头，最多展示 200 行。 */
-function sheetToTable(workbook: WorkbookPreviewData | null): Table | null {
-  const sheet = workbook?.sheets[0];
-  if (!sheet) return null;
-  const rows = sheet.rows.slice(0, 201).map((row) => {
-    const cells: string[] = [];
-    // 工作簿单元格的 column 从 1 开始。
-    for (const cell of row.cells) cells[cell.column - 1] = cell.text;
-    return Array.from({ length: sheet.columnCount }, (_, index) => cells[index] ?? "");
-  });
-  if (!rows.length) return null;
-  return { header: rows[0], rows: rows.slice(1) };
-}
-
-/** 按表头把候选表读成结构化候选；表头对不上时按固定列顺序。 */
-function toCandidates(table: Table | null): Candidate[] {
-  if (!table) return [];
-  const index = SCREEN_COLUMNS.map((name, fallback) => screenColumnIndex(table.header, name, fallback));
-  return table.rows.filter((row) => row.some((cell) => cell.trim())).map((row) => ({
-    code: row[index[0]] ?? "",
-    name: row[index[1]] ?? "",
-    industry: row[index[2]] ?? "",
-    change: parsePercent(row[index[4]] ?? ""),
-    rules: row[index[5]] ?? "",
-    verdict: row[index[6]] ?? "",
-    next: row[index[7]] ?? "",
-  }));
 }
 
 const toneOf = (status: string) => status === "failed" ? "text-[#a2343a]" : status === "running" ? "text-[#a86f18]" : "text-[#365b40]";
@@ -155,9 +120,9 @@ export function ScreenLibrary() {
             <p className="px-2 py-3 text-xs leading-relaxed text-[#7a827c]">还没有选股方案。新建一个，配好范围和条件，助手会按它选股。</p>
           ) : (
             <>
-              {active.length ? <div className="flex items-center justify-between px-2 pb-1 pt-2 text-xs text-[#343b36]">进行中<span className="text-[#8a918d]">{active.length}</span></div> : null}
+              {active.length ? <div className="flex items-center justify-between px-2 pb-1 pt-2 text-xs text-[#343b36]">自动运行<span className="text-[#8a918d]">{active.length}</span></div> : null}
               <ul className="space-y-0.5">{active.map(renderTask)}</ul>
-              {others.length ? <div className="flex items-center justify-between px-2 pb-1 pt-3 text-xs text-[#343b36]">已暂停或待处理<span className="text-[#8a918d]">{others.length}</span></div> : null}
+              {others.length ? <div className="flex items-center justify-between px-2 pb-1 pt-3 text-xs text-[#343b36]">手动 / 已暂停<span className="text-[#8a918d]">{others.length}</span></div> : null}
               <ul className="space-y-0.5">{others.map(renderTask)}</ul>
             </>
           )}
@@ -166,9 +131,25 @@ export function ScreenLibrary() {
       </aside>
 
       <main className="flex min-h-screen min-w-0 flex-1 flex-col bg-white lg:h-screen">
+        {!editing ? (
+          <div className="flex items-center gap-2 border-b border-[#dce0dc] bg-white p-3 lg:hidden">
+            <select
+              className="input-base h-10 min-w-0 flex-1 text-sm"
+              aria-label="选择选股方案"
+              value={selected?.taskId ?? ""}
+              disabled={loading}
+              onChange={(event) => appNavigate(event.target.value ? `/screen?task=${encodeURIComponent(event.target.value)}` : "/screen")}
+            >
+              <option value="">选择选股方案</option>
+              {tasks.map((task) => <option key={task.taskId} value={task.taskId}>{task.revision.name}</option>)}
+            </select>
+            <button type="button" className="btn-primary h-10 shrink-0 px-3 text-xs" onClick={() => appNavigate("/screen?task=new&edit=1")}><Plus size={14} aria-hidden="true" />新建</button>
+          </div>
+        ) : null}
         {editing ? (
-          <SchemeForm
+          <ScreenSchemeForm
             task={requestedId === "new" ? null : selected}
+            mode={requestedId === "new" ? "create" : "edit"}
             onSaved={(id) => { void load(); appNavigate(`/screen?task=${encodeURIComponent(id)}`); }}
             onCancel={() => appNavigate(selected ? `/screen?task=${encodeURIComponent(selected.taskId)}` : "/screen")}
           />
@@ -190,104 +171,6 @@ export function ScreenLibrary() {
   );
 }
 
-const FIELD = "block text-xs font-medium text-[#59635c]";
-
-function SchemeForm({ task, onSaved, onCancel }: { task: AutomationTask | null; onSaved: (taskId: string) => void; onCancel: () => void }) {
-  const [params, setParams] = useState<ScreenSchemeParams>(() => {
-    const stored = readScreenParams(task?.revision.instruction);
-    if (stored) return stored;
-    // 不是在选股页建的方案：从任务名与指令里尽量还原，其余用默认值。
-    return {
-      ...DEFAULT_SCREEN_PARAMS,
-      title: task ? task.revision.name.replace(new RegExp(`^${SCREEN_TASK_NAME_PREFIX}\\s*·\\s*`), "").trim() || DEFAULT_SCREEN_PARAMS.title : DEFAULT_SCREEN_PARAMS.title,
-      basis: task?.revision.instruction?.replace(/\s+/g, " ").trim().slice(0, 500) || DEFAULT_SCREEN_PARAMS.basis,
-      time: task?.revision.schedule.time ?? "15:30",
-      schedule: task?.status === "active" ? "daily" : "manual",
-    };
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const patch = (next: Partial<ScreenSchemeParams>) => setParams((current) => ({ ...current, ...next }));
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    const instruction = buildScreenInstruction(params);
-    const schedule = { frequency: params.schedule === "daily" ? "trading_days" as const : "daily" as const, time: params.time, timezone: "Asia/Shanghai" as const };
-    try {
-      let taskId: string;
-      if (task) {
-        const updated = await updateAutomation(task.taskId, {
-          expectedRevision: task.currentRevision, name: screenTaskName(params.title), instruction, schedule, output: SCREEN_OUTPUT, delivery: { mode: "none" },
-        });
-        taskId = updated.taskId;
-        // 自动运行的方案要保持启用；手动方案不动启停状态。
-        if (params.schedule === "daily" && updated.status === "paused") await activateAutomation(updated.taskId, updated.currentRevision);
-      } else {
-        const created = await createAutomation({
-          name: screenTaskName(params.title), description: params.basis, instruction, schedule, output: SCREEN_OUTPUT, delivery: { mode: "none" },
-        });
-        taskId = created.taskId;
-      }
-      // 先回到方案页再启用自动运行：启用失败时方案已存在，详情页会如实显示「手动运行」，编辑保存可重试。
-      onSaved(taskId);
-      if (!task && params.schedule === "daily") {
-        void activateAutomation(taskId, 1).catch(() => undefined);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "保存失败");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="flex-1 overflow-auto px-4 py-5 sm:px-6">
-      <div className="max-w-[720px]">
-        <h1 className="text-base font-semibold">{task ? "编辑选股方案" : "新建选股方案"}</h1>
-        <p className="mt-0.5 text-xs text-[#6f7c73]">这里配置的是给助手的上下文；选股由助手执行，先用量化工具粗筛，再逐只核对。</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block"><span className={FIELD}>方案名</span><input className="input-base mt-1 h-9 text-sm" value={params.title} maxLength={40} onChange={(event) => patch({ title: event.target.value })} /></label>
-          <label className="block"><span className={FIELD}>范围</span>
-            <select className="input-base mt-1 h-9 text-sm" value={params.scope} onChange={(event) => patch({ scope: event.target.value as ScreenSchemeParams["scope"] })}>
-              {(Object.keys(SCREEN_SCOPE_LABEL) as ScreenSchemeParams["scope"][]).map((scope) => <option key={scope} value={scope}>{SCREEN_SCOPE_LABEL[scope]}</option>)}
-            </select>
-          </label>
-          {params.scope === "industry" || params.scope === "custom" ? (
-            <label className="block sm:col-span-2"><span className={FIELD}>范围说明</span><input className="input-base mt-1 h-9 text-sm" value={params.scopeText} maxLength={200} placeholder={params.scope === "industry" ? "例如：半导体、新能源" : "例如：沪深 300 里放量突破的"} onChange={(event) => patch({ scopeText: event.target.value })} /></label>
-          ) : null}
-          <label className="block sm:col-span-2"><span className={FIELD}>条件依据</span><textarea className="input-base mt-1 min-h-[72px] text-sm" value={params.basis} maxLength={500} placeholder="例如：主策略；另外排除 ST" onChange={(event) => patch({ basis: event.target.value })} /><span className="mt-1 block text-xs text-[#8a938c]">写你的策略名或一句话条件。口径由你决定，助手不会替你新增条件。</span></label>
-          <label className="block"><span className={FIELD}>候选数量上限</span>
-            <select className="input-base mt-1 h-9 text-sm" value={params.limit} onChange={(event) => patch({ limit: Number(event.target.value) as ScreenSchemeParams["limit"] })}>
-              <option value={3}>3 只</option><option value={5}>5 只</option><option value={10}>10 只</option><option value={0}>不限</option>
-            </select>
-          </label>
-          <label className="block"><span className={FIELD}>复核深度</span>
-            <select className="input-base mt-1 h-9 text-sm" value={params.depth} onChange={(event) => patch({ depth: event.target.value as ScreenSchemeParams["depth"] })}>
-              <option value="facts">{SCREEN_DEPTH_LABEL.facts}</option><option value="verdict">{SCREEN_DEPTH_LABEL.verdict}（更慢，token 更多）</option>
-            </select>
-          </label>
-          <label className="block"><span className={FIELD}>运行时间</span>
-            <select className="input-base mt-1 h-9 text-sm" value={params.schedule} onChange={(event) => patch({ schedule: event.target.value as ScreenSchemeParams["schedule"] })}>
-              <option value="manual">只在页面手动运行</option><option value="daily">每个交易日自动运行</option>
-            </select>
-          </label>
-          {params.schedule === "daily" ? (
-            <label className="block"><span className={FIELD}>时间</span><input type="time" className="input-base mt-1 h-9 text-sm" value={params.time} onChange={(event) => patch({ time: event.target.value })} /></label>
-          ) : null}
-        </div>
-        <p className="mt-4 text-xs leading-relaxed text-[#8a938c]">产出固定为候选表：代码、名称、行业、收盘价、涨跌幅、命中规则、结论、下一步条件。候选是有证据边界的参考，不是交易指令。</p>
-        {error ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
-        <div className="mt-4 flex gap-2">
-          <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={saving || !params.title.trim()}>{saving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}{task ? "保存" : "创建方案"}</button>
-          <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={onCancel} disabled={saving}>取消</button>
-        </div>
-      </div>
-    </form>
-  );
-}
-
 function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onChanged: () => Promise<void>; onEdit: () => void }) {
   const appNavigate = useAppNavigate();
   const filePanel = useFilePanel();
@@ -301,14 +184,8 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
 
   const published = runs.find((run) => run.status === "succeeded" && run.outputAssetId && run.outputVersionId) ?? null;
   const latest = runs[0] ?? null;
-  const candidates = toCandidates(table);
-  const changes = candidates.map((item) => item.change).filter((value): value is number => value !== null);
-  const average = changes.length ? changes.reduce((sum, value) => sum + value, 0) / changes.length : null;
-  const rising = changes.filter((value) => value > 0).length;
-  const industries = new Map<string, number>();
-  for (const item of candidates) if (item.industry) industries.set(item.industry, (industries.get(item.industry) ?? 0) + 1);
-  const industryRows = [...industries.entries()].sort((a, b) => b[1] - a[1]);
-  const maxChange = Math.max(0.01, ...candidates.map((item) => Math.abs(item.change ?? 0)));
+  const { candidates, notes } = splitScreenTable(table);
+  const showJudgment = params?.depth !== "facts";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -321,7 +198,7 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
       const response = await withTimeout(fetch(`/api/assets/${encodeURIComponent(target.outputAssetId!)}/versions/${encodeURIComponent(target.outputVersionId!)}/workbook`, { credentials: "same-origin" }));
       const body = (await response.json().catch(() => null)) as { ok?: boolean; data?: WorkbookPreviewData; error?: { message?: string } } | null;
       if (!body?.ok) throw new Error(body?.error?.message || "候选表暂时无法读取");
-      setTable(sheetToTable(body.data ?? null));
+      setTable(sheetToScreenTable(body.data ?? null));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "候选表暂时无法读取");
     } finally {
@@ -352,14 +229,25 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
   }
 
   const scopeText = params ? (params.scope === "watchlist" || params.scope === "holding" ? SCREEN_SCOPE_LABEL[params.scope] : params.scopeText || "范围未写明") : "";
-  const conditionText = params
-    ? `${scopeText} · ${params.basis} · 最多 ${params.limit || "不限"} 只 · ${SCREEN_DEPTH_LABEL[params.depth]}`
-    : (task.revision.instruction || task.revision.description || "这个方案没有写指令。");
+
+  function askCandidate(candidate: Candidate) {
+    const objectLabel = candidate.name ? `${candidate.name}${candidate.code ? `（${candidate.code}）` : ""}` : candidate.code;
+    const lines = [
+      `请结合选股方案「${task.revision.name}」的这次候选结果，分析${objectLabel}。`,
+      published?.finishedAt ? `结果时间：${formatTime(published.finishedAt)}。` : "",
+      `收盘价：${candidate.price || "—"}，涨跌幅：${changeText(candidate.change)}。`,
+      `命中规则：${candidate.rules || "—"}。`,
+    ];
+    if (showJudgment && candidate.verdict) lines.push(`当前结论：${candidate.verdict}。`);
+    if (showJudgment && candidate.next) lines.push(`下一步条件：${candidate.next}。`);
+    lines.push("请解释它为什么入选、还需要验证什么，区分事实与判断，不要给交易指令。");
+    appNavigate(`/chat?new=1&prompt=${encodeURIComponent(lines.filter(Boolean).join("\n"))}`);
+  }
 
   return (
     <>
       <header className="flex flex-wrap items-center gap-3 border-b border-[#dce0dc] px-4 py-3 sm:px-6">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 w-full flex-none sm:w-auto sm:flex-1">
           <h1 className="truncate text-base font-semibold">{task.revision.name}</h1>
           <p className="truncate text-xs text-[#6f7c73]">{task.status === "active" ? `自动运行 · ${scheduleLabel(task)}` : "手动运行"}{published ? ` · 候选表 ${formatTime(published.finishedAt)}` : ""}</p>
         </div>
@@ -379,86 +267,74 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
       </header>
       {notice ? <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-2 text-xs text-emerald-800">{notice}</div> : null}
       {error ? <div className="border-b border-red-200 bg-red-50 px-5 py-2 text-xs text-red-700">{error}</div> : null}
-      <div className="flex-1 overflow-auto px-4 py-5 sm:px-6">
-        <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]">
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <StatCard label="候选" value={loading ? "…" : String(candidates.length)} unit="只" />
-              <StatCard label="平均涨跌幅" value={average === null ? "—" : changeText(average)} tone={average === null ? "" : average >= 0 ? "up" : "down"} />
-              <StatCard label="上涨占比" value={changes.length ? `${Math.round((rising / changes.length) * 100)}%` : "—"} unit={changes.length ? `${rising} / ${changes.length}` : ""} />
-              <StatCard label="涉及行业" value={String(industryRows.length)} unit="个" />
-            </div>
+      <div className="flex-1 overflow-auto bg-[#f6f8f6] px-4 py-5 sm:px-6">
+        <div className="grid gap-5 2xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.65fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
             {loading ? (
-              <div className="flex items-center gap-2 rounded-xl border border-[#dce0dc] bg-white px-4 py-6 text-sm text-[#7a827c]"><Loader2 size={16} className="animate-spin" aria-hidden="true" />读取候选表…</div>
+              <div className="flex items-center gap-2 rounded-2xl border border-[#dce0dc] bg-white px-4 py-6 text-sm text-[#7a827c]"><Loader2 size={16} className="animate-spin" aria-hidden="true" />读取候选表…</div>
             ) : !published ? (
-              <div className="rounded-xl border border-[#dce0dc] bg-white px-4 py-6 text-sm leading-relaxed text-[#7a827c]">
+              <div className="rounded-2xl border border-[#dce0dc] bg-white px-4 py-6 text-sm leading-relaxed text-[#7a827c]">
                 {latest ? `最近一次运行${RUN_LABEL[latest.status] ?? latest.status}${latest.errorMessage ? `：${latest.errorMessage}` : "，没有产出候选表。"} ` : "这个方案还没有运行过。"}点「立即选股」现在跑一次{task.status === "active" ? "，或等下一个运行时间" : ""}。
               </div>
             ) : candidates.length ? (
               <>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <section className="rounded-xl border border-[#dce0dc] bg-white p-4">
-                    <h2 className="text-sm font-semibold text-[#303632]">行业分布</h2>
-                    <ul className="mt-3 grid gap-2">
-                      {industryRows.slice(0, 8).map(([industry, count]) => (
-                        <li key={industry} className="grid grid-cols-[88px_minmax(0,1fr)_28px] items-center gap-2 text-xs">
-                          <span className="truncate text-[#59635c]">{industry}</span>
-                          <span className="h-2 overflow-hidden rounded bg-[#eef1ee]"><span className="block h-full rounded bg-[#365b40]" style={{ width: `${Math.max(6, (count / candidates.length) * 100)}%` }} /></span>
-                          <span className="text-right tabular-nums text-[#8a938c]">{count}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                  <section className="rounded-xl border border-[#dce0dc] bg-white p-4">
-                    <h2 className="text-sm font-semibold text-[#303632]">候选涨跌幅</h2>
-                    <ul className="mt-3 grid max-h-[220px] gap-2 overflow-auto pr-1">
-                      {candidates.slice(0, 12).map((item, index) => (
-                        <li key={`${item.code}-${index}`} className="grid grid-cols-[minmax(0,96px)_minmax(0,1fr)_56px] items-center gap-2 text-xs">
-                          <span className="truncate text-[#343b36]">{item.name || item.code}</span>
-                          <span className="relative h-2 rounded bg-[#eef1ee]">
-                            <span className="absolute inset-y-0 left-1/2 w-px bg-[#cfd8d1]" />
-                            <span className={`absolute inset-y-0 rounded ${item.change !== null && item.change < 0 ? "right-1/2 bg-[#2f9e6e]" : "left-1/2 bg-[#d64545]"}`} style={{ width: `${(Math.abs(item.change ?? 0) / maxChange) * 50}%` }} />
-                          </span>
-                          <span className={`text-right tabular-nums ${changeTone(item.change)}`}>{changeText(item.change)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                </div>
-                <section className="overflow-x-auto rounded-xl border border-[#dce0dc] bg-white p-4">
-                  <h2 className="text-sm font-semibold text-[#303632]">候选表</h2>
-                  <table className="mt-3 w-full border-collapse text-sm">
-                    <thead><tr>{table?.header.map((cell, index) => <th key={index} className="border-b border-[#dce0dc] px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-[#59635c]">{cell || `列 ${index + 1}`}</th>)}</tr></thead>
-                    <tbody>
-                      {table?.rows.map((row, rowIndex) => (
-                        <tr key={rowIndex} className="hover:bg-[#f6f8f6]">
-                          {row.map((cell, cellIndex) => <td key={cellIndex} className="min-w-[88px] max-w-[280px] border-b border-[#edf0ed] px-3 py-2 align-top text-[#202123]">{cell}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <section className="overflow-hidden rounded-2xl border border-[#dce0dc] bg-white shadow-sm" aria-labelledby="screen-candidates-title">
+                  <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#e3e8e4] px-4 py-4 sm:px-5">
+                    <div>
+                      <h2 id="screen-candidates-title" className="text-base font-semibold text-[#303632]">本次候选 <span className="ml-1 text-xl tabular-nums">{candidates.length}</span><span className="ml-1 text-sm font-normal text-[#6f7c73]">只</span></h2>
+                      <p className="mt-1 text-sm text-[#6f7c73]">逐只看懂为什么入选，以及接下来等什么</p>
+                    </div>
+                    <p className="text-xs text-[#8a938c]">结果时间 {formatTime(published.finishedAt) || "—"}</p>
+                  </div>
+                  <CandidateList candidates={candidates} showJudgment={showJudgment} onAsk={askCandidate} />
                 </section>
+                <details className="rounded-2xl border border-[#dce0dc] bg-white px-4 py-3 sm:px-5">
+                  <summary className="cursor-pointer text-sm font-medium text-[#59635c]">查看原始候选表</summary>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full border-collapse text-sm">
+                      <thead><tr>{table?.header.map((cell, index) => <th key={index} className="border-b border-[#dce0dc] px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-[#59635c]">{cell || `列 ${index + 1}`}</th>)}</tr></thead>
+                      <tbody>
+                        {table?.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex} className="hover:bg-[#f6f8f6]">
+                            {row.map((cell, cellIndex) => <td key={cellIndex} className="min-w-[88px] max-w-[280px] border-b border-[#edf0ed] px-3 py-2 align-top text-[#202123]">{cell}</td>)}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
               </>
             ) : (
-              <div className="rounded-xl border border-[#dce0dc] bg-white px-4 py-6 text-sm text-[#7a827c]">这次运行没有筛出候选（只有表头的空表）。</div>
+              <div className="rounded-2xl border border-[#dce0dc] bg-white px-4 py-6">
+                <p className="text-sm text-[#7a827c]">{notes.length ? "这次运行没有筛出候选。助手在表里留了以下备注：" : "这次运行没有筛出候选（只有表头的空表）。"}</p>
+                {notes.length ? <ul className="mt-3 space-y-2">{notes.map((note, index) => <li key={index} className="rounded-xl bg-[#f6f8f6] px-3 py-2 text-sm leading-6 text-[#59635c]">{note}</li>)}</ul> : null}
+              </div>
             )}
-            <p className="text-xs leading-relaxed text-[#8a938c]">候选是有证据边界的参考，不是交易指令；「在对话中继续」会把这个方案带进对话，可以逐只追问。</p>
+            <p className="text-xs leading-relaxed text-[#8a938c]">候选仅供研究参考，不是交易指令。「追问」会带上这只股票本次结果中的事实与判断，进入问股后由你确认发送。</p>
           </div>
           <aside className="flex flex-col gap-4">
-            <section className="rounded-xl border border-[#dce0dc] bg-white p-4">
-              <h2 className="text-sm font-semibold text-[#303632]">本次上下文</h2>
-              <p className="mt-2 text-xs leading-relaxed text-[#59635c]">{conditionText}</p>
+            <section className="rounded-2xl border border-[#dce0dc] bg-white p-4 sm:p-5">
+              <h2 className="text-base font-semibold text-[#303632]">本次筛选条件</h2>
+              {params ? (
+                <dl className="mt-3 space-y-3 text-sm">
+                  <ConditionRow label="范围" value={scopeText} />
+                  <ConditionRow label="策略条件" value={params.basis} />
+                  <ConditionRow label="候选上限" value={`${params.limit || "不限"} 只`} />
+                  <ConditionRow label="复核方式" value={params.depth === "facts" ? "快速初筛" : "逐只详细复核"} />
+                  <ConditionRow label="运行" value={task.status === "active" ? `自动 · ${scheduleLabel(task)}` : "手动运行"} />
+                </dl>
+              ) : <p className="mt-2 text-sm leading-relaxed text-[#59635c]">{task.revision.instruction || task.revision.description || "这个方案没有写指令。"}</p>}
               {!params ? <p className="mt-2 text-xs text-[#a86f18]">这个方案不是在选股页建的，没有结构化参数；点「编辑」补全。</p> : null}
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-[#edf0ed] pt-3">
                 <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => appNavigate("/strategies")}>查看策略</button>
                 <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => appNavigate(`/automations/${encodeURIComponent(task.taskId)}`)}>任务设置</button>
               </div>
             </section>
-            <section className="rounded-xl border border-[#dce0dc] bg-white p-4">
-              <h2 className="text-sm font-semibold text-[#303632]">最近运行</h2>
+            <section className="rounded-2xl border border-[#dce0dc] bg-white p-4 sm:p-5">
+              <h2 className="text-base font-semibold text-[#303632]">最近运行</h2>
               <ul className="mt-2 divide-y divide-[#edf0ed] text-xs">
                 {runs.slice(0, 6).map((run) => (
-                  <li key={run.runId} className="flex items-center gap-2 py-2">
+                  <li key={run.runId} className="flex items-center gap-2 py-2.5">
                     <span className="w-14 shrink-0 whitespace-nowrap text-[#8a938c]">{formatTime(run.finishedAt ?? run.startedAt ?? run.claimedAt)}</span>
                     <span className={`shrink-0 ${toneOf(run.status)}`}>{RUN_LABEL[run.status] ?? run.status}</span>
                     <span className="min-w-0 flex-1 truncate text-[#6f7c73]">{run.resultSummary || run.errorMessage || (run.outputAssetId ? "已产出候选表" : "")}</span>
@@ -474,13 +350,69 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
   );
 }
 
-function StatCard({ label, value, unit = "", tone = "" }: { label: string; value: string; unit?: string; tone?: "up" | "down" | "" }) {
+function ConditionRow({ label, value }: { label: string; value: string }) {
+  return <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-2"><dt className="text-[#8a938c]">{label}</dt><dd className="break-words leading-5 text-[#303632]">{value || "—"}</dd></div>;
+}
+
+function CandidateList({ candidates, showJudgment, onAsk }: { candidates: Candidate[]; showJudgment: boolean; onAsk: (candidate: Candidate) => void }) {
+  const gridTemplateColumns = showJudgment
+    ? "minmax(140px,0.9fr) 100px minmax(170px,1.25fr) minmax(110px,0.7fr) minmax(160px,1.1fr) 64px"
+    : "minmax(160px,1fr) 110px minmax(260px,1.8fr) 64px";
   return (
-    <div className="rounded-xl border border-[#dce0dc] bg-white px-3 py-3">
-      <div className="text-xs text-[#6f7c73]">{label}</div>
-      <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === "up" ? "text-[#d64545]" : tone === "down" ? "text-[#2f9e6e]" : "text-[#202123]"}`}>
-        {value}{unit ? <span className="ml-1 text-xs font-normal text-[#8a938c]">{unit}</span> : null}
+    <>
+      <div className="hidden xl:block">
+        <div className="grid items-center gap-3 border-b border-[#edf0ed] bg-[#fafbfa] px-5 py-2.5 text-xs font-medium text-[#7a827c]" style={{ gridTemplateColumns }}>
+          <span>对象</span><span>收盘 / 涨跌</span><span>为什么入选</span>{showJudgment ? <><span>当前判断</span><span>下一步条件</span></> : null}<span>操作</span>
+        </div>
+        <div className="divide-y divide-[#edf0ed]">
+          {candidates.map((candidate, index) => (
+            <div key={`${candidate.code}-${index}`} className="grid items-start gap-3 px-5 py-4 transition hover:bg-[#fafcfa]" style={{ gridTemplateColumns }}>
+              <CandidateObject candidate={candidate} />
+              <CandidatePrice candidate={candidate} />
+              <p className="text-sm leading-6 text-[#303632]">{candidate.rules || "—"}</p>
+              {showJudgment ? <><CandidateVerdict candidate={candidate} /><p className="text-sm leading-6 text-[#303632]">{candidate.next || "—"}</p></> : null}
+              <CandidateAsk candidate={candidate} onAsk={onAsk} />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+      <div className="divide-y divide-[#e3e8e4] xl:hidden">
+        {candidates.map((candidate, index) => (
+          <article key={`${candidate.code}-${index}`} className="px-4 py-5 sm:px-5">
+            <div className="flex items-start justify-between gap-4">
+              <CandidateObject candidate={candidate} />
+              <CandidatePrice candidate={candidate} mobile />
+            </div>
+            <div className="mt-4 rounded-xl bg-[#f6f8f6] px-3 py-3">
+              <p className="text-xs font-medium text-[#7a827c]">为什么入选</p>
+              <p className="mt-1 text-sm leading-6 text-[#303632]">{candidate.rules || "—"}</p>
+            </div>
+            {showJudgment ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div><p className="text-xs font-medium text-[#7a827c]">当前判断</p><div className="mt-1"><CandidateVerdict candidate={candidate} /></div></div>
+                <div><p className="text-xs font-medium text-[#7a827c]">下一步条件</p><p className="mt-1 text-sm leading-6 text-[#303632]">{candidate.next || "—"}</p></div>
+              </div>
+            ) : null}
+            <div className="mt-4 flex justify-end"><CandidateAsk candidate={candidate} onAsk={onAsk} /></div>
+          </article>
+        ))}
+      </div>
+    </>
   );
+}
+
+function CandidateObject({ candidate }: { candidate: Candidate }) {
+  return <div className="min-w-0"><p className="truncate text-[15px] font-semibold text-[#202123]">{candidate.name || candidate.code}</p><p className="mt-1 truncate text-xs text-[#8a938c]">{candidate.code}{candidate.industry ? ` · ${candidate.industry}` : ""}</p></div>;
+}
+
+function CandidatePrice({ candidate, mobile = false }: { candidate: Candidate; mobile?: boolean }) {
+  return <div className={mobile ? "shrink-0 text-right" : ""}><p className="text-sm font-medium tabular-nums text-[#303632]">{candidate.price || "—"}</p><p className={`mt-1 text-sm tabular-nums ${changeTone(candidate.change)}`}>{changeText(candidate.change)}</p></div>;
+}
+
+function CandidateVerdict({ candidate }: { candidate: Candidate }) {
+  return <span className="inline-flex rounded-full bg-[#eef3ee] px-2.5 py-1 text-xs font-medium leading-5 text-[#365b40]">{candidate.verdict || "—"}</span>;
+}
+
+function CandidateAsk({ candidate, onAsk }: { candidate: Candidate; onAsk: (candidate: Candidate) => void }) {
+  return <button type="button" className="btn-ghost inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1 py-1 text-xs text-[#365b40]" aria-label={`追问 ${candidate.name || candidate.code}`} onClick={() => onAsk(candidate)}><MessageCircle size={14} aria-hidden="true" />追问</button>;
 }

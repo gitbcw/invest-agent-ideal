@@ -40,3 +40,38 @@ test("选股任务走 scheduled-screen，普通任务与跨 scope 回落 schedul
   assert.equal(scheme.isScreenTaskName(" 选股 · x"), true);
   assert.equal(scheme.isScreenTaskName("复盘选股结果"), false);
 });
+
+test("选股参数首行解析与 instruments 转换", async () => {
+  const { scheme } = await fixture;
+  assert.deepEqual(scheme.readScreenSchemeHint("普通指令"), null);
+  assert.deepEqual(scheme.readScreenSchemeHint(`${scheme.SCREEN_PARAMS_MARKER}{"v":1,"scope":"holding","strategyId":"m_1"}\n正文`), { scope: "holding", strategyId: "m_1" });
+  assert.deepEqual(scheme.readScreenSchemeHint(`${scheme.SCREEN_PARAMS_MARKER}{bad json`), null);
+  assert.equal(scheme.toQuantInstrument("600519"), "SH600519");
+  assert.equal(scheme.toQuantInstrument("688981"), "SH688981");
+  assert.equal(scheme.toQuantInstrument("000001"), "SZ000001");
+  assert.equal(scheme.toQuantInstrument("300750"), "SZ300750");
+  assert.equal(scheme.toQuantInstrument("430047"), "BJ430047");
+  assert.equal(scheme.toQuantInstrument("920002"), "BJ920002");
+  assert.equal(scheme.toQuantInstrument("abc"), null);
+  assert.equal(scheme.toQuantInstrument("sh600519"), "SH600519");
+});
+
+test("选股范围事实：空清单禁止补位，非空清单给出 instruments", async () => {
+  const { scheme } = await fixture;
+  const empty = scheme.buildScreenUniverseFact("自选股", []);
+  assert.match(empty, /自选股为空/);
+  assert.match(empty, /不要自行挑选/);
+  const fact = scheme.buildScreenUniverseFact("持仓", [{ code: "600519", name: "贵州茅台" }, { code: "000001", name: "平安银行" }, { code: "600519", name: "贵州茅台" }]);
+  assert.match(fact, /共 3 只/);
+  assert.deepEqual(JSON.parse(fact.split("\n")[1].split("：").slice(1).join("：")), ["SH600519", "SZ000001"]);
+});
+
+test("选股任务事实注入：非选股指令返回 null，缺参数标记不注入", async () => {
+  const { scheme } = await fixture;
+  assert.equal(await scheme.buildScreenSchemeFacts({ scope, instruction: "筛选候选" }), null);
+  const fact = await scheme.buildScreenSchemeFacts({ scope, instruction: `${scheme.SCREEN_PARAMS_MARKER}{"v":1,"scope":"custom","scopeText":"沪深300"}\n正文` });
+  assert.equal(fact, null);
+  const missing = await scheme.buildScreenSchemeFacts({ scope, instruction: `${scheme.SCREEN_PARAMS_MARKER}{"v":1,"scope":"watchlist","strategyId":"m_missing"}\n正文` });
+  assert.match(missing ?? "", /选股范围事实/);
+  assert.match(missing ?? "", /已不存在或不可用/);
+});

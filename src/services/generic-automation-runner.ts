@@ -37,6 +37,7 @@ import { classifyTaskError, executionResponseError, type TaskErrorInfo } from ".
 import { describeReviewReportFormat, readReviewReportFormat } from "./user-preferences.js";
 import { hasReviewArtifactPublication } from "./conversation-artifacts.js";
 import { classifyThinkingDepth } from "./thinking-depth-router.js";
+import { buildScreenSchemeFacts, SCREEN_PARAMS_MARKER } from "./screen-scheme.js";
 import {
   appendRowsToXlsxBytes,
   describeSchemaMismatch,
@@ -787,6 +788,11 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
   const marketWatchUniverse = input.task.taskType === MARKET_WATCH_TASK_TYPE
     ? await buildMarketWatchUniverseFact(input.scope)
     : null;
+  // 选股任务（T-836）：范围代码清单与方案指定的策略正文由服务端注入。
+  // 指令首行带选股参数标记的都注入（含 Portal 提交前的「选股预检」任务，它的任务名不以「选股」开头）。
+  const screenSchemeFacts = input.task.revision.instruction.trimStart().startsWith(SCREEN_PARAMS_MARKER)
+    ? await buildScreenSchemeFacts({ scope: input.scope, instruction: input.task.revision.instruction })
+    : null;
   // 报告格式偏好（owner 2026-10-12）：复盘任务注入当前用户对该类复盘的格式偏好，
   // 使存量迁移任务（revision 指令冻结为旧文本）也能感知偏好并按其生成报告。
   const reviewFormatPrompt = reviewTarget
@@ -815,6 +821,7 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
         `任务说明：${input.task.revision.instruction}`,
         "结果必须严格围绕任务说明的主题和范围；不要为了填满结果扩展到无关的泛行业内容。若可用资料与任务主题不一致或只能部分覆盖，必须在 summary 中明确标记“部分符合/需要复核”，不要把偏题内容当作完整成功结果。",
         ...(marketWatchUniverse ? [marketWatchUniverse] : []),
+        ...(screenSchemeFacts ? [screenSchemeFacts] : []),
         `本次输出策略（明确格式和文件名必须严格遵守）：${JSON.stringify(input.task.revision.output)}。`,
         `本次绑定文件（任务对象，不得用全局文件列表替换）：${JSON.stringify(input.inputs.map((item, index) => ({ assetId: item.descriptor.assetId, versionId: item.descriptor.versionId, stagedPath: `inputs/${index + 1}-${item.descriptor.fileName}`, fileName: item.descriptor.fileName, mimeType: item.descriptor.mimeType, format: item.descriptor.format })))}。`,
         `可更新目标（仅这些文件允许 operation='update'）：${JSON.stringify(input.writableTargets)}。`,
