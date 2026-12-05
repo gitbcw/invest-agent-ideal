@@ -35,6 +35,7 @@ import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fix
 import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
+import { mockReviewStore } from "./review-methods";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
@@ -315,6 +316,39 @@ export class MockConnector {
           break;
         }
         this.sendResponse(env.type, env.requestId, detail);
+        break;
+      }
+      // 复盘方法与结果（T-837）：只读，数据来自 mockReviewStore。
+      case PORTAL_TYPES.REVIEW_METHODS_LIST:
+        this.sendResponse(env.type, env.requestId, { methods: mockReviewStore().methods });
+        break;
+      case PORTAL_TYPES.REVIEW_METHOD_GET: {
+        const method = mockReviewStore().get((env.payload as { methodId?: string })?.methodId ?? "");
+        if (!method) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "REVIEW_METHOD_NOT_FOUND", message: "复盘方法不存在", retryable: false });
+          break;
+        }
+        this.sendResponse(env.type, env.requestId, method);
+        break;
+      }
+      case PORTAL_TYPES.REVIEW_RESULT_GET: {
+        const payload = env.payload as { methodId?: string; periodKey?: string };
+        const result = mockReviewStore().result(payload.methodId ?? "", payload.periodKey ?? null);
+        if (!result) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "REVIEW_RESULT_NOT_FOUND", message: "这个周期还没有复盘结果", retryable: false });
+          break;
+        }
+        this.sendResponse(env.type, env.requestId, result);
+        break;
+      }
+      case PORTAL_TYPES.REVIEW_SERIES_GET: {
+        const payload = env.payload as { methodId?: string; itemId?: string; metric?: string; entities?: string[] };
+        const series = mockReviewStore().series(payload.methodId ?? "", payload.itemId ?? "", payload.metric ?? "", payload.entities);
+        if (!series) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "REVIEW_SERIES_NOT_FOUND", message: "没有这列的走势", retryable: false });
+          break;
+        }
+        this.sendResponse(env.type, env.requestId, series);
         break;
       }
       case PORTAL_TYPES.BACKTEST_RUNS_LIST: {

@@ -41,17 +41,17 @@ The read-only Portal boundary is not an AI filesystem security boundary. Codex A
 - 复盘：主导航「复盘」即既有 `/review`。
 - 导航与首页依赖真实连接器：mock connector 不应答 `attention.list` 与 `automation.runs.list`，这两块在 mock 环境下不会返回，验证需用真实连接器或浏览器夹具。
 
-## Review View (T-823)
+## Review View (T-837，2026-12-05 重做)
 
-`/review` 是复盘工作簿的只读图表视图。工作簿是唯一事实源，页面是它的派生读模型，不写任何数据，也不替用户改投资口径。
+`/review` 是复盘方法的结果页。复盘方法是用户资产：在对话里由 Agent 起草成契约、用户确认一次后冻结并绑定定时运行；运行时 Agent 按契约回答，结果落运行时数据库。页面是结果的只读派生视图，不写任何数据，也不计算任何复盘口径。设计与裁决见 [review-method-design.md](./review-method-design.md)。
 
-- 入口：主导航「复盘」→ `/review`（2026-12-04 用户裁决恢复入口；此前按 2026-12-01 裁决隐藏）；路由 `/review` 不变，桌面与手机同一路由，手机上页面自带返回对话的入口（非聊天页的侧栏在 640px 以下隐藏）。
-- 可出图的表：update 模式且目标为 xlsx 的自动化任务，连同它全部月度工作簿（通过资产版本的 `task_id` 发现，加上当前绑定的目标）。其他用户的任务与工作簿不可见。
-- 数据语义见 [user-portal-protocol.md](./user-portal-protocol.md) 的 Review Table Contract：列角色按表头推断；布局不一致的行只还原日期、名称、涨跌幅并打标，其余留空；跨月重复只留一行。
-- 页面：时间范围按交易日计（近5日 / 近10日 / 近1月 / 近3月 / 全部）、指标切换；当日排行（可前后切换交易日）、行业趋势（最多 6 个行业叠加）、行业×日期热度；点任一条 / 点 / 格打开明细面板，按需再取该行文本列。地址栏同步 `task`、`range`、`metric`、`date`、`industry`，可深链分享。
-- 「数据说明」如实列出覆盖的行与交易日、每类质量问题及代表日期、工作簿清单、去重与名称归并情况。
-- 图表用 Apache ECharts，按需引入并独立成懒加载分包（`/review` 首屏 JS 约 110 kB，分包 gzip 后约 227 kB），不进聊天页；图表包裹层使用独立层叠上下文，悬浮提示不得压过明细面板。
-- 验证：`apps/portal` 下 `npm run acceptance:review-browser`（mock connector，真实 Chrome）覆盖 390×844、768×1024、1440×900、视口实时变化、深链、下钻与接口鉴权。
+- 入口：主导航「复盘」→ `/review`；二级栏是当前用户的复盘方法列表（名称、周期、已积累的期数）。
+- 数据只来自四个只读命令（`review.methods.list / review.method.get / review.result.get / review.series.get`，契约见 [user-portal-protocol.md](./user-portal-protocol.md)）；scope 一律来自注册连接器。
+- 布局由契约推导，不逐个方法手写：结论卡 → 指标卡 → 图区 → 验证条件 → 明细 → 正文 → 数据说明。趋势、排行、热度是同一张表的三个看法；从属表与挂载的条目只在下钻面板里出现。
+- 交互：周期前后切换（地址栏 `method` 选中方法）；点图表或验证条目选中一个对象，页面滚到明细并展开该对象的面板；「立即复盘」触发方法绑定的运行任务，「暂停 / 开启定时」切换该任务状态；「新建方法」「修改方法」带预填问题进问股。换图表类型、换指标只存本机的展示偏好（localStorage，按方法隔离），不改方法契约。
+- 口径：没有取到的数字显示为「—」，不补位、不估算；带状态的条目没有状态时显示「未跟踪」；趋势图默认只画本期数值最大的 6 个对象，被选中的对象一定在画面里。有正有负的数值红涨绿跌，全同号时用单一颜色；状态色来自契约（命中绿、证伪红、未决琥珀）。
+- 图表用 Apache ECharts，懒加载分包，不进聊天页；色标竖放在右侧，不压横轴。
+- 2026-12-01 上线的工作簿读模型（T-823，`review.tables.list / review.table.get / review.row.get` 与 `/api/review-tables`）不再被页面使用，保留待退役。
 
 ## Backtest Report View (T-832)
 

@@ -112,6 +112,9 @@ export type PortalErrorCode =
   | "STATE_CANDIDATE_NOT_FOUND"
   | "REVIEW_TABLE_NOT_FOUND"
   | "REVIEW_ROW_NOT_FOUND"
+  | "REVIEW_RESULT_NOT_FOUND"
+  | "REVIEW_SERIES_NOT_FOUND"
+  | "REVIEW_METHOD_NOT_FOUND"
   | "BACKTEST_REPORT_NOT_FOUND"
   | "AUTOMATION_BATCH_INVALID"
   | "AUTOMATION_INVALID_CURSOR"
@@ -255,6 +258,13 @@ export const PORTAL_TYPES = {
   REVIEW_TABLES_LIST: "review.tables.list",
   REVIEW_TABLE_GET: "review.table.get",
   REVIEW_ROW_GET: "review.row.get",
+  // Review methods and structured results (T-837, 2026-12-05): read-only views of
+  // method contracts and their persisted results. Scope always comes from the
+  // registered connector; payloads carry no scope fields.
+  REVIEW_METHODS_LIST: "review.methods.list",
+  REVIEW_METHOD_GET: "review.method.get",
+  REVIEW_RESULT_GET: "review.result.get",
+  REVIEW_SERIES_GET: "review.series.get",
   // Backtest report view (T-832): read-only terminal-state data for an
   // artifact-bound backtest run, keyed by the conversation artifact id.
   BACKTEST_REPORT_GET: "backtest.report.view",

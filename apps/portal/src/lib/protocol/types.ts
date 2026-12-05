@@ -897,6 +897,136 @@ export interface ReviewTablesListResult {
   tables: ReviewTableSummary[];
 }
 
+
+// ─── 复盘方法与结果（T-837，2026-12-05）───
+// 复盘方法是用户资产：契约按版本冻结，结果按「方法 + 周期」归档。Portal 只读，
+// 布局由契约推导，页面不计算任何复盘口径。
+
+export type ReviewShape = "table" | "entries" | "text";
+
+export interface ReviewColumnSpec {
+  key: string;
+  label: string;
+  type: "number" | "text";
+  unit: string | null;
+}
+
+export interface ReviewTableSpec {
+  entityKey: string[];
+  dateKey: string | null;
+  columns: ReviewColumnSpec[];
+  parent: string | null;
+}
+
+export interface ReviewEntriesSpec {
+  fields: string[];
+  /** 第一个是初始（未决）状态；没有状态时为 null。 */
+  statuses: string[] | null;
+  hit: string | null;
+  miss: string | null;
+  verify: { when: string; by: string } | null;
+  attachTo: string | null;
+}
+
+export interface ReviewItem {
+  itemId: string;
+  question: string;
+  shape: ReviewShape;
+  table: ReviewTableSpec | null;
+  entries: ReviewEntriesSpec | null;
+  conclusion: boolean;
+  display: { component: string };
+}
+
+export interface ReviewMethodContract {
+  schemaVersion: 1;
+  name: string;
+  scope: string;
+  schedule: { frequency: "trading_days" | "daily" | "weekly" | "monthly"; time: string };
+  items: ReviewItem[];
+  unknowns: string[];
+}
+
+export interface ReviewMethodSummary {
+  methodId: string;
+  name: string;
+  status: string;
+  version: number;
+  schedule: ReviewMethodContract["schedule"];
+  scopeBrief: string;
+  items: Array<{ itemId: string; shape: ReviewShape; question: string; conclusion: boolean }>;
+  periods: number;
+  latestPeriod: string | null;
+  latestResultAt: string | null;
+}
+
+export interface ReviewMethodsListResult {
+  methods: ReviewMethodSummary[];
+}
+
+export interface ReviewMethodGetResult {
+  method: { methodId: string; name: string; status: string; version: number; taskId: string | null };
+  contract: ReviewMethodContract;
+  frozenAt: string;
+  /** 已有结果的周期键，新的在前。 */
+  periods: string[];
+}
+
+export interface ReviewTableRow {
+  entity: Record<string, string>;
+  date: string | null;
+  values: Record<string, number | null>;
+  texts: Record<string, string>;
+}
+
+export interface ReviewResultEntry {
+  id: string;
+  fields: Record<string, string>;
+  status: string | null;
+  date: string | null;
+  verifiedAt: string | null;
+  note: string | null;
+}
+
+export interface ReviewResultItem {
+  itemId: string;
+  rows: ReviewTableRow[];
+  entries: ReviewResultEntry[];
+  text: string | null;
+}
+
+export interface ReviewStatusSummary {
+  itemId: string;
+  byStatus: Array<{ status: string | null; count: number }>;
+  hit: number;
+  miss: number;
+}
+
+export interface ReviewResultView {
+  methodId: string;
+  name: string;
+  version: number;
+  periodKey: string;
+  status: string;
+  asOf: string;
+  note: string | null;
+  periods: string[];
+  items: ReviewResultItem[];
+  statusSummary: ReviewStatusSummary[];
+  /** 结论里写明的行动状态；没有就是 null。 */
+  actionState: string | null;
+}
+
+export interface ReviewSeries {
+  itemId: string;
+  metric: string;
+  label: string;
+  unit: string | null;
+  dates: string[];
+  series: Array<{ entity: string; points: Array<{ date: string; value: number | null }> }>;
+  truncated: boolean;
+}
+
 export type RegisterEnvelope = PortalEnvelope<ConnectorRegisterPayload>;
 export type RegisterResponse = PortalResponse<ConnectorRegisterResult>;
 export type HeartbeatEnvelope = PortalEnvelope<ConnectorHeartbeatPayload>;

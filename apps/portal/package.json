@@ -12,7 +12,6 @@
     "acceptance:browser": "npx tsx scripts/acceptance-browser.mts",
     "acceptance:auto-open-browser": "npx tsx scripts/acceptance-auto-open-browser.mts",
     "acceptance:assets-browser": "npx tsx scripts/acceptance-assets-browser.mts",
-    "acceptance:review-browser": "npx tsx scripts/acceptance-review-browser.mts",
     "start": "tsx server.ts",
     "seed": "tsx scripts/seed.ts",
     "reset:test-state": "tsx scripts/reset-test-state.ts",
