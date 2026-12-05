@@ -7,7 +7,7 @@ import type { AutomationTask } from "@/lib/protocol";
 import { createAutomation, deleteAutomation, updateAutomation, activateAutomation, runAutomationNow } from "@/components/automation/api";
 import {
   buildScreenInstruction, buildScreenPrecheckInstruction, DEFAULT_SCREEN_PARAMS, parseScreenPrecheck, readScreenDefaults, readScreenParams,
-  SCREEN_OUTPUT, SCREEN_SCOPE_LABEL, screenPrecheckTaskName, screenTaskName,
+  SCREEN_EXAMPLES, SCREEN_OUTPUT, SCREEN_SCOPE_LABEL, screenPrecheckTaskName, screenTaskName,
   type ScreenPrecheckResult, type ScreenSchemeDefaults, type ScreenSchemeParams,
 } from "@/lib/screen-scheme";
 import { SCREEN_TASK_NAME_PREFIX } from "@/lib/screen-scheme";
@@ -103,6 +103,12 @@ export function ScreenSchemeForm({ task, mode, onSaved, onCancel }: { task: Auto
     setHydratedTask(true);
   }, [creating, task, hydratedTask]);
 
+  function applyExample(example: (typeof SCREEN_EXAMPLES)[number]) {
+    const next = example.build(strategies?.find((item) => item.isPrimary) ?? null);
+    setParams(next);
+    setStrategyPick(next.strategyId || CUSTOM_STRATEGY);
+  }
+
   function pickStrategy(value: string) {
     setStrategyPick(value);
     const picked = options.find((item) => item.strategyId === value);
@@ -196,6 +202,18 @@ export function ScreenSchemeForm({ task, mode, onSaved, onCancel }: { task: Auto
           <h1 className="text-base font-semibold">{task ? "编辑选股方案" : "新建选股方案"}</h1>
           <p className="mt-1 text-sm text-[#6f7c73]">选三步，再补一句话。策略是长期纪律，方案是这次按哪条策略、在哪个范围里筛一次；同一条策略可以建多个方案。</p>
         </header>
+        {!task && defaultsApplied ? (
+          <div className="rounded-xl border border-dashed border-[#cfd6d0] bg-[#f7f8f7] p-3">
+            <p className="text-xs font-medium text-[#343b36]">第一次配？点一个示例填入，再按自己的情况改</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {SCREEN_EXAMPLES.map((example) => (
+                <button key={example.exampleId} type="button" title={example.detail} className="rounded-full border border-[#dce0dc] bg-white px-3 py-1 text-xs text-[#343b36] transition hover:border-[#365b40] hover:text-[#202123]" onClick={() => applyExample(example)}>
+                  {example.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <Step index={1} title="在哪里选">
           <div role="radiogroup" aria-label="范围" className="grid grid-cols-2 gap-2">

@@ -964,6 +964,27 @@ export interface ReviewMethodsListResult {
   methods: ReviewMethodSummary[];
 }
 
+/** 预置的复盘模板：一份契约加给用户看的说明。 */
+export interface ReviewPreset {
+  presetId: string;
+  name: string;
+  audience: string;
+  contract: ReviewMethodContract;
+}
+
+export interface ReviewPresetsListResult {
+  presets: ReviewPreset[];
+}
+
+/** 采用模板的结果。同一模板重复采用返回已有方法（created 为 false）。 */
+export interface ReviewPresetAdoptResult {
+  methodId: string;
+  taskId: string;
+  created: boolean;
+  runId: string | null;
+  runError: string | null;
+}
+
 export interface ReviewMethodGetResult {
   method: { methodId: string; name: string; status: string; version: number; taskId: string | null };
   contract: ReviewMethodContract;

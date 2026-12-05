@@ -265,6 +265,8 @@ export const PORTAL_TYPES = {
   REVIEW_METHOD_GET: "review.method.get",
   REVIEW_RESULT_GET: "review.result.get",
   REVIEW_SERIES_GET: "review.series.get",
+  REVIEW_PRESETS_LIST: "review.presets.list",
+  REVIEW_PRESET_ADOPT: "review.preset.adopt",
   // Backtest report view (T-832): read-only terminal-state data for an
   // artifact-bound backtest run, keyed by the conversation artifact id.
   BACKTEST_REPORT_GET: "backtest.report.view",

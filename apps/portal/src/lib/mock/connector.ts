@@ -36,6 +36,7 @@ import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
 import { mockReviewStore } from "./review-methods";
+import { MOCK_REVIEW_PRESETS } from "./review-presets";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
@@ -349,6 +350,22 @@ export class MockConnector {
           break;
         }
         this.sendResponse(env.type, env.requestId, series);
+        break;
+      }
+      // 复盘模板：采用后把方法加进 mock 列表；演示环境不真的运行。
+      case PORTAL_TYPES.REVIEW_PRESETS_LIST:
+        this.sendResponse(env.type, env.requestId, { presets: MOCK_REVIEW_PRESETS });
+        break;
+      case PORTAL_TYPES.REVIEW_PRESET_ADOPT: {
+        const payload = env.payload as { presetId?: string };
+        const preset = MOCK_REVIEW_PRESETS.find((item) => item.presetId === payload.presetId);
+        if (!preset) {
+          this.sendErrorResponse(env.type, env.requestId, { code: "INVALID_REQUEST", message: "未知的复盘模板", retryable: false });
+          break;
+        }
+        const methodId = `rvm_preset_${preset.presetId}`;
+        mockReviewStore().adopt(preset, methodId);
+        this.sendResponse(env.type, env.requestId, { methodId, taskId: null, created: true, runId: null, runError: null });
         break;
       }
       case PORTAL_TYPES.BACKTEST_RUNS_LIST: {

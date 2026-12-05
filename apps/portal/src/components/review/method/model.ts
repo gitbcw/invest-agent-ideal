@@ -257,7 +257,9 @@ export function childTitle(parent: ReviewItem, child: ReviewItem): string {
     return labels.join(" / ") || child.itemId;
   }
   const parentLabels = new Set((parent.table?.columns ?? []).filter((column) => parentKeys.has(column.key)).map((column) => column.label));
-  return (child.entries?.fields ?? []).filter((field) => !parentLabels.has(field))[0] ?? child.itemId;
+  // 挂载的条目：第一个字段是用来对上父对象的键（与实体列同名时已被排除，否则也跳过），标题取它之后那个字段。
+  const fields = (child.entries?.fields ?? []).filter((field) => !parentLabels.has(field));
+  return fields[child.entries?.attachTo ? 1 : 0] ?? fields[0] ?? child.itemId;
 }
 
 /** 下钻面板里各小节的标题：从属项的短标签彼此重名时（两个都叫「公司」），改用它的问题前半句。 */

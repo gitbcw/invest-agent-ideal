@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   buildScreenInstruction, buildScreenPrecheckInstruction, DEFAULT_SCREEN_PARAMS, parseScreenPrecheck, readScreenDefaults, readScreenParams,
-  SCREEN_PARAMS_MARKER, SCREEN_PRECHECK_SECTIONS,
+  SCREEN_EXAMPLES, SCREEN_PARAMS_MARKER, SCREEN_PRECHECK_SECTIONS,
 } from "../src/lib/screen-scheme";
 
 test("选股参数往返：策略 id 与补充条件随首行保存，旧指令缺这两项时读成空串", () => {
@@ -63,4 +63,17 @@ test("screenColumnIndex：表头对不上时按固定列顺序", async () => {
   assert.equal(screenColumnIndex(["代码", "名称"], "名称", 1), 1);
   assert.equal(screenColumnIndex(["A", "B"], "名称", 1), 1);
   assert.equal(SCREEN_COLUMNS.length, 8);
+});
+
+test("选股示例都能填出合法的方案参数，且指令可读回", () => {
+  for (const example of SCREEN_EXAMPLES) {
+    const withPrimary = example.build({ strategyId: "stg_a", name: "趋势跟随" });
+    assert.ok(withPrimary.title.length <= 40);
+    assert.deepEqual(readScreenParams(buildScreenInstruction(withPrimary))?.scope, withPrimary.scope);
+    if (withPrimary.strategyId) assert.equal(withPrimary.basis, "策略：趋势跟随");
+    const withoutPrimary = example.build(null);
+    assert.equal(withoutPrimary.strategyId, "");
+    assert.ok(withoutPrimary.basis.length > 0, example.exampleId);
+  }
+  assert.equal(new Set(SCREEN_EXAMPLES.map((example) => example.exampleId)).size, SCREEN_EXAMPLES.length);
 });

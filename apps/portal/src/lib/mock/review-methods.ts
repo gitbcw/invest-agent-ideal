@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
+import { statusSummary, toReviewResultItems } from "../review-view";
 
 import type {
-  ReviewColumnSpec, ReviewMethodContract, ReviewMethodGetResult, ReviewMethodSummary, ReviewResultEntry,
-  ReviewResultItem, ReviewResultView, ReviewSeries, ReviewStatusSummary, ReviewTableRow,
+  ReviewMethodContract, ReviewPreset, ReviewMethodGetResult, ReviewMethodSummary, ReviewResultItem, ReviewResultView, ReviewSeries,
 } from "@/lib/protocol";
 
 /**
@@ -23,77 +23,15 @@ export interface ReviewFixture {
 
 const ACTION_STATES = ["准备行动", "继续观察", "暂不处理"];
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : value === undefined || value === null ? "" : String(value);
-}
-
-function toNumber(value: unknown): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number(value.replace(/[,，\s]/g, ""));
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-/** 原始结果（review.result.save 的入参形状）→ 页面读的形状。不做任何计算，只搬运与分列。 */
-export function toReviewResultItems(contract: ReviewMethodContract, raw: ReviewFixturePeriod["items"]): ReviewResultItem[] {
-  return contract.items.map((item): ReviewResultItem => {
-    const source = raw.find((candidate) => candidate.itemId === item.itemId);
-    if (item.shape === "table" && item.table) {
-      const columns = item.table.columns;
-      const dataColumns = columns.filter((column) => !item.table!.entityKey.includes(column.key));
-      const rows: ReviewTableRow[] = (source?.rows ?? []).map((row) => ({
-        entity: Object.fromEntries(item.table!.entityKey.map((key) => [key, text(row[key])])),
-        date: item.table!.dateKey ? text(row[item.table!.dateKey]) || null : null,
-        values: Object.fromEntries(dataColumns.filter((column) => column.type === "number").map((column) => [column.key, toNumber(row[column.key])])),
-        texts: Object.fromEntries(dataColumns.filter((column) => column.type === "text").map((column) => [column.key, text(row[column.key])])),
-      }));
-      return { itemId: item.itemId, rows, entries: [], text: null };
-    }
-    if (item.shape === "entries" && item.entries) {
-      const entries: ReviewResultEntry[] = (source?.entries ?? []).map((entry) => {
-        const fields = entry.fields !== undefined && entry.fields !== null && typeof entry.fields === "object"
-          ? entry.fields as Record<string, unknown>
-          : entry;
-        return {
-          id: text(entry.id),
-          fields: Object.fromEntries(item.entries!.fields.map((field) => [field, text(fields[field])])),
-          status: text(entry.status) || null,
-          date: text(entry.date) || null,
-          verifiedAt: text(entry.verifiedAt) || null,
-          note: text(entry.note) || null,
-        };
-      });
-      return { itemId: item.itemId, rows: [], entries, text: null };
-    }
-    return { itemId: item.itemId, rows: [], entries: [], text: typeof source?.text === "string" ? source.text : null };
-  });
-}
-
-function statusSummary(contract: ReviewMethodContract, items: ReviewResultItem[]): ReviewStatusSummary[] {
-  return contract.items.flatMap((item) => {
-    if (!item.entries?.statuses) return [];
-    const entries = items.find((candidate) => candidate.itemId === item.itemId)?.entries ?? [];
-    const counts = new Map<string | null, number>();
-    for (const entry of entries) counts.set(entry.status, (counts.get(entry.status) ?? 0) + 1);
-    return [{
-      itemId: item.itemId,
-      byStatus: [
-        ...item.entries.statuses.map((status) => ({ status, count: counts.get(status) ?? 0 })),
-        ...(counts.has(null) ? [{ status: null, count: counts.get(null) ?? 0 }] : []),
-      ],
-      hit: entries.filter((entry) => entry.status === item.entries!.hit).length,
-      miss: entries.filter((entry) => entry.status === item.entries!.miss).length,
-    }];
-  });
-}
+export { toReviewResultItems } from "../review-view";
 
 export interface MockReviewStore {
   methods: ReviewMethodSummary[];
   get(methodId: string): ReviewMethodGetResult | null;
   result(methodId: string, periodKey?: string | null): ReviewResultView | null;
   series(methodId: string, itemId: string, metric: string, entities?: string[]): ReviewSeries | null;
+  /** 演示里采用的模板：进方法列表，没有结果。 */
+  adopt(preset: ReviewPreset, methodId: string): void;
 }
 
 // ─── 内置样例：固定种子的 20 个交易日 ───
@@ -229,19 +167,39 @@ function buildStore(): MockReviewStore {
     };
   };
   const latest = fixture.periods.at(-1);
+  const summaryList: ReviewMethodSummary[] = [];
   const summary: ReviewMethodSummary = {
     methodId, name: fixture.contract.name, status: "active", version: 1, schedule: fixture.contract.schedule,
     scopeBrief: fixture.contract.scope.slice(0, 120),
     items: fixture.contract.items.map((item) => ({ itemId: item.itemId, shape: item.shape, question: item.question, conclusion: item.conclusion })),
     periods: fixture.periods.length, latestPeriod: latest?.periodKey ?? null, latestResultAt: null,
   };
+  summaryList.push(summary);
+  const adopted = new Map<string, ReviewPreset>();
   return {
     methods: [summary],
-    get: (id) => id === methodId ? {
-      method: { methodId, name: fixture.contract.name, status: "active", version: 1, taskId: null },
-      contract: fixture.contract, frozenAt: "2026-12-05T00:00:00.000Z",
-      periods: fixture.periods.map((period) => period.periodKey).sort().reverse(),
-    } : null,
+    adopt: (preset, id) => {
+      if (adopted.has(id)) return;
+      adopted.set(id, preset);
+      const item: ReviewMethodSummary = {
+        methodId: id, name: preset.name, status: "active", version: 1, schedule: preset.contract.schedule, scopeBrief: preset.contract.scope.slice(0, 120),
+        items: preset.contract.items.map((entry) => ({ itemId: entry.itemId, shape: entry.shape, question: entry.question, conclusion: entry.conclusion })),
+        periods: 0, latestPeriod: null, latestResultAt: null,
+      };
+      // methods 以最新在前排列。
+      summaryList.unshift(item);
+    },
+    get: (id) => {
+      const preset = adopted.get(id);
+      if (preset) {
+        return { method: { methodId: id, name: preset.name, status: "active", version: 1, taskId: null }, contract: preset.contract, frozenAt: "", periods: [] };
+      }
+      return id === methodId ? {
+        method: { methodId, name: fixture.contract.name, status: "active", version: 1, taskId: null },
+        contract: fixture.contract, frozenAt: "2026-12-05T00:00:00.000Z",
+        periods: fixture.periods.map((period) => period.periodKey).sort().reverse(),
+      } : null;
+    },
     result: (id, periodKey) => {
       if (id !== methodId) return null;
       const period = periodKey ? fixture.periods.find((item) => item.periodKey === periodKey) : latest;

@@ -46,6 +46,38 @@ export const DEFAULT_SCREEN_PARAMS: ScreenSchemeParams = {
   strategyId: "", supplement: "",
 };
 
+/** 选股示例：不知道怎么配时，点一个把表单填好，再按自己的情况改。条件口径只是示例原话，提交前仍由助手预检。 */
+export interface ScreenExample {
+  exampleId: string;
+  label: string;
+  detail: string;
+  build: (primary: { strategyId: string; name: string } | null) => ScreenSchemeParams;
+}
+
+export const SCREEN_EXAMPLES: ScreenExample[] = [
+  {
+    exampleId: "watchlist-primary", label: "从自选按主策略选 5 只", detail: "最常见：在自己的自选里，按主策略挑出值得看的几只",
+    build: (primary) => ({
+      ...DEFAULT_SCREEN_PARAMS, title: "自选里按主策略选 5 只", scope: "watchlist", limit: 5, depth: "verdict",
+      strategyId: primary?.strategyId ?? "", basis: primary ? `策略：${primary.name}` : DEFAULT_SCREEN_PARAMS.basis,
+    }),
+  },
+  {
+    exampleId: "market-prescan", label: "全市场初筛前 10", detail: "不限范围，按量价粗筛，每天收盘后跑一次",
+    build: () => ({
+      ...DEFAULT_SCREEN_PARAMS, title: "全市场初筛前 10", scope: "custom", scopeText: "全市场", limit: 10, depth: "facts",
+      strategyId: "", basis: "成交额与涨幅居前，量比大于 1.5，排除 ST 与停牌", schedule: "daily", time: "15:30",
+    }),
+  },
+  {
+    exampleId: "holding-check", label: "持仓快速复核", detail: "不选新股，只看持仓今天有没有需要处理的",
+    build: () => ({
+      ...DEFAULT_SCREEN_PARAMS, title: "持仓快速复核", scope: "holding", limit: 0, depth: "verdict",
+      strategyId: "", basis: "列出今天的涨跌与公告，逐只判断有没有需要处理的变化", schedule: "daily", time: "15:30",
+    }),
+  },
+];
+
 /** 方案里哪些字段算「用户的默认值」：新建下一个方案时沿用，方案名与补充条件除外。 */
 export type ScreenSchemeDefaults = Omit<ScreenSchemeParams, "v" | "title" | "supplement">;
 

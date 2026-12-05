@@ -117,7 +117,7 @@ export function ScreenLibrary() {
           ) : error ? (
             <div className="px-2 py-3 text-xs text-[#a2343a]">{error}</div>
           ) : visible.length === 0 ? (
-            <p className="px-2 py-3 text-xs leading-relaxed text-[#7a827c]">还没有选股方案。新建一个，配好范围和条件，助手会按它选股。</p>
+            <p className="px-2 py-3 text-xs leading-relaxed text-[#7a827c]">还没有选股方案。新建时可以先点一个示例，再按自己的情况改。</p>
           ) : (
             <>
               {active.length ? <div className="flex items-center justify-between px-2 pb-1 pt-2 text-xs text-[#343b36]">自动运行<span className="text-[#8a918d]">{active.length}</span></div> : null}
@@ -159,7 +159,7 @@ export function ScreenLibrary() {
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             <h1 className="text-base font-semibold">选股</h1>
             <p className="mt-1 max-w-md text-sm leading-relaxed text-[#6f7c73]">
-              {loading ? "正在加载选股方案…" : error ? error : "这里只配置范围、条件和运行时间，选股由助手完成；每次的候选表在这里看。"}
+              {loading ? "正在加载选股方案…" : error ? error : "这里只配置范围、条件和运行时间，选股由助手完成；每次的候选表在这里看。第一次配，新建时有示例可以点。"}
             </p>
             <button type="button" className="btn-primary mt-4 px-3 py-1.5 text-xs" onClick={() => appNavigate("/screen?task=new&edit=1")}>
               <Plus size={14} aria-hidden="true" />新建选股方案

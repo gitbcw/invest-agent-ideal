@@ -92,6 +92,8 @@ interface PresetTaskTemplate {
 3. **文案包边界** ✅ 已裁决：copyPack v1 仅允许"追加段"，不可覆盖系统默认任务 prompt 的任意部分
 4. **预设的发现面** ⏸ 维持挂起：属 G21 后续 Portal 设计（基线 §12 工程项 E9），届时一并考虑
 
+复盘方法也按同一原则提供了预置模板（2026-12-05）：模板只是预置的契约，用户在 `/review` 的「从模板开始」里看样例、自己选用；见 [review-method-design.md §9.1](./review-method-design.md)。
+
 ## 7. 实施依赖顺序
 
 1. D3 任务化先行（review/market-watch 成为合法 taskType + schedule 补 monthly/windows）

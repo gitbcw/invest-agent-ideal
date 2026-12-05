@@ -6,11 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Play, X } from "lucide-react";
 
 import type {
-  ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewMethodGetResult, ReviewMethodSummary, ReviewResultEntry,
-  ReviewResultView, ReviewSeries, ReviewTableRow,
+  ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewMethodGetResult, ReviewMethodSummary, ReviewPreset, ReviewPresetAdoptResult,
+  ReviewResultEntry, ReviewResultView, ReviewSeries, ReviewTableRow,
 } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { activateAutomation, pauseAutomation, runAutomationNow } from "@/components/automation/api";
+import { buildSampleStore } from "@/components/review/method/sample";
 import { useAppNavigate } from "@/lib/app-navigation";
 import {
   REVIEW_FREQUENCY_LABEL, STATUS_NULL_LABEL, deriveLayout, entityLabel, formatNumber, headlineMetric, metricCards,
@@ -52,6 +53,13 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
     const timer = window.setTimeout(() => reject(new Error("请求超时")), REQUEST_TIMEOUT_MS);
     promise.then((value) => { window.clearTimeout(timer); resolve(value); }, (cause) => { window.clearTimeout(timer); reject(cause); });
   });
+}
+
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = (await response.json().catch(() => null)) as { ok?: boolean; data?: T; error?: { message?: string } } | null;
+  if (!data?.ok) throw new Error(data?.error?.message || "操作失败");
+  return data.data as T;
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -323,6 +331,48 @@ function EntityPanel({ label, item, view, layout, textColumns, children, onClose
   );
 }
 
+/** 模板卡：适合谁、每期回答什么。点开看样例结果。 */
+function PresetCard({ preset, onOpen }: { preset: ReviewPreset; onOpen: () => void }) {
+  const questions = preset.contract.items.filter((item) => !item.conclusion && !(item.table?.parent ?? item.entries?.attachTo));
+  return (
+    <button type="button" onClick={onOpen} className="flex flex-col rounded-xl border border-[#dce0dc] bg-white p-4 text-left transition hover:border-[#365b40] hover:bg-[#f7faf8]">
+      <span className="text-sm font-semibold text-[#1f2320]">{preset.name}</span>
+      <span className="mt-1 text-xs leading-relaxed text-[#6f7c73]">{preset.audience}</span>
+      <span className="mt-3 text-[11px] font-medium tracking-wide text-[#8a918d]">每期回答</span>
+      <ul className="mt-1 space-y-1">
+        {questions.map((item) => (
+          <li key={item.itemId} className="text-xs leading-relaxed text-[#343b36]"><span className="mr-1.5 text-[#365b40]">·</span>{item.question.replace(/；.*$/, "").slice(0, 40)}</li>
+        ))}
+      </ul>
+      <span className="mt-3 text-xs text-[#365b40]">{REVIEW_FREQUENCY_LABEL[preset.contract.schedule.frequency]} {preset.contract.schedule.time} · 看样例结果 ›</span>
+    </button>
+  );
+}
+
+/** 没有方法时的起点：模板，或者让助手照着你的做法起草。 */
+function TemplateGallery({ presets, onOpen }: { presets: ReviewPreset[]; onOpen: (preset: ReviewPreset | null) => void }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[860px] flex-col gap-4 px-4 py-8 sm:px-6">
+      <div>
+        <h1 className="text-base font-semibold">从模板开始</h1>
+        <p className="mt-1 text-sm leading-relaxed text-[#6f7c73]">复盘方法就是「每期按哪几个问题过一遍」。不确定怎么写，可以先挑一个模板：点开看样例结果，用上之后再按自己的做法改。</p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {presets.map((preset) => <PresetCard key={preset.presetId} preset={preset} onOpen={() => onOpen(preset)} />)}
+        <button
+          type="button"
+          onClick={() => void onOpen(null)}
+          className="flex flex-col rounded-xl border border-dashed border-[#cfd6d0] bg-[#f7f8f7] p-4 text-left transition hover:border-[#365b40]"
+        >
+          <span className="text-sm font-semibold text-[#1f2320]">让助手帮我定</span>
+          <span className="mt-1 text-xs leading-relaxed text-[#6f7c73]">已经有一套自己的做法：告诉助手你复盘哪些对象、每期看什么，它整理成方法给你确认。</span>
+          <span className="mt-auto pt-3 text-xs text-[#365b40]">去问股里说 ›</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 复盘页（T-837，2026-12-05）：复盘方法｜结果。方法是用户资产（在对话里由 Agent 起草、用户确认），
  * 页面按契约推导布局：结论卡 → 指标卡 → 图区（趋势 / 排行 / 热度是同一张表的三个看法）→ 验证条件 → 明细 → 正文。
@@ -332,9 +382,15 @@ export function ReviewLibrary() {
   const appNavigate = useAppNavigate();
   const searchParams = useSearchParams();
   const [methods, setMethods] = useState<ReviewMethodSummary[]>([]);
+  const [presets, setPresets] = useState<ReviewPreset[]>([]);
+  const [templates, setTemplates] = useState(false);
+  const [adopting, setAdopting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const methodId = searchParams.get("method") || methods[0]?.methodId || "";
+  // ?preset=<id>：模板的样例预览。数据不走接口，由契约现场生成，渲染路径与真实结果完全相同。
+  const preview = presets.find((preset) => preset.presetId === searchParams.get("preset")) ?? null;
+  const sampleStore = useMemo(() => (preview ? buildSampleStore(preview) : null), [preview]);
+  const methodId = preview ? "" : searchParams.get("method") || (!templates && methods[0]?.methodId) || "";
   const [method, setMethod] = useState<ReviewMethodGetResult | null>(null);
   const [view, setView] = useState<ReviewResultView | null>(null);
   const [period, setPeriod] = useState<string | null>(null);
@@ -365,6 +421,13 @@ export function ReviewLibrary() {
   useEffect(() => { void loadMethods(); }, [loadMethods]);
 
   useEffect(() => {
+    fetchJson<{ presets: ReviewPreset[] }>("/api/review-presets")
+      .then((value) => setPresets(value.presets))
+      .catch(() => setPresets([]));
+  }, []);
+
+  useEffect(() => {
+    if (preview && sampleStore) { setMethod(sampleStore.get()); setPrefs({ chartType: "trend", metricKey: null }); return; }
     if (!methodId) { setMethod(null); return; }
     let cancelled = false;
     setPrefs(readPrefs(methodId));
@@ -372,7 +435,7 @@ export function ReviewLibrary() {
       .then((result) => { if (!cancelled) setMethod(result); })
       .catch((cause) => { if (!cancelled) { setMethod(null); setError(cause instanceof Error ? cause.message : "复盘方法加载失败"); } });
     return () => { cancelled = true; };
-  }, [methodId]);
+  }, [methodId, preview, sampleStore]);
 
   useEffect(() => {
     if (!method) { setView(null); return; }
@@ -380,6 +443,11 @@ export function ReviewLibrary() {
   }, [method, period]);
 
   useEffect(() => {
+    if (preview && sampleStore) {
+      const sample = sampleStore.result(period);
+      setView(sample); setSelected(null); setViewLoading(false);
+      return;
+    }
     if (!methodId || !period) { setView(null); return; }
     let cancelled = false;
     setViewLoading(true);
@@ -388,7 +456,7 @@ export function ReviewLibrary() {
       .catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "复盘结果加载失败"); })
       .finally(() => { if (!cancelled) setViewLoading(false); });
     return () => { cancelled = true; };
-  }, [methodId, period, method]);
+  }, [methodId, period, method, preview, sampleStore]);
 
   const layout = useMemo(() => (method ? deriveLayout(method.contract) : null), [method]);
   const chartItem = layout?.chartTables[0] ?? null;
@@ -400,8 +468,15 @@ export function ReviewLibrary() {
 
   const seriesKey = chartItem && metric ? `${chartItem.itemId}:${metric.key}` : "";
   useEffect(() => {
-    if (!methodId || !seriesKey) return;
+    if (!seriesKey) return;
     if (series[seriesKey]) return;
+    if (preview && sampleStore) {
+      const [id, key] = seriesKey.split(":");
+      const sample = sampleStore.series(id, key);
+      if (sample) setSeries((current) => ({ ...current, [seriesKey]: sample }));
+      return;
+    }
+    if (!methodId) return;
     let cancelled = false;
     setSeriesLoading(true);
     const [itemId, metricKey] = seriesKey.split(":");
@@ -410,7 +485,7 @@ export function ReviewLibrary() {
       .catch((cause) => { if (!cancelled) setNotice(cause instanceof Error ? cause.message : "走势加载失败"); })
       .finally(() => { if (!cancelled) setSeriesLoading(false); });
     return () => { cancelled = true; };
-  }, [methodId, seriesKey, series]);
+  }, [methodId, seriesKey, series, preview, sampleStore]);
 
   function updatePrefs(patch: Partial<DisplayPrefs>) {
     setPrefs((current) => {
@@ -434,6 +509,40 @@ export function ReviewLibrary() {
     }
   }
 
+  function openTemplates() {
+    setNotice(null);
+    appNavigate("/review");
+    setTemplates(true);
+  }
+
+  function openPreset(preset: ReviewPreset | null) {
+    if (!preset) { void appNavigate(`/chat?new=1&prompt=${encodeURIComponent(NEW_METHOD_PROMPT)}`); return; }
+    setNotice(null);
+    appNavigate(`/review?preset=${encodeURIComponent(preset.presetId)}`);
+  }
+
+  /** 采用模板：方法已建好并启用定时，第一次复盘已经开始；跳到方法页等结果。 */
+  async function adopt(preset: ReviewPreset) {
+    setAdopting(true);
+    try {
+      const result = await postJson<ReviewPresetAdoptResult>("/api/review-presets/adopt", { presetId: preset.presetId });
+      await loadMethods();
+      setTemplates(false);
+      appNavigate(`/review?method=${encodeURIComponent(result.methodId)}`);
+      setNotice(!result.taskId
+        ? "演示环境：方法已加进列表，不会真的运行。"
+        : !result.created
+          ? "这个模板之前已经采用过，打开的是已有的方法。"
+          : result.runError
+            ? `已按模板创建「${preset.name}」并开启定时，但第一次复盘没有启动（${result.runError}）。点「立即复盘」可以再试。`
+            : `已按模板创建「${preset.name}」，定时已开启，第一次复盘正在运行。通常一到几分钟后结果会出现在这里。`);
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : "采用模板失败");
+    } finally {
+      setAdopting(false);
+    }
+  }
+
   async function toggleSchedule() {
     if (!method?.method.taskId) { setNotice("这个方法没有绑定运行任务（演示数据）。"); return; }
     setBusy(true);
@@ -450,6 +559,7 @@ export function ReviewLibrary() {
   }
 
   const cards = view && layout ? metricCards(view, layout) : [];
+  const gallery = !preview && !method && (templates || (methods.length === 0 && !loading && presets.length > 0));
   const periodIndex = view ? view.periods.indexOf(view.periodKey) : -1;
   const seriesData = seriesKey ? series[seriesKey] : undefined;
   const chartRows = chartItem && view ? (view.items.find((item) => item.itemId === chartItem.itemId)?.rows ?? []) : [];
@@ -472,11 +582,14 @@ export function ReviewLibrary() {
           <span className="text-sm font-semibold">复盘方法</span>
           <button type="button" className="btn-primary px-2.5 py-1 text-xs" onClick={() => appNavigate(`/chat?new=1&prompt=${encodeURIComponent(NEW_METHOD_PROMPT)}`)}>新建方法</button>
         </div>
+        <button type="button" onClick={openTemplates} className="flex w-full items-center justify-between border-b border-[#dce0dc] px-4 py-2 text-left text-xs text-[#343b36] transition hover:bg-[#e8ece9]">
+          <span>从模板开始</span><span className="text-[#8a918d]">{presets.length} 个模板</span>
+        </button>
         <div className="flex-1 overflow-y-auto px-2 py-2 scrollbar-thin">
           {loading ? (
             <div className="flex items-center gap-2 px-2 py-3 text-xs text-[#7a827c]"><Loader2 size={14} className="animate-spin" aria-hidden="true" />加载复盘方法…</div>
           ) : methods.length === 0 ? (
-            <p className="px-2 py-3 text-xs leading-relaxed text-[#7a827c]">还没有复盘方法。在问股里告诉助手你是怎么复盘的，它会整理成方法给你确认。</p>
+            <p className="px-2 py-3 text-xs leading-relaxed text-[#7a827c]">还没有复盘方法。先从模板里挑一个，或者在问股里告诉助手你是怎么复盘的。</p>
           ) : (
             <ul className="space-y-0.5">
               {methods.map((item) => (
@@ -484,7 +597,7 @@ export function ReviewLibrary() {
                   <button
                     type="button"
                     className={`w-full rounded-md px-2 py-2 text-left text-sm transition ${item.methodId === methodId ? "bg-[#fff5f5] text-[#202421]" : "text-[#343b36] hover:bg-[#e8ece9]"}`}
-                    onClick={() => appNavigate(item.methodId === methodId ? "/review" : `/review?method=${encodeURIComponent(item.methodId)}`)}
+                    onClick={() => { setTemplates(false); appNavigate(item.methodId === methodId ? "/review" : `/review?method=${encodeURIComponent(item.methodId)}`); }}
                   >
                     <span className="block truncate font-medium">{item.name}</span>
                     <span className="block truncate text-[11px] text-[#8a918d]">{REVIEW_FREQUENCY_LABEL[item.schedule.frequency]} {item.schedule.time} · 已积累 {item.periods} 期{item.status === "paused" ? " · 已暂停" : ""}</span>
@@ -494,7 +607,7 @@ export function ReviewLibrary() {
             </ul>
           )}
         </div>
-        <p className="border-t border-[#dce0dc] px-3 py-2 text-[11px] leading-relaxed text-[#8a938c]">复盘方法是你自己的规则：在对话里由助手起草、你确认后生效。页面只展示结果，不替你判断。</p>
+        <p className="border-t border-[#dce0dc] px-3 py-2 text-[11px] leading-relaxed text-[#8a938c]">复盘方法是你自己的规则：可以从模板开始，再按自己的做法改；或在对话里由助手起草、你确认后生效。页面只展示结果，不替你判断。</p>
       </aside>
 
       <main className="flex min-h-screen min-w-0 flex-1 flex-col bg-white lg:h-screen">
@@ -505,8 +618,24 @@ export function ReviewLibrary() {
           </div>
         ) : null}
 
+        {gallery ? <TemplateGallery presets={presets} onOpen={openPreset} /> : null}
+
+        {preview && method && layout ? (
+          <header className="flex flex-wrap items-center gap-2 border-b border-[#e5dcc8] bg-[#fdf9ef] px-4 py-3 sm:gap-3 sm:px-6">
+            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+              <h1 className="truncate text-base font-semibold">模板：{preview.name}</h1>
+              <p className="truncate text-xs text-[#7a5a14]">下面是样例数据；使用这个模板后，每期会看到这样的结果</p>
+            </div>
+            <button type="button" className="btn-ghost px-2 py-1.5 text-xs" onClick={openTemplates}>换一个模板</button>
+            <button type="button" className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50" disabled={adopting} onClick={() => { if (preview) void adopt(preview); }}>
+              {adopting ? "正在创建…" : "使用这个模板"}
+            </button>
+          </header>
+        ) : null}
+
         {method && layout ? (
           <>
+            {!preview ? (
             <header className="flex flex-wrap items-center gap-2 border-b border-[#dce0dc] px-4 py-3 sm:gap-3 sm:px-6">
               <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                 <h1 className="truncate text-base font-semibold">{method.contract.name}</h1>
@@ -529,11 +658,15 @@ export function ReviewLibrary() {
               </button>
               <button type="button" className="btn-ghost px-2 py-1.5 text-xs" onClick={() => appNavigate(`/chat?new=1&prompt=${encodeURIComponent(`我想修改复盘方法「${method.contract.name}」：`)}`)}>修改方法</button>
             </header>
+            ) : null}
 
             <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 scrollbar-thin">
               {notice ? <p className="rounded-lg border border-[#e5dcc8] bg-[#fdf9ef] px-3 py-2 text-sm text-[#7a5a14]">{notice}</p> : null}
               {viewLoading && !view ? <div className="flex items-center gap-2 py-6 text-sm text-[#7a827c]"><Loader2 size={14} className="animate-spin" aria-hidden="true" />加载本期结果…</div> : null}
-              {method.periods.length === 0 ? (
+              {preview ? (
+                <p className="rounded-lg border border-[#e5dcc8] bg-[#fdf9ef] px-3 py-2 text-sm text-[#7a5a14]">样例数据：对象、数字与措辞都是编的。使用模板后，助手每期按同样的问题复盘，这里换成你的真实结果。</p>
+              ) : null}
+              {method.periods.length === 0 && !preview ? (
                 <div className="rounded-xl border border-dashed border-[#cfd6d0] p-6 text-sm text-[#5f6a63]">
                   <p className="font-medium text-[#1f2320]">这个方法还没有复盘结果。</p>
                   <p className="mt-1">点「立即复盘」现在跑一次，或等下一次定时运行。运行完成后这里会按契约展示结论、走势和验证情况。</p>
