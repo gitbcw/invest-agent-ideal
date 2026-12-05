@@ -4309,7 +4309,7 @@ async function saveReviewResultTool(input: Record<string, unknown> | undefined, 
       methodId: bound.method.method_id, periodKey, items: input?.items, runId: context.runId ?? context.traceId ?? null,
       traceId: context.traceId ?? null, model: context.actualModel ?? null,
       status: input?.status === "degraded" ? "degraded" : "succeeded",
-      note: typeof input?.note === "string" ? input.note : null,
+      note: typeof input?.note === "string" ? input.note : null, source: "run",
     });
   } catch (error) {
     if (error instanceof ReviewResultError) {

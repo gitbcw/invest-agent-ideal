@@ -167,6 +167,24 @@ test("落库与读取：冻结方法、保存两期、走势累积、未决条�
   assert.equal(pending[0].entries[0].id, "2026-11-02|传媒");
   assert.match(methods.buildReviewRunFacts(scope, frozen.methodId) ?? "", /id="2026-11-02\|传媒"/, "未决条目注入给模型回判");
 
+  // 运行产出：模型没给 status 的条目不留成「未跟踪」——旧的沿用上一期的判定，新的记初始状态、date 记本期
+  const unsettled = draftResult();
+  const unsettledEntries = (unsettled.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>;
+  unsettledEntries.push({ id: "2026-11-05|计算机", fields: { 行业: "计算机", 条件: "主力净流入转正" } });
+  unsettledEntries.forEach((entry) => { entry.status = null; entry.date = null; });
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-05", items: unsettled.items, runId: "run-3b", source: "run" });
+  const settled = methods.getReviewResult(scope, frozen.methodId, "2026-11-05")!;
+  assert.equal(settled.statusSummary[0].byStatus.find((entry) => entry.status === null), undefined, "没有未跟踪的条目");
+  const carried = settled.items[1].entries.find((entry) => entry.id === "2026-11-02|传媒")!;
+  assert.equal(carried.status, "待验证", "沿用上一期的状态，不变成未跟踪");
+  assert.equal(carried.date, "2026-11-02");
+  const fresh = settled.items[1].entries.find((entry) => entry.id === "2026-11-05|计算机")!;
+  assert.equal(fresh.status, "待验证");
+  assert.equal(fresh.date, "2026-11-05");
+  // 历史导入没有 source: "run"：没判定过就是未跟踪，不替它判定
+  methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-06", items: unsettled.items, runId: "run-5" });
+  assert.equal(methods.getReviewResult(scope, frozen.methodId, "2026-11-06")!.items[1].entries[0].status, null);
+
   // 同周期替换：旧结果整体不残留
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-04", items: second.items, runId: "run-4" });
   assert.equal(methods.getReviewResult(scope, frozen.methodId, "2026-11-04")?.items[0].rows.length, 1);

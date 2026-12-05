@@ -178,6 +178,36 @@ export async function freezeReviewMethod(
   return { methodId, versionId, version: nextVersion, taskId: taskId ?? "", created };
 }
 
+/**
+ * 运行产出的条目状态：契约声明了状态的项，模型没给 status 时不留成「未跟踪」——
+ * 上一期已有同 id 的条目沿用它的判定，新条目记为初始状态，date 记本期。
+ * 「未跟踪」只留给历史导入这类确实没判定过的数据。
+ */
+function settleEntryStates(
+  scope: ReviewScope, input: { methodId: string; periodKey: string; items: unknown },
+  contract: ReviewMethodContract, items: ReviewResultItem[],
+): void {
+  const tracked = contract.items.filter((item) => item.entries?.statuses);
+  if (tracked.length === 0 || !items.some((item) => item.entries.some((entry) => entry.status === null || entry.date === null))) return;
+  const previous = new Map<string, Map<string, ReviewResultEntry>>();
+  const row = sqlite.prepare(`SELECT result_id FROM review_results WHERE method_id = ? AND period_key < ? AND ${SCOPE_SQL} ORDER BY period_key DESC LIMIT 1`)
+    .get(input.methodId, input.periodKey, ...scopeArgs(scope)) as { result_id: string } | undefined;
+  if (row) {
+    for (const item of loadResultItems(row.result_id)) previous.set(item.itemId, new Map(item.entries.map((entry) => [entry.id, entry])));
+  }
+  for (const item of tracked) {
+    const spec = item.entries!;
+    const before = previous.get(item.itemId);
+    for (const result of items.filter((candidate) => candidate.itemId === item.itemId)) {
+      result.entries = result.entries.map((entry) => {
+        if (entry.status !== null && entry.date !== null) return entry;
+        const last = before?.get(entry.id);
+        return { ...entry, status: entry.status ?? last?.status ?? spec.statuses![0], verifiedAt: entry.verifiedAt ?? last?.verifiedAt ?? null, date: entry.date ?? last?.date ?? input.periodKey };
+      });
+    }
+  }
+}
+
 /** 新建的方法默认启用定时运行。 */
 export async function enableReviewMethodSchedule(scope: ReviewScope, methodId: string): Promise<void> {
   await applyReviewMethodStatus(scope, methodId, "active");
@@ -208,11 +238,14 @@ export function saveReviewResult(
   input: {
     methodId: string; periodKey: string; items: unknown; runId?: string | null; traceId?: string | null;
     model?: string | null; status?: "succeeded" | "degraded"; note?: string | null;
+    /** run：由复盘运行产出（与历史导入区分）。 */
+    source?: "run";
   },
 ): { resultId: string; periodKey: string; versionId: string; version: number; counts: Array<{ itemId: string; rows: number; entries: number }> } {
   const resolved = reviewMethodContract(scope, input.methodId);
   // 入参与 review.result.save 同一形状：{ items: [...] }，每一项按契约归一化后才落库。
   const items = normalizeReviewResult(resolved.contract, { items: input.items });
+  if (input.source === "run") settleEntryStates(scope, input, resolved.contract, items);
   const resultId = `rvr_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const at = now();
   const status = input.status ?? "succeeded";
