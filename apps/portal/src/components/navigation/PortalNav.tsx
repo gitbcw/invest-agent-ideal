@@ -58,19 +58,19 @@ type NavItem = {
 // 同日追加选股 / 回测 / 复盘三个菜单（复盘即原先隐藏入口的 /review）。
 // 2026-12-05：十二项平铺显得又多又空，改为三个带标题的分组卡片并沿整列等距铺开。
 // 2026-12-05 用户裁决：首页与报告先从菜单里隐藏（页面保留，仍可按地址访问）；菜单栏可以收起成只留图标，
-// 收起状态记在本机。
+// 收起状态记在本机。同日追加：菜单基本是两个字，展开宽度收窄；选股与问股同属「决策」，并入一组。
 type NavGroup = { title: string; items: NavItem[] };
 const GROUPS: NavGroup[] = [
   {
     title: "决策",
     items: [
       { id: "chat", label: "问股", href: "/chat", icon: MessageCircle },
+      { id: "screen", label: "选股", href: "/screen", icon: SearchCheck },
     ],
   },
   {
     title: "研究",
     items: [
-      { id: "screen", label: "选股", href: "/screen", icon: SearchCheck },
       { id: "backtest", label: "回测", href: "/backtest", icon: LineChart },
       { id: "review", label: "复盘", href: "/review", icon: History },
     ],
@@ -175,7 +175,7 @@ export function PortalNav({
     return (
       <div className="rounded-xl bg-black/[.045] p-0 lg:p-1.5 [@media(max-height:720px)]:lg:p-1">
         {wide ? (
-          <div className="hidden px-2 pb-1 pt-0.5 text-[11px] font-medium tracking-[.2em] text-[#8a938c] [@media(max-height:720px)]:hidden lg:block">
+          <div className="hidden px-2 pb-1 pt-0.5 text-[11px] font-medium tracking-[.14em] text-[#8a938c] [@media(max-height:720px)]:hidden lg:block">
             {title}
           </div>
         ) : null}
@@ -186,7 +186,7 @@ export function PortalNav({
 
   return (
     <nav
-      className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-[#dce0dc] bg-[#f1f3f1] px-2 py-3 text-[#202123] transition-[width] duration-200 ${wide ? "w-14 lg:w-[188px]" : "w-14"}`}
+      className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-[#dce0dc] bg-[#f1f3f1] px-2 py-3 text-[#202123] transition-[width] duration-200 ${wide ? "w-14 lg:w-[124px]" : "w-14"}`}
       aria-label="主导航"
     >
       <div className={`flex h-9 w-full shrink-0 items-center ${wide ? "justify-center lg:justify-between" : "justify-center"}`}>
