@@ -131,10 +131,10 @@ import {
 import { backtestReportFileName, buildBacktestWorkbook, fetchBacktestSections } from "../services/backtest-report.js";
 import { listOperations, normalizeOperationRecord, operationNotice, recordOperation } from "../services/operation-records.js";
 import { getCurrentTurnId } from "../services/conversation-turns.js";
-import { normalizeReviewContract, ReviewContractError, ReviewResultError, type ReviewMethodContract } from "../services/review-contract.js";
+import { normalizeReviewContract, normalizeReviewResult, ReviewContractError, ReviewResultError, type ReviewMethodContract } from "../services/review-contract.js";
 import {
   enableReviewMethodSchedule, freezeReviewMethod, getReviewResult, getReviewSeries, listReviewMethods,
-  reviewMethodContract, reviewMethodForTask, reviewPeriodKeyForRun, saveReviewResult, type ReviewScope,
+  reviewMethodContract, reviewMethodForTask, reviewPeriodKeyForResult, reviewPeriodKeyForRun, saveReviewResult, type ReviewScope,
 } from "../services/review-methods.js";
 
 export interface ServiceToolContext {
@@ -4295,7 +4295,14 @@ async function saveReviewResultTool(input: Record<string, unknown> | undefined, 
   if (!bound) {
     throw new Error("review.result.save 只能在复盘方法的定时运行里调用。用户在对话里要求复盘时，先确认已有方法（review.method.list），再触发该方法的运行任务，不要在对话里直接保存结果。");
   }
-  const periodKey = reviewPeriodKeyForRun(scope, bound.method.method_id, context.runId ?? context.traceId ?? null);
+  // 周期以被复盘的日期为准（结果里带日期的表），运行日期只是兜底。
+  const runId = context.runId ?? context.traceId ?? null;
+  let periodKey = reviewPeriodKeyForRun(scope, bound.method.method_id, runId);
+  try {
+    periodKey = reviewPeriodKeyForResult(scope, bound.method.method_id, runId, normalizeReviewResult(bound.contract, { items: input?.items }));
+  } catch {
+    // 结果不合法时保持运行日期，下方保存会给出具体的校验错误。
+  }
   let saved: Awaited<ReturnType<typeof saveReviewResult>>;
   try {
     saved = saveReviewResult(scope, {

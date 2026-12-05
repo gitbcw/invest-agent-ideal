@@ -95,9 +95,9 @@ if (existing && !sameContract) {
   console.error(`已存在同名方法 ${existing.methodId} 但契约不同：为避免改写用户的方法，导入停止。`);
   process.exit(1);
 }
-const methodId = existing?.methodId ?? freezeReviewMethod(scope, {
+const methodId = existing?.methodId ?? (await freezeReviewMethod(scope, {
   contract, provenance: { source: "workbook-import", model: null },
-}).methodId;
+})).methodId;
 console.log(`${existing ? "沿用" : "新建"}复盘方法 ${methodId}（定时运行保持暂停）`);
 
 // 3. 逐期写入

@@ -113,9 +113,12 @@ function toIsoDate(value: unknown): string | null {
   return match ? `${match[1]}-${pad(Number(match[2]))}-${pad(Number(match[3]))}` : null;
 }
 
+/** 名称列表里不算公司的写法：「无涨停」「不适用」「数据缺失」，以及「—」「-」「N/A」这类占位符。 */
+const NOT_A_COMPANY = /^(无涨停|不适用|数据缺失|未取得|未披露|未跟踪|无$|[—–-]+|N\/?A)/i;
+
 /** 「1.华数传媒\n2.天威视讯」或「国新能源（燃气Ⅱ）\n广西能源」→ 名称列表。 */
 function parseList(text: string): string[] {
-  return text.split(/\r?\n/).map((line) => line.replace(/^\s*\d+\s*[.、．)]\s*/, "").replace(/[（(][^）)]*[）)]/g, "").trim()).filter((line) => line && !/^(无涨停|不适用|数据缺失|未取得|未披露)/.test(line));
+  return text.split(/\r?\n/).map((line) => line.replace(/^\s*\d+\s*[.、．)]\s*/, "").replace(/[（(][^）)]*[）)]/g, "").trim()).filter((line) => line && !NOT_A_COMPANY.test(line));
 }
 
 /** 「1. 0.31\n2. 0.14」「1.2.71」「2.47」→ 数值列表；解析不了的位是 null。 */
@@ -218,7 +221,7 @@ export function parseIndustryReviewSheet(worksheet: ExcelJS.Worksheet, sheetName
     if (companies.length > 0 && inflows.filter((value) => value !== null).length !== companies.length) {
       bucket.notes.add(`「${industry}」的涨停公司 ${companies.length} 家，公司主力净流入只对上 ${inflows.filter((value) => value !== null).length} 个`);
     }
-    for (const company of parseList(read(row, "strong"))) bucket.strong.push({ id: `${date}|${industry}|${company}`, fields: { 行业: industry, 公司: company }, status: null, date, verifiedAt: null, note: null });
+    for (const company of parseList(read(row, "strong"))) bucket.strong.push({ id: `${date}|${industry}|${company.slice(0, 40)}`, fields: { 行业: industry, 公司: company }, status: null, date, verifiedAt: null, note: null });
     const risk = read(row, "risk");
     if (risk) bucket.risks.push({ id: `${date}|${industry}`, fields: { 行业: industry, 条件: risk }, status: null, date, verifiedAt: null, note: "由工作簿导入，未经过回判" });
   }

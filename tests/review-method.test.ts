@@ -185,6 +185,15 @@ test("落库与读取：冻结方法、保存两期、走势累积、未决条�
   void contract;
 });
 
+test("结果的周期键以被复盘的日期为准，不取运行日期；结果里没有日期时才退回运行日期", async () => {
+  const { contract, methods } = await fixture;
+  const frozen = await methods.freezeReviewMethod(scope, { contract: draftContract(), provenance: { source: "test" } });
+  const items = contract.normalizeReviewResult(contract.normalizeReviewContract(draftContract()), draftResult());
+  // 样例结果复盘的是 2026-11-02；运行记录不存在，运行日期只会是今天——周期键不跟运行日期走。
+  assert.equal(methods.reviewPeriodKeyForResult(scope, frozen.methodId, "no-such-run", items), "2026-11-02");
+  assert.equal(methods.reviewPeriodKeyForResult(scope, frozen.methodId, "no-such-run", items.map((item) => ({ ...item, rows: item.rows.map((row) => ({ ...row, date: null })) }))), methods.reviewPeriodKeyForRun(scope, frozen.methodId, "no-such-run"));
+});
+
 test("周期键按上海日期计算：周频取周一、月频取 1 日", async () => {
   const { contract } = await fixture;
   // 2026-12-05 23:30 上海时间 = 15:30 UTC

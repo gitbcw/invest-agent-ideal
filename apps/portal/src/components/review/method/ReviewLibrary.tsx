@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Play, X } from "lucide-react";
@@ -101,6 +101,13 @@ function StatusDot({ item, status }: { item: ReviewItem; status: string | null }
   return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ background: statusColor(item, status) }} />;
 }
 
+/** 轻量行内渲染：只认加粗（**文字**），其余按纯文本输出，不解析 HTML。 */
+function renderInline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*\n]+\*\*)/g).map((part, index) => (
+    part.startsWith("**") && part.endsWith("**") ? <strong key={index} className="font-semibold text-[#1f2320]">{part.slice(2, -2)}</strong> : <span key={index}>{part}</span>
+  ));
+}
+
 /** 结论卡：今天怎么样、现在该做什么。 */
 function ConclusionCard({ text, actionState }: { text: string | null; actionState: string | null }) {
   return (
@@ -112,7 +119,11 @@ function ConclusionCard({ text, actionState }: { text: string | null; actionStat
         ) : null}
       </div>
       {text ? (
-        <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-[#1f2320]">{text}</p>
+        <div className="mt-2 space-y-2 text-[15px] leading-relaxed text-[#1f2320]">
+          {text.split(/\n{2,}/).map((paragraph, index) => (
+            <p key={index} className="whitespace-pre-wrap">{renderInline(paragraph.replace(/^#+\s*/gm, ""))}</p>
+          ))}
+        </div>
       ) : (
         <p className="mt-2 text-sm text-[#7a827c]">这一期没有结论文本。结论由复盘运行时生成；由历史数据导入的周期没有这一项。</p>
       )}

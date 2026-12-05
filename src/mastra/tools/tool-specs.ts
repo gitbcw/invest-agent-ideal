@@ -826,7 +826,7 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
   },
   {
     id: "review.result.save",
-    description: "Save the structured result of one review-method run. Only valid inside a scheduled run of a review method; the service decides the period. items must cover every item of the injected contract: table → rows keyed by column key (numbers or null), entries → entries with fields and, when the contract declares statuses, a status and a stable id (reuse the id when re-judging a pending entry), text → text. Never invent numbers; give null and explain in note.",
+    description: "Save the structured result of one review-method run. Only valid inside a scheduled run of a review method; the service decides the period. items must cover every item of the injected contract: table → rows keyed by column key (numbers or null), entries → entries with fields and, when the contract declares statuses, a status and a stable id (reuse the id when re-judging a pending entry), text → text. The conclusion item is a single paragraph under 150 characters stating the action state, never a full write-up. Never invent numbers; give null and explain in note.",
     inputSchema: {
       items: z.array(z.record(z.string(), z.unknown())).min(1),
       note: z.string().max(2000).optional(),

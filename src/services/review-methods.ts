@@ -422,11 +422,33 @@ export function buildReviewRunFacts(scope: ReviewScope, methodId: string): strin
     "【结果保存要求】研究完成后必须调用 review.result.save，items 覆盖契约里的每一个复盘项，一项都不能少：",
     "- table 形态：给 rows，每行一个实体，键用契约里的 column key；数值给数字（亿元就写亿元的原值），取不到就给 null，不要写字符串、不要估。",
     "- entries 形态：给 entries，每条的 fields 用契约里的字段名；声明了 statuses 的项必须给 status，id 用稳定的短标识（如「行业|条件摘要」），回判的旧条目沿用原 id。",
-    "- text 形态：给 text（Markdown）。标记为结论的复盘项必须写明当前行动状态：准备行动、继续观察或暂不处理，并给出触发条件与失效条件。",
+    "- text 形态：给 text（Markdown）。标记为结论的复盘项是给用户一眼看到的结论：一段话、150 字以内，不使用标题，写明当前行动状态（准备行动、继续观察或暂不处理）与触发条件、失效条件；完整的复盘内容放到其它复盘项里，不要写进结论。",
     "- 没有数据就留空并在 note 里说明原因；不要编造数字，也不要用文字替代结构化字段。",
     pendingText,
     resolved.contract.unknowns.length ? `【契约未覆盖的事项】${resolved.contract.unknowns.join("；")}` : "",
   ].filter(Boolean).join("\n");
+}
+
+/**
+ * 结果的周期键：以「复盘的是哪一天」为准——取结果里带日期的表中最常见的日期。
+ * 手动运行或在非交易日补跑时，运行日期会和被复盘的交易日不同；周频、月频再按该日期归到
+ * 当周、当月。结果里没有日期时退回运行日期。
+ */
+export function reviewPeriodKeyForResult(
+  scope: ReviewScope, methodId: string, runId: string | null | undefined, items: ReviewResultItem[],
+): string {
+  const frequency = reviewMethodContract(scope, methodId).contract.schedule.frequency;
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    for (const row of item.rows) {
+      if (row.date) counts.set(row.date, (counts.get(row.date) ?? 0) + 1);
+    }
+  }
+  const reviewed = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0];
+  if (!reviewed) return reviewPeriodKeyForRun(scope, methodId, runId);
+  const asDate = new Date(`${reviewed}T12:00:00+08:00`);
+  if (Number.isNaN(asDate.getTime())) return reviewPeriodKeyForRun(scope, methodId, runId);
+  return reviewPeriodKey(frequency, asDate);
 }
 
 /** 本次运行对应的周期键：优先用调度的交易日（上海日期），取不到再用当前时间。 */
