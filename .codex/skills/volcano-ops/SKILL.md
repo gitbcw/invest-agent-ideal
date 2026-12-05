@@ -44,6 +44,8 @@ npm run build
 npm run release:snapshot -- create
 npm run release:deploy -- <releaseId>
 npm run release:rollback -- <releaseId> --confirm=rollback-code-v1
+npm run release:increment -- manifest -- <path>...
+npm run release:increment -- deploy --manifest=<json> --confirm=incremental-deploy-v1
 npm run release:workspace-rollback -- plan <releaseId>
 npm run volcano:package-runtime
 npm run volcano:configure-portal
@@ -51,16 +53,19 @@ npm run volcano:configure-portal
 
 `volcano:package-runtime` and `volcano:apply-runtime` are **not** part of normal code deployment. `volcano:apply-runtime` replaces the runtime database and Workspaces; run it only under the explicit migration rule above, after computing the package SHA256 and explicitly setting `CONFIRM_RUNTIME_APPLY=replace-runtime-and-data`, `EXPECTED_REMOTE_APP_DIR`, and `EXPECTED_PACKAGE_SHA256`.
 
-The `release:*` commands are the snapshot/deploy/rollback workflow for a normal code release. They preserve production runtime data; use the deployment reference for authorization gates and exact acceptance steps.
+The `release:snapshot`/`release:deploy`/`release:rollback` commands are the full-snapshot workflow from committed `main`. `release:increment` is the second formal entry for "production copy + approved file list" deploys when production must diverge from `main` (unapproved commits held back, or verified-but-uncommitted content). Both preserve production runtime data; the deployment reference has the gates, the forced dry-run reconciliation, and the acceptance steps.
 
 Production smoke and health commands to consider after deploy:
 
 ```bash
+npm run volcano:acceptance          # on the server, inside the production dir
 npm run smoke:mcp-service-tools
 npm run smoke:stage1-scheduler
 npm run smoke:portal-conversation-log
 curl http://127.0.0.1:<PORT>/health
 ```
+
+`volcano:acceptance` automates section 8 items 1–8 of `references/server-deployment.md`; item 9 (read-only ACP single-point acceptance) stays manual per changed capability.
 
 Use the exact port and process manager from the production environment; do not assume the local port.
 
@@ -70,7 +75,8 @@ Use the exact port and process manager from the production environment; do not a
 2. Inspect local diff and scripts relevant to the deployment. Do not package unrelated work accidentally.
 3. Run local `npm run build` and any smoke tests tied to changed areas.
 4. Select the deployment mode before touching the target:
-   - Normal code release: use `scripts/deploy-volcano.sh` from the reviewed production release tree/tag; do not package or apply runtime data.
+   - Full code release from committed `main`: `release:snapshot create` → `release:deploy`.
+   - Incremental release (production must diverge from `main`): `release:increment manifest` → review the manifest → `release:increment deploy` (forced dry-run reconciliation; deletions are rejected). Never hand-assemble release trees or carry ad-hoc script copies with extra excludes.
    - Explicit data migration/recovery: stop writes, use the package/apply scripts, verify backup and SHA, and record the replacement scope.
 5. Restart or reload the production process according to the documented process manager.
 6. Verify PM2 has not retained ACP/model overrides that shadow `.env`; never print the secret-bearing environment while checking.

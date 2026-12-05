@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const fixture = mkdtempSync(join(tmpdir(), "invest-agent-release-snapshot-"));
@@ -45,19 +45,23 @@ for (const user of ["111", "dyk", "mg"]) {
 }
 writeFileSync(join(repo, "package.json"), JSON.stringify({ scripts: { verify: "node -e \"console.log('fixture verify passed')\"" } }));
 writeFileSync(join(repo, "templates", "workspace", ".codex", "skills", "fixture", "SKILL.md"), "system skill\n");
-for (const name of ["release-snapshot.mjs", "release-deploy.mjs", "workspace-rollback.mjs", "backup-volcano-workspaces.sh"]) {
+for (const name of ["release-snapshot.mjs", "release-increment.mjs", "release-deploy.mjs", "workspace-rollback.mjs", "backup-volcano-workspaces.sh"]) {
   const source = join(projectRoot, "scripts", name);
   const sourceText = readFileSync(source, "utf8");
-  writeFileSync(join(repo, "scripts", name), name === "release-snapshot.mjs"
+  writeFileSync(join(repo, "scripts", name), ["release-snapshot.mjs", "release-increment.mjs"].includes(name)
     ? sourceText.replace(
       'const canonicalRepositoryRoot = "/Users/combo/MyFile/projects/invest-agent-ideal-mastra";',
       `const canonicalRepositoryRoot = ${JSON.stringify(repo)};`,
     )
     : sourceText);
 }
+writeFileSync(join(repo, "scripts", "deploy-excludes.txt"), readFileSync(join(projectRoot, "scripts", "deploy-excludes.txt")));
 writeFileSync(join(repo, "scripts", "deploy-volcano.sh"), `#!/usr/bin/env bash
 set -euo pipefail
 test ! -d workspaces
+if [ -n "\${FAKE_DEPLOY_TARGET:-}" ]; then
+  rsync -a --delete-delay --exclude-from="\$(dirname "\${BASH_SOURCE[0]}")/deploy-excludes.txt" ./ "\${FAKE_DEPLOY_TARGET}/"
+fi
 printf '%s %s %s\\n' "\${RELEASE_ID}" "\${RELEASE_COMMIT}" "\${RELEASE_OPERATION}" > "\${FAKE_DEPLOY_LOG}"
 `);
 run("git", ["init", "-b", "main"]);
@@ -87,7 +91,20 @@ function releaseNames() {
   return readdirSync(releases).filter((name) => releaseNamePattern.test(name)).sort();
 }
 
-run(process.execPath, [snapshotScript, "create"], { env });
+// releaseId 是秒级时间戳，连续两次 create 可能落进同一秒；撞名时等一秒重试。
+async function createSnapshot(createEnv) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const outcome = result(process.execPath, [snapshotScript, "create"], { env: createEnv });
+    if (outcome.status === 0) return outcome;
+    if (!/release already exists/.test(`${outcome.stderr}`)) {
+      assert.fail(`snapshot create failed: ${outcome.stderr}`);
+    }
+    await new Promise((resolveSleep) => setTimeout(resolveSleep, 1100));
+  }
+  assert.fail("snapshot create kept colliding on the same second-granularity release id");
+}
+
+await createSnapshot(env);
 const initialReleaseIds = releaseNames();
 assert.equal(initialReleaseIds.length, 1);
 const releaseId = initialReleaseIds[0];
@@ -139,7 +156,7 @@ expectRejected(["create"], /requires branch main/, { env });
 run("git", ["switch", "main"]);
 
 run("git", ["commit", "--allow-empty", "-m", "unpublished"]);
-run(process.execPath, [snapshotScript, "create"], { env });
+await createSnapshot(env);
 const aheadReleaseId = releaseNames().find((name) => ![releaseId, legacyId, legacyV2NormalId].includes(name));
 assert.ok(aheadReleaseId);
 const aheadManifest = JSON.parse(readFileSync(join(releases, aheadReleaseId, "manifest.json"), "utf8"));
@@ -165,7 +182,7 @@ run(process.execPath, [snapshotScript, "verify", legacyV2EmergencyId], { env });
 run("git", ["remote", "set-url", "origin", join(fixture, "missing-origin.git")]);
 run("git", ["update-ref", "-d", "refs/remotes/origin/main"]);
 run("git", ["commit", "--allow-empty", "-m", "remote unavailable"]);
-run(process.execPath, [snapshotScript, "create"], { env });
+await createSnapshot(env);
 const unavailableReleaseId = releaseNames().find((name) => ![
   releaseId, legacyId, legacyV2NormalId, aheadReleaseId, legacyV2EmergencyId,
 ].includes(name));
@@ -193,7 +210,7 @@ run("git", ["config", "user.email", "remote-smoke@example.invalid"], { cwd: remo
 run("git", ["config", "user.name", "Remote Smoke"], { cwd: remoteClone });
 run("git", ["commit", "--allow-empty", "-m", "remote ahead"] , { cwd: remoteClone });
 run("git", ["push", "origin", "main"], { cwd: remoteClone });
-run(process.execPath, [snapshotScript, "create"], { env });
+await createSnapshot(env);
 const behindReleaseId = releaseNames().find((name) => ![
   releaseId, legacyId, legacyV2NormalId, aheadReleaseId, legacyV2EmergencyId, unavailableReleaseId,
 ].includes(name));
@@ -202,7 +219,7 @@ const behindManifest = JSON.parse(readFileSync(join(releases, behindReleaseId, "
 assert.equal(behindManifest.sourceControl.originRelation, "behind");
 assert.equal(behindManifest.sourceControl.fetchSucceeded, true);
 run("git", ["commit", "--allow-empty", "-m", "local diverged"]);
-run(process.execPath, [snapshotScript, "create"], { env });
+await createSnapshot(env);
 const divergedReleaseId = releaseNames().find((name) => ![
   releaseId, legacyId, legacyV2NormalId, aheadReleaseId, legacyV2EmergencyId, unavailableReleaseId, behindReleaseId,
 ].includes(name));
@@ -346,5 +363,103 @@ writeFileSync(join(releases, releaseId, "source.tar.gz"), "tampered");
 const rejected = spawnSync(process.execPath, [join(repo, "scripts", "release-snapshot.mjs"), "verify", releaseId], { cwd: repo, env, encoding: "utf8" });
 assert.notEqual(rejected.status, 0);
 assert.match(rejected.stderr, /checksum mismatch/);
+
+// ---- 增量发布（release-increment.mjs）：生产副本 + 已批准文件清单 ----
+const incrementScript = join(repo, "scripts", "release-increment.mjs");
+const incrementTarget = join(fixture, "production-target");
+mkdirSync(join(incrementTarget, "src"), { recursive: true });
+mkdirSync(join(incrementTarget, "docs"), { recursive: true });
+mkdirSync(join(incrementTarget, "scripts"), { recursive: true });
+mkdirSync(join(incrementTarget, "data"), { recursive: true });
+writeFileSync(join(incrementTarget, "src/app.ts"), "v1\n");
+writeFileSync(join(incrementTarget, "docs/note.md"), "note\n");
+writeFileSync(join(incrementTarget, "data/keep.db"), "runtime-data\n");
+// 镜像生产：目标文件的 mtime 远早于发布构建。否则与 overlay 同秒写入且同字节数时，
+// rsync quick-check（size+mtime）会把内容已变的文件误判为 already-current。
+const seededAt = new Date("2026-01-01T00:00:00Z");
+for (const seeded of ["src/app.ts", "docs/note.md", "data/keep.db"]) {
+  utimesSync(join(incrementTarget, seeded), seededAt, seededAt);
+}
+// 与 fixture 仓库相同的 fake deploy 脚本与真实排除清单，防漂移校验才能通过。
+writeFileSync(join(incrementTarget, "scripts/deploy-volcano.sh"), readFileSync(join(repo, "scripts", "deploy-volcano.sh")));
+writeFileSync(join(incrementTarget, "scripts/deploy-excludes.txt"), readFileSync(join(repo, "scripts", "deploy-excludes.txt")));
+
+function expectIncrementRejected(args, pattern) {
+  const rejected = spawnSync(process.execPath, [incrementScript, ...args], { cwd: repo, env, encoding: "utf8" });
+  assert.notEqual(rejected.status, 0, `expected rejection for ${args.join(" ")}`);
+  if (pattern) assert.match(`${rejected.stdout}\n${rejected.stderr}`, pattern);
+}
+
+mkdirSync(join(repo, "src"), { recursive: true });
+writeFileSync(join(repo, "src/app.ts"), "v2\n");
+writeFileSync(join(repo, "src/new.ts"), "brand new\n");
+
+const incrementManifestPath = join(fixture, "increment-manifest.json");
+const manifestOut = run(process.execPath, [incrementScript, "manifest", "--", "src/app.ts", "src/new.ts"], { env });
+const incrementManifest = JSON.parse(manifestOut);
+assert.equal(incrementManifest.schemaVersion, 1);
+assert.equal(incrementManifest.files.length, 2);
+assert.equal(incrementManifest.commit, run("git", ["rev-parse", "HEAD"]).trim());
+writeFileSync(incrementManifestPath, `${JSON.stringify(incrementManifest, null, 2)}\n`);
+
+const dryRun = run(process.execPath, [
+  incrementScript, "deploy",
+  `--manifest=${incrementManifestPath}`,
+  `--target=${incrementTarget}`,
+  "--dry-run",
+], { env });
+assert.match(dryRun, /transfers=2 deletions=0 approved=2/);
+assert.match(dryRun, /transfer\s+src\/app\.ts/);
+assert.equal(readFileSync(join(incrementTarget, "src/app.ts"), "utf8"), "v1\n", "dry-run must not write");
+
+expectIncrementRejected([
+  "deploy",
+  `--manifest=${incrementManifestPath}`,
+  `--target=${incrementTarget}`,
+  "--skip-acceptance",
+], /--confirm=incremental-deploy-v1/);
+
+const driftTarget = join(fixture, "drift-target");
+cpSync(incrementTarget, driftTarget, { recursive: true });
+writeFileSync(join(driftTarget, "scripts/deploy-volcano.sh"), "#!/usr/bin/env bash\n# stale deploy tooling\n");
+expectIncrementRejected([
+  "deploy",
+  `--manifest=${incrementManifestPath}`,
+  `--target=${driftTarget}`,
+  "--confirm=incremental-deploy-v1",
+  "--skip-acceptance",
+], /differs from the repository version/);
+
+run(process.execPath, [
+  incrementScript, "deploy",
+  `--manifest=${incrementManifestPath}`,
+  `--target=${incrementTarget}`,
+  `--commit=${initialManifest.commit}`,
+  "--confirm=incremental-deploy-v1",
+  "--skip-acceptance",
+], { env: { ...env, FAKE_DEPLOY_TARGET: incrementTarget } });
+assert.equal(readFileSync(join(incrementTarget, "src/app.ts"), "utf8"), "v2\n");
+assert.equal(readFileSync(join(incrementTarget, "src/new.ts"), "utf8"), "brand new\n");
+assert.equal(readFileSync(join(incrementTarget, "data/keep.db"), "utf8"), "runtime-data\n", "excluded runtime file must be untouched");
+const lastFakeDeployLine = readFileSync(env.FAKE_DEPLOY_LOG, "utf8").trim().split("\n").pop();
+assert.match(lastFakeDeployLine, /^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8} [0-9a-f]{40} deploy$/);
+
+writeFileSync(join(repo, "src/app.ts"), "v3-drift\n");
+expectIncrementRejected([
+  "deploy",
+  `--manifest=${incrementManifestPath}`,
+  `--target=${incrementTarget}`,
+  "--confirm=incremental-deploy-v1",
+  "--skip-acceptance",
+], /does not match the approved manifest/);
+
+const { parseItemize } = await import(pathToFileURL(join(projectRoot, "scripts", "release-increment.mjs")).href);
+assert.deepEqual(parseItemize([
+  ">f.st...... src/app.ts",
+  ".f....tg... docs/kept.md",
+  "cd+++++++++ src/",
+  "*deleting stray.txt",
+  ">f....... src/new.ts",
+].join("\n")), { transfers: ["src/app.ts", "src/new.ts"], deletions: ["stray.txt"] });
 
 console.log("release snapshot smoke passed");

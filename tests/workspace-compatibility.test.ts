@@ -142,6 +142,10 @@ test("workspace compatibility preflight blocks invalid required user configurati
 
 test("Volcano code deploy preserves root runtime state while syncing code templates", async () => {
   const deployScript = await readFile(path.resolve("scripts/deploy-volcano.sh"), "utf8");
+  const excludeList = await readFile(path.resolve("scripts/deploy-excludes.txt"), "utf8");
+  const excludeLines = new Set(
+    excludeList.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")),
+  );
   const syntaxCheck = spawnSync("bash", ["-n", "scripts/deploy-volcano.sh"], {
     cwd: process.cwd(),
     encoding: "utf8",
@@ -149,9 +153,28 @@ test("Volcano code deploy preserves root runtime state while syncing code templa
   assert.equal(syntaxCheck.status, 0, syntaxCheck.stderr);
   assert.match(deployScript, /--delete-delay/);
   assert.doesNotMatch(deployScript, /--delete-excluded/);
-  assert.match(deployScript, /--exclude='\/\.codex'/);
-  assert.doesNotMatch(deployScript, /--exclude='\.codex'/);
-  assert.match(deployScript, /--exclude='apps\/portal\/\.next'/);
+  // 排除清单单一来源：deploy-volcano.sh 与 release-increment.mjs 共用 deploy-excludes.txt。
+  assert.match(deployScript, /--exclude-from="\$\{script_dir\}\/deploy-excludes\.txt"/);
+  // 运行资产保护（清单行必须存在；根目录排除必须带前导斜杠）。
+  assert.equal(excludeLines.has("/.codex"), true, "deploy-excludes.txt must protect root .codex (anchored)");
+  assert.equal(excludeLines.has("apps/portal/.next"), true, "deploy-excludes.txt must protect the serving Portal build");
+  assert.equal(excludeLines.has("/artifacts"), true, "deploy-excludes.txt must exclude root /artifacts");
+  assert.equal(excludeLines.has("artifacts"), false, "bare artifacts exclude would also drop apps/portal/src/app/api/artifacts/");
+  assert.equal(excludeLines.has("data"), true);
+  assert.equal(excludeLines.has("workspaces"), true);
+  assert.equal(excludeLines.has(".env"), true);
+  assert.equal(excludeLines.has(".state"), true);
+  // 生产目录中不在仓库内的运行杂项（2026-12-01 固化）。
+  for (const required of [
+    "/.local",
+    "/.sandbox-profiles",
+    "/.video_agent",
+    "/.v2c",
+    "/apps/portal/.next-dev",
+    "/apps/portal/tsconfig.tsbuildinfo",
+  ]) {
+    assert.equal(excludeLines.has(required), true, `deploy-excludes.txt must exclude ${required}`);
+  }
   assert.match(deployScript, /portal_previous/);
   assert.match(deployScript, /restore_portal_on_failure/);
   assert.match(deployScript, /pm2 stop mastra-portal/);
@@ -162,6 +185,8 @@ test("Volcano code deploy preserves root runtime state while syncing code templa
   assert.match(deployScript, /\.next\/required-server-files\.json/);
   assert.match(deployScript, /\.next\/routes-manifest\.json/);
   assert.match(deployScript, /\.next\/server\/pages\/_error\.js/);
+  assert.match(deployScript, /\.next\/server\/app\/api\/artifacts\/\[artifactId\]\/route\.js/);
+  assert.match(deployScript, /\.next\/server\/app\/api\/backtest-report\/route\.js/);
   assert.match(deployScript, /pm2 (?:restart|start) ecosystem\.config\.cjs/);
   assert.match(deployScript, /\/api\/health/);
   assert.match(deployScript, /_next\/static/);

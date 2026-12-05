@@ -63,22 +63,40 @@ autossh -M 0 -N \
 
   - `main` 是当前维护与生产发布基线（2026-08-28 由 `feat/mastra-migration` 晋升）；旧系统线归档为标签 `archive/pre-mastra`（原分支 `legacy/pre-mastra`）。
 - `codex/volcano-snapshot-*`、冻结标签和历史 reconciliation 分支只用于审计、比较和回滚，不继续修复、不整体 merge 回 `main`。
-- 普通发布从 `/Users/combo/MyFile/projects/invest-agent-ideal-mastra` 的已审阅、已提交 `main` 执行，且 `HEAD` 必须解析为已提交的 Git 对象。
+- 全量发布从 `/Users/combo/MyFile/projects/invest-agent-ideal-mastra` 的已审阅、已提交 `main` 执行，且 `HEAD` 必须解析为已提交的 Git 对象；生产与 `main` 存在受控漂移（`main` 上有暂缓提交或内容未提交）时改走 3.0 的增量模式。
 - 火山云运行代码始终以最近一次从该分支已提交 worktree 完成的发布为准；`111`、`dyk`、`mg` 的历史 Workspace 备份与迁移证据见 `docs/workspace-compatibility.md`。兼容模型 v2 起，`ready` 允许存在尚未采用的 `template_updates`。
 - GitHub push、PR、生产部署是三个独立授权动作。生产快照不要求提交已进入 `origin/main`；脚本仅尽力刷新远端，并把本地相对 `origin/main` 的 `equal`、`ahead`、`behind`、`diverged` 或 `unavailable` 关系记录为非阻塞审计证据。
 
 ## 3. 两种发布模式
 
-### 3.0 发布快照与标准入口
+### 3.0 发布入口与两种正式模式
 
-正式发布不再直接从调用者当前目录运行底层部署脚本。先从已提交的 `main` 创建代码发布快照，再从快照的临时干净目录发布：
+正式发布有且只有两个入口，都不直接从调用者当前目录运行底层部署脚本，也不手工拼发布树或携带带额外排除的脚本副本（2026-12-01 的两次生产事故均出自该手工路径）。
+
+**全量快照模式**（默认）：从已提交的 `main` 创建代码发布快照，再从快照的临时干净目录发布：
 
 ```bash
 npm run release:snapshot -- create
 npm run release:deploy -- <release-id>
 ```
 
-快照 manifest 以 `committed-local-main` 记录发布基线，同时记录远端刷新结果和关系。GitHub 不可达、本地领先、落后或分叉不会阻塞发布；规范仓库路径、干净工作树、目标分支、已提交 `HEAD` 和完整验证仍是硬门禁。
+**增量模式**：当生产与 `main` 存在必须保持的漂移时使用——`main` 上有 owner 裁决暂不部署的提交、或待部署内容已验证但尚未提交：
+
+```bash
+npm run release:increment -- manifest -- <path>...     # 生成清单（逐文件 sha256），人工审阅后保存
+npm run release:increment -- deploy --manifest=<json> \
+  --commit=<40-hex> --confirm=incremental-deploy-v1    # 预演对账 + 部署
+```
+
+增量模式的约束由工具强制，不得绕过：
+
+- 清单逐文件 sha256 锚定 worktree 内容；不要求干净工作树、不要求 `main` 分支。
+- 部署前强制 rsync 预演对账：传输集合必须落在已批准清单内，删除必须为 0；先 `--dry-run` 看对账结果。
+- staging 树内的 `scripts/deploy-volcano.sh` 与 `scripts/deploy-excludes.txt` 与仓库当前版本不一致时拒绝部署——先通过清单发布部署工具自身。
+- 部署完成后自动在服务器上跑 `volcano-acceptance`（第 8 节 1–8 项），`--skip-acceptance` 才可跳过。
+- 排除清单单一来源：`scripts/deploy-excludes.txt`，`deploy-volcano.sh` 与增量模式共用。根目录排除必须带前导斜杠——裸 `artifacts` 会同时排除 `apps/portal/src/app/api/artifacts/`，2026-12-01 曾因此误删制品路由。
+
+快照 manifest 以 `committed-local-baseline` 记录发布基线，同时记录远端刷新结果和关系。GitHub 不可达、本地领先、落后或分叉不会阻塞发布；规范仓库路径、目标分支、已提交 `HEAD` 和完整验证仍是快照模式的硬门禁。
 
 完成本手册第 8 节验收并保存证据后，才允许把版本标为 known-good：
 
@@ -86,11 +104,11 @@ npm run release:deploy -- <release-id>
 npm run release:snapshot -- accept <release-id> --confirm=mark-known-good-v1
 ```
 
-底层 `scripts/deploy-volcano.sh` 继续负责代码同步、构建、PM2 和健康检查，但正式发布与代码回退应由上述包装器调用。包装器会校验不可变 manifest、Git bundle、源归档和 Workspace 内容摘要；生产 `.deploy/release.json` 只记录 release ID、commit、操作类型和时间，不包含秘密。
+底层 `scripts/deploy-volcano.sh` 继续负责代码同步、构建、PM2 和健康检查，但正式发布与代码回退应经由上述两个入口调用。两种模式的验收证据都应留在发布记录里；生产 `.deploy/release.json` 只记录 release ID、commit、操作类型和时间，不包含秘密。
 
 ### 3.1 普通代码发布
 
-适用于服务代码、提示词、Workspace 模板、Skill、测试和编译运行时变化。只能使用：
+适用于服务代码、提示词、Workspace 模板、Skill、测试和编译运行时变化。底层入口只有：
 
 ```bash
 ./scripts/deploy-volcano.sh
@@ -108,7 +126,9 @@ npm run release:snapshot -- accept <release-id> --confirm=mark-known-good-v1
 
 模板工作区下的 `.codex` 模板目录已随 legacy workspace skills 裁撤（7b71ba2，2026-08-23）移出发布代码，不再同步；真实 Workspace 内的既有 `.codex` 副本属用户资产，由 workspaces 排除保护。禁止给 rsync 增加 `--delete-excluded`。
 
-发布同步必须排除 `apps/portal/.next`，不能让源码 rsync 删除正在服务的 Portal 构建。远端安装阶段必须显式安装 Portal 依赖并执行 `apps/portal` 的 `next build`；构建前停止 `mastra-portal` 并把旧 `.next` 移到 `.deploy/portal-previous-*`。只有 `BUILD_ID`、服务端清单、路由清单和 `_error.js` 齐全后才能启动新进程；构建或验收失败时必须恢复旧 `.next` 并重新拉起旧版本。
+发布同步必须排除 `apps/portal/.next`，不能让源码 rsync 删除正在服务的 Portal 构建。远端安装阶段必须显式安装 Portal 依赖并执行 `apps/portal` 的 `next build`；构建前停止 `mastra-portal` 并把旧 `.next` 移到 `.deploy/portal-previous-*`。只有 `BUILD_ID`、服务端清单、路由清单、`_error.js`、`api/artifacts/[artifactId]/route.js` 和 `api/backtest-report/route.js` 齐全后才能启动新进程；构建或验收失败时必须恢复旧 `.next` 并重新拉起旧版本。
+
+完整 rsync 排除清单（含生产目录中不在仓库内的运行杂项：`/artifacts`、`/.local`、`/.sandbox-profiles`、`/.video_agent`、`/.v2c`、`/apps/portal/.next-dev`、周报文档、`tsconfig.tsbuildinfo`）单一来源在 `scripts/deploy-excludes.txt`，由 `deploy-volcano.sh` 与 `release-increment.mjs` 共用。修改清单必须同步核对 `tests/workspace-compatibility.test.ts` 的部署契约断言。部署脚本内置必需构建产物断言（含制品路由），任一路由缺失时部署失败并自动恢复旧 Portal。
 
 ### 3.2 运行时数据迁移或恢复
 
@@ -209,17 +229,28 @@ npm run workspace:adopt-template -- \
 
 ## 8. 发布后最小验收
 
-依次验证：
+第 1–8 项由验收脚本在服务器上于生产目录内一条命令执行：
 
-1. `curl http://127.0.0.1:23655/health` 返回正常。
-2. `pm2 list` 中 `invest-agent` 为 `online`。
-3. Portal `/api/health`、`/login` 和至少一个由登录页引用的 `/_next/static` 哈希资源均正常，生产 connector/relay 没有冲突。仅凭 `/api/health` 或 PM2 `online` 不足以判定 Portal 构建健康。
-4. `npm run smoke:mcp-service-tools` 通过。
+```bash
+node scripts/volcano-acceptance.mjs            # 全量：含 smoke 与 workspace 预检
+node scripts/volcano-acceptance.mjs --fast     # 跳过 smoke 与预检
+node scripts/volcano-acceptance.mjs --json=true   # 机器可读，供发布记录留档
+```
+
+脚本覆盖：
+
+1. runtime `/health` 正常。
+2. PM2 中 `invest-agent-mastra` 与 `mastra-portal` 均 `online`。
+3. Portal `/api/health`、`/login` 和登录页引用的 `/_next/static` 哈希资源均正常。仅凭 `/api/health` 或 PM2 `online` 不足以判定 Portal 构建健康。
+4. `smoke:mcp-service-tools` 通过（临时库，不碰生产数据）。
 5. 每个 Workspace 预检没有 blocker；`template_updates` 可以继续存在。
-6. 微信实例仍为 `connected`，listener 已恢复。
-7. 活动 push job 为 0，或每个活动 job 都有明确来源和处置计划。
-8. 从本次 PM2 uptime 开始的日志没有新 `ERROR`、ACP `ENOENT` 或 scope 回退。
-9. 选择一个已授权测试账号做只读主进程 ACP 单点验收：必须实际调用受限 MCP 读取事实，并与服务层同一 user/instance 的结果匹配；不要输出持仓明细。
+6. 活动 push job 为 0，否则 FAIL 并列出状态计数（每个活动 job 都要有明确来源和处置计划）。
+7. 自 PM2 启动时间（或 `--since`）以来日志无新增 `ERROR`；微信 listener 恢复行缺失只报 WARN——`connected`/`pushReady` 的复核仍是人工项。
+8. `.env` 存在且值不被输出。
+
+退出码：0 = 全过；1 = 有 FAIL；2 = 通过但存在 MANUAL 项。微信 `connected`/`pushReady` 状态目前依赖内存态，脚本只做日志级提示，需人工复核。
+
+9. 仍是人工项：选择一个已授权测试账号做只读主进程 ACP 单点验收，必须实际调用受限 MCP 读取事实，并与服务层同一 user/instance 的结果匹配；不要输出持仓明细。
 
 验收应按变更点单点执行。除非用户明确授权，不给真实用户发送测试微信，不创建规则，不触发主动推送，不运行完整交易日流程。
 
