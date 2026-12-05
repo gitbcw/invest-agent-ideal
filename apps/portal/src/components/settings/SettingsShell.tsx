@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Settings as SettingsIcon, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { WechatBindingPanel } from "./WechatBindingPanel";
 import { QqBindingPanel } from "./QqBindingPanel";
+import { PushChannelGuide } from "./PushChannelGuide";
 import { activateAutomation, fetchAutomations, pauseAutomation, updateAutomation } from "@/components/automation/api";
 import type { AutomationTask } from "@/lib/protocol";
 
@@ -325,6 +326,7 @@ export function SettingsShell() {
               </div>
             </section>
           )}
+          <PushChannelGuide />
           <section className="flex max-w-2xl flex-col gap-3 rounded-lg border border-[#dfe3df] bg-white p-5">
             <div>
               <h2 className="text-sm font-semibold">QQ 绑定</h2>
