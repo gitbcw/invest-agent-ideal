@@ -6,15 +6,16 @@ import test from "node:test";
  * Portal 协议三处手抄的防漂移护栏（T-451 连带项）：
  *   1. apps/portal/src/lib/protocol/version.ts —— portal 侧版本串
  *   2. apps/portal/src/lib/protocol/envelope.ts —— PORTAL_TYPES 消息类型表
- *   3. src/portal/connector.ts —— connector 侧版本串 + TYPES 表 + capabilities 上报数组
+ *   3. src/portal/connector/protocol.ts（版本串 + TYPES 表）与 runtime.ts（capabilities 上报数组）
  * 版本串必须逐字相等；消息类型双侧对齐（新增类型漏同步另一侧即红）。
  */
 
-const connectorSource = readFileSync(new URL("../src/portal/connector.ts", import.meta.url), "utf8");
+const connectorSource = readFileSync(new URL("../src/portal/connector/protocol.ts", import.meta.url), "utf8");
+const connectorRuntime = readFileSync(new URL("../src/portal/connector/runtime.ts", import.meta.url), "utf8");
 
 function connectorConstant(name: string): string {
   const match = connectorSource.match(new RegExp(`const ${name} = "([^"]+)"`));
-  assert.ok(match, `connector.ts must define ${name}`);
+  assert.ok(match, `connector/protocol.ts must define ${name}`);
   return match[1];
 }
 
@@ -28,7 +29,7 @@ function connectorTypeValues(): Set<string> {
 }
 
 function connectorAdvertisedCapabilities(): string[] {
-  const match = connectorSource.match(/capabilities:\s*\[([^\]]+)\]/);
+  const match = connectorRuntime.match(/capabilities:\s*\[([^\]]+)\]/);
   assert.ok(match, "connector capabilities array not found");
   return [...match[1].matchAll(/"([a-z_.]+)"/g)].map((m) => m[1]);
 }

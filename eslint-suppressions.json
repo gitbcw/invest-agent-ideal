@@ -134,9 +134,34 @@
       "count": 1
     }
   },
-  "src/portal/connector.ts": {
+  "src/portal/connector/assets.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 25
+      "count": 2
+    }
+  },
+  "src/portal/connector/payload.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    }
+  },
+  "src/portal/connector/protocol.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/portal/connector/relay.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/portal/connector/runtime.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/portal/connector/scope.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/routes/platform.ts": {
