@@ -56,20 +56,15 @@ if (bytes.toString() !== "target write\n") throw new Error("uploaded asset bytes
 const automation = await connector.__test__.handleCommand(scope, command("automation.create", {
   name: "target automation smoke",
   schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-  sourceAsset: { fileName: "source.csv", mimeType: "text/csv", base64: Buffer.from("code,price\n600519,1500\n").toString("base64") },
+  instruction: "根据输入文件整理一份简短的说明。",
+  inputs: [{ assetId: asset.assetId, role: "input", versionPolicy: "latest" }],
+  output: { mode: "none" },
 }));
 if (!automation.ok || automation.data?.status !== "paused") throw new Error(`automation create failed: ${JSON.stringify(automation)}`);
 const task = automation.data;
-// Automation source/working assets live under the registry-canonical project
-// root at automations/<taskId>/<role>/<fileName>; the smoke must pass that
-// same root (digest layout) so the bytes land beside the imported domains.
-for (const ref of [task.sourceAsset, task.workingAsset]) {
-  if (!ref?.assetId || !ref.relativePath) throw new Error(`automation asset reference incomplete: ${JSON.stringify(ref)}`);
-  const absolute = path.join(projectRoot, ref.relativePath);
-  if (!existsSync(absolute)) throw new Error(`automation asset missing: ${ref.relativePath}`);
-  const bytes = await readFile(absolute);
-  if (ref.checksum && bytes.length !== ref.sizeBytes) throw new Error(`automation asset size mismatch: ${ref.relativePath}`);
-}
+// The task and its asset binding rows must be committed in the target database.
+if (!sqlite.prepare("SELECT 1 FROM automation_tasks WHERE task_id = ?").get(task.taskId)) throw new Error(`automation task row missing: ${task.taskId}`);
+if (!sqlite.prepare("SELECT 1 FROM automation_task_asset_bindings WHERE task_id = ? AND asset_id = ?").get(task.taskId, asset.assetId)) throw new Error(`automation asset binding row missing: ${task.taskId}`);
 
 console.log(JSON.stringify({
   ok: true,
@@ -77,7 +72,7 @@ console.log(JSON.stringify({
   scope: { userId, projectId, instanceId },
   forgedScopeOverride: "rejected",
   uploadedAsset: { assetId: asset.assetId, versionId: asset.currentVersionId, bytes: bytes.length },
-  automation: { taskId: task.taskId, status: task.status, sourceAsset: task.sourceAsset.assetId, workingAsset: task.workingAsset.assetId },
+  automation: { taskId: task.taskId, status: task.status, inputAssetIds: task.revision.inputs.map((item) => item.assetId) },
   projectRoot,
   noModelCall: true,
 }, null, 2));

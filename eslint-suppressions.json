@@ -248,7 +248,7 @@
   },
   "src/portal/connector.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 27
+      "count": 25
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -327,11 +327,6 @@
   "src/services/agent-space/state.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/services/automation-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/services/automation-tasks.ts": {
@@ -433,7 +428,7 @@
   },
   "tests/automation-portal-contract.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
+      "count": 8
     }
   },
   "tests/automation-scheduler-reliability.test.ts": {
@@ -572,7 +567,7 @@
   },
   "tests/user-assets-mcp.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 19
+      "count": 17
     }
   },
   "tests/user-assets-portal-contract.test.ts": {

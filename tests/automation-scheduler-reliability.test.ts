@@ -45,7 +45,8 @@ async function createActiveTask() {
     taskId: `automation-reliability-${sequence}`,
     name: `可靠性任务 ${sequence}`,
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset: { fileName: "tracking.csv", mimeType: "text/csv", bytes: Buffer.from("code,price\n600519,1500\n") },
+    instruction: "根据规则整理一份简短的维护说明。",
+    output: { mode: "none" },
   });
   return automation.activateAutomationTask({ ...scope, taskId: task.taskId, expectedRevision: task.currentRevision });
 }
@@ -545,12 +546,14 @@ test("failed and recovered runs do not retain uncommitted output version fields"
   const { automation, db } = await fixture();
   const task = await createActiveTask();
   const failedClaim = await automation.claimAutomationTaskRun({ ...scope, taskId: task.taskId, origin: "manual", idempotencyKey: `output-failed-${task.taskId}` });
+  // An output id that was bound but never committed as an asset version.
+  const uncommittedAssetId = `uncommitted-output-${task.taskId}`;
   await automation.bindAutomationTaskRunAssets({
     ...scope,
     runId: failedClaim.run.runId,
     leaseToken: failedClaim.run.leaseToken,
     inputs: [],
-    outputAssetId: task.workingAsset!.assetId,
+    outputAssetId: uncommittedAssetId,
     outputVersionId: "uncommitted-version-failed",
   });
   const failed = await automation.finishAutomationTaskRun({
@@ -558,7 +561,7 @@ test("failed and recovered runs do not retain uncommitted output version fields"
     runId: failedClaim.run.runId,
     leaseToken: failedClaim.run.leaseToken,
     status: "failed",
-    outputAssetId: task.workingAsset!.assetId,
+    outputAssetId: uncommittedAssetId,
     outputVersionId: "uncommitted-version-failed",
     outputChecksum: "uncommitted-checksum-failed",
   });
@@ -572,7 +575,7 @@ test("failed and recovered runs do not retain uncommitted output version fields"
     runId: recoveredClaim.run.runId,
     leaseToken: recoveredClaim.run.leaseToken,
     inputs: [],
-    outputAssetId: task.workingAsset!.assetId,
+    outputAssetId: uncommittedAssetId,
     outputVersionId: "uncommitted-version-recovered",
   });
   const stale = "2020-01-01T00:00:00.000Z";

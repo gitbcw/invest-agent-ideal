@@ -49,12 +49,9 @@ import type {
 } from "@/lib/protocol";
 import { createClientId } from "@/lib/client-id";
 import {
-  AUTOMATION_FILE_ACCEPT,
   AUTOMATION_INPUT_FILE_ACCEPT,
   AUTOMATION_INPUT_SUPPORTED_FILE_LABEL,
-  AUTOMATION_SUPPORTED_FILE_LABEL,
   AUTOMATION_TIMEZONE,
-  isSupportedAutomationFileName,
   isSupportedAutomationInputFileName,
 } from "@/lib/automation-schemas";
 import {
@@ -77,7 +74,6 @@ import {
   fetchAutomationRun,
   fetchAutomationRuns,
   fetchAutomations,
-  fileToAutomationAsset,
   pauseAutomation,
   runAutomationNow,
   updateAutomation,
@@ -124,7 +120,6 @@ type EditorState = {
   selectedAsset: UserAsset | null;
   fileError: string | null;
   existingInputs: AutomationTask["revision"]["inputs"];
-  existingOutput: AutomationOutputPolicy | undefined;
   existingTask?: AutomationTask;
 };
 
@@ -141,7 +136,6 @@ function emptyEditor(): EditorState {
     selectedAsset: null,
     fileError: null,
     existingInputs: [],
-    existingOutput: { mode: "none" },
   };
 }
 
@@ -522,7 +516,7 @@ function TaskListView({
       return;
     if (action === "activate") {
       const withAssets = items.filter(
-        (task) => task.revision.inputs?.length || task.sourceAsset,
+        (task) => Boolean(task.revision.inputs?.length),
       ).length;
       const withOutputUpdates = items.filter(
         (task) => task.revision.output?.mode === "update",
@@ -1603,24 +1597,9 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
   const template = findAutomationTemplate(query.template);
   const editing = Boolean(query.edit);
   const copying = Boolean(query.copy);
-  const legacyTask = Boolean(
-    state.existingTask?.sourceAsset &&
-    !state.existingTask.revision.inputs?.length,
-  );
-  const requiresUpdateAsset = Boolean(
-    template?.requirements.includes("update_asset"),
-  );
-  const allowedAssetFormats = useMemo(
-    () =>
-      legacyTask ? new Set(["csv", "xlsx"]) : AUTOMATION_INPUT_FORMATS,
-    [legacyTask],
-  );
-  const inputFileAccept = legacyTask
-    ? AUTOMATION_FILE_ACCEPT
-    : AUTOMATION_INPUT_FILE_ACCEPT;
-  const inputFileLabel = legacyTask
-    ? AUTOMATION_SUPPORTED_FILE_LABEL
-    : AUTOMATION_INPUT_SUPPORTED_FILE_LABEL;
+  const allowedAssetFormats = AUTOMATION_INPUT_FORMATS;
+  const inputFileAccept = AUTOMATION_INPUT_FILE_ACCEPT;
+  const inputFileLabel = AUTOMATION_INPUT_SUPPORTED_FILE_LABEL;
 
   useEffect(() => {
     if (!attachmentPickerOpen) return;
@@ -1767,19 +1746,15 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
         ...(state.frequency === "weekly" ? { weekdays: state.weekdays } : {}),
       };
       let inputs = state.existingInputs ?? [];
-      let sourceAsset: AutomationCreateRequest["sourceAsset"];
       if (state.file) {
-        if (legacyTask) sourceAsset = await fileToAutomationAsset(state.file);
-        else {
-          const file = await fileToAsset(state.file);
-          const asset = await uploadAsset({
-            ...file,
-            name: state.file.name,
-            idempotencyKey: `portal:automation-input:${createClientId()}`,
-          });
-          uploadedAsset = asset;
-          inputs = [{ assetId: asset.assetId, role: "input", versionPolicy: "latest" }];
-        }
+        const file = await fileToAsset(state.file);
+        const asset = await uploadAsset({
+          ...file,
+          name: state.file.name,
+          idempotencyKey: `portal:automation-input:${createClientId()}`,
+        });
+        uploadedAsset = asset;
+        inputs = [{ assetId: asset.assetId, role: "input", versionPolicy: "latest" }];
       } else if (state.selectedAsset) {
         inputs = [
           {
@@ -1789,31 +1764,21 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
           },
         ];
       }
-      const output: AutomationOutputPolicy = legacyTask
-        ? (state.existingOutput ?? { mode: "none" as const })
-        : { mode: "agent" };
+      const output: AutomationOutputPolicy = { mode: "agent" };
       const delivery: AutomationDeliveryPolicy = !state.deliveryEnabled
         ? { mode: "none" }
         : state.deliveryMode === "wechat_on_condition"
           ? { mode: "wechat_on_condition", conditionVersion: 1 }
           : { mode: "wechat_summary" };
-      const payload = legacyTask
-        ? {
-            name: state.name.trim(),
-            description: state.description.trim(),
-            schedule,
-            ...(sourceAsset ? { sourceAsset } : {}),
-          }
-        : {
-            name: state.name.trim(),
-            description: state.description.trim(),
-            schedule,
-            instruction: state.description.trim(),
-            inputs,
-            output,
-            delivery,
-            ...(sourceAsset ? { sourceAsset } : {}),
-          };
+      const payload = {
+        name: state.name.trim(),
+        description: state.description.trim(),
+        schedule,
+        instruction: state.description.trim(),
+        inputs,
+        output,
+        delivery,
+      };
       if (state.existingTask)
         await updateAutomation(state.existingTask.taskId, {
           ...payload,
@@ -1917,9 +1882,7 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
                   const file = event.target.files?.[0] ?? null;
                   const supported = !file
                     ? true
-                    : legacyTask
-                      ? isSupportedAutomationFileName(file.name)
-                      : isSupportedAutomationInputFileName(file.name);
+                    : isSupportedAutomationInputFileName(file.name);
                   if (!supported) {
                     patch({
                       file: null,
@@ -1976,13 +1939,6 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
                     >
                       <X size={14} />
                     </button>
-                  </span>
-                ) : state.existingTask?.sourceAsset ? (
-                  <span className="inline-flex max-w-full items-center gap-2 rounded-lg bg-[#f0f6f1] px-3 py-2 text-sm text-[#4d6854]">
-                    <Paperclip size={14} />
-                    <span className="max-w-[280px] truncate">
-                      当前附件：{state.existingTask.sourceAsset.fileName}
-                    </span>
                   </span>
                 ) : state.existingInputs?.length ? (
                   <span className="inline-flex items-center gap-2 rounded-lg bg-[#f0f6f1] px-3 py-2 text-sm text-[#4d6854]">
@@ -2127,7 +2083,6 @@ function EditorView({ onError }: { onError: (message: string) => void }) {
           search={myFilesSearch}
           category={myFilesCategory}
           allowedFormats={allowedAssetFormats}
-          allowMyFiles={!legacyTask}
           onSearchChange={setMyFilesSearch}
           onCategoryChange={setMyFilesCategory}
           onClose={() => setAttachmentPickerOpen(false)}
@@ -2152,7 +2107,6 @@ function AttachmentPickerDialog({
   search,
   category,
   allowedFormats,
-  allowMyFiles,
   onSearchChange,
   onCategoryChange,
   onClose,
@@ -2165,7 +2119,6 @@ function AttachmentPickerDialog({
   search: string;
   category: AttachmentFileCategory;
   allowedFormats: Set<string>;
-  allowMyFiles: boolean;
   onSearchChange: (value: string) => void;
   onCategoryChange: (value: AttachmentFileCategory) => void;
   onClose: () => void;
@@ -2202,9 +2155,7 @@ function AttachmentPickerDialog({
               添加附件
             </h2>
             <p className="mt-1 text-xs text-[#7a827c]">
-              {allowMyFiles
-                ? "从本地上传，或复用“我的文件”中的已有文件。"
-                : "此旧版任务暂仅支持从本地上传表格文件。"}
+              从本地上传，或复用“我的文件”中的已有文件。
             </p>
           </div>
           <button
@@ -2230,86 +2181,84 @@ function AttachmentPickerDialog({
             </span>
           </span>
         </button>
-        {allowMyFiles ? (
-          <div className="mt-5 border-t border-[#edf1ed] pt-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <FolderOpen size={16} className="text-[#527a5d]" />
-              从我的文件选择
-            </div>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <label className="relative block min-w-0 flex-1">
-                <Search
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#849086]"
-                />
-                <input
-                  className="input-base h-9 w-full !pl-10 text-sm"
-                  value={search}
-                  onChange={(event) => onSearchChange(event.target.value)}
-                  placeholder="搜索文件名"
-                  aria-label="搜索我的文件"
-                />
-              </label>
-              <div className="flex gap-1 overflow-x-auto">
-                {([
-                  ["all", "全部"],
-                  ["document", "文档"],
-                  ["spreadsheet", "表格"],
-                  ["image", "图片"],
-                ] as const).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs ${
-                      category === value
-                        ? "bg-[#e8f1e9] text-[#41684a]"
-                        : "text-[#6f7d73] hover:bg-[#f3f7f3]"
-                    }`}
-                    onClick={() => onCategoryChange(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {loading ? (
-              <div className="mt-3 flex items-center gap-2 text-xs text-[#7a827c]">
-                <Loader2 size={14} className="animate-spin" />
-                正在加载我的文件
-              </div>
-            ) : error ? (
-              <p className="mt-3 text-xs text-red-600">{error}</p>
-            ) : visibleFiles.length ? (
-              <div className="mt-3 max-h-72 divide-y divide-[#edf1ed] overflow-y-auto rounded-lg border border-[#edf1ed]">
-                {visibleFiles.map((asset) => (
-                  <button
-                    key={asset.assetId}
-                    type="button"
-                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-[#f3f7f3]"
-                    onClick={() => onSelect(asset)}
-                  >
-                    <FileSpreadsheet size={16} className="shrink-0 text-[#527a5d]" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-[#304138]">
-                        {asset.name || asset.currentVersion?.fileName}
-                      </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[#8a958c]">
-                        <span className="truncate">{asset.currentVersion?.fileName}</span>
-                        <span className="shrink-0">{formatAutomationInput(asset.currentVersion?.format)}</span>
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-3 text-xs text-[#7a827c]">
-                {search || category !== "all"
-                  ? "没有匹配的文件。"
-                  : "“我的文件”中还没有可用于自动化的文件。"}
-              </p>
-            )}
+        <div className="mt-5 border-t border-[#edf1ed] pt-4">
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <FolderOpen size={16} className="text-[#527a5d]" />
+            从我的文件选择
           </div>
-        ) : null}
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <label className="relative block min-w-0 flex-1">
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#849086]"
+              />
+              <input
+                className="input-base h-9 w-full !pl-10 text-sm"
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="搜索文件名"
+                aria-label="搜索我的文件"
+              />
+            </label>
+            <div className="flex gap-1 overflow-x-auto">
+              {([
+                ["all", "全部"],
+                ["document", "文档"],
+                ["spreadsheet", "表格"],
+                ["image", "图片"],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs ${
+                    category === value
+                      ? "bg-[#e8f1e9] text-[#41684a]"
+                      : "text-[#6f7d73] hover:bg-[#f3f7f3]"
+                  }`}
+                  onClick={() => onCategoryChange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {loading ? (
+            <div className="mt-3 flex items-center gap-2 text-xs text-[#7a827c]">
+              <Loader2 size={14} className="animate-spin" />
+              正在加载我的文件
+            </div>
+          ) : error ? (
+            <p className="mt-3 text-xs text-red-600">{error}</p>
+          ) : visibleFiles.length ? (
+            <div className="mt-3 max-h-72 divide-y divide-[#edf1ed] overflow-y-auto rounded-lg border border-[#edf1ed]">
+              {visibleFiles.map((asset) => (
+                <button
+                  key={asset.assetId}
+                  type="button"
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-[#f3f7f3]"
+                  onClick={() => onSelect(asset)}
+                >
+                  <FileSpreadsheet size={16} className="shrink-0 text-[#527a5d]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-[#304138]">
+                      {asset.name || asset.currentVersion?.fileName}
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[#8a958c]">
+                      <span className="truncate">{asset.currentVersion?.fileName}</span>
+                      <span className="shrink-0">{formatAutomationInput(asset.currentVersion?.format)}</span>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-[#7a827c]">
+              {search || category !== "all"
+                ? "没有匹配的文件。"
+                : "“我的文件”中还没有可用于自动化的文件。"}
+            </p>
+          )}
+        </div>
         <div className="mt-6 flex justify-end">
           <button type="button" className="btn-secondary px-4 py-2" onClick={onClose}>
             取消
@@ -2641,7 +2590,6 @@ function TaskDetailView({
             title="附件"
             icon={<Paperclip size={16} />}
             text={
-              task.sourceAsset?.fileName ||
               (task.revision.inputs?.length ? "已附加文件" : "未添加附件")
             }
           />
@@ -3239,7 +3187,6 @@ function editorFromTask(task: AutomationTask): EditorState {
         ? "wechat_on_condition"
         : "wechat_summary",
     existingInputs: task.revision.inputs || [],
-    existingOutput: task.revision.output || { mode: "none" },
     existingTask: task,
   };
 }
@@ -3256,7 +3203,6 @@ function applyTemplate(state: EditorState, template: AutomationTemplate) {
     preset.delivery?.mode === "wechat_on_condition"
       ? "wechat_on_condition"
       : "wechat_summary";
-  state.existingOutput = preset.output || { mode: "none" };
 }
 function readError(cause: unknown) {
   const error = cause as Partial<AutomationApiError>;

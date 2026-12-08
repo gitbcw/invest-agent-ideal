@@ -15,7 +15,6 @@ import {
   type ConversationArtifactRecord,
 } from "../services/conversation-artifacts.js";
 import {
-  archiveUserAsset,
   createUserAsset,
   createUserAssetFolder,
   deleteUserAsset,
@@ -423,8 +422,6 @@ async function dispatchServiceTool(
       return readAssetVersionTool(input, context);
     case "assets.version.commit":
       return submitAssetVersionTool(input, context);
-    case "assets.conversation.save":
-      return saveConversationAssetTool(input, context);
     case "assets.attachment.save":
       return saveAttachmentAsAssetTool(input, context);
     case "assets.rename":
@@ -459,8 +456,6 @@ async function dispatchServiceTool(
       await audit(context, { operation: "assets.move", resourceType: "user_asset", resourceId: assetId, requestBody: { assetId, folderId: rawFolder ?? null }, resultSummary: `moved asset "${asset.name}" to ${rawFolder ? `folder ${rawFolder}` : "root"}` });
       return { ok: true, userId: context.userId, instanceId: context.instanceId, asset: publicAssetDescriptor(asset) };
     }
-    case "assets.archive":
-      return archiveAssetTool(input, context);
     case "assets.delete":
       return deleteAssetTool(input, context);
     case "automation.list":
@@ -1387,58 +1382,6 @@ async function submitAssetVersionTool(input: Record<string, unknown> | undefined
   return { ok: true, asset: publicAssetDescriptor(saved), version: saved.currentVersion ? publicAssetVersion(saved.currentVersion) : null };
 }
 
-async function saveConversationAssetTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const fileName = stringInput(input?.fileName);
-  const base64 = stringInput(input?.base64);
-  if (!fileName || !base64) throw new UserAssetError("ASSET_INVALID_CONTENT", "fileName and base64 are required");
-  const run = await automationAssetRun(context);
-  if (run) {
-    assertAutomationOutputTarget(run, stringInput(input?.assetId), "save");
-  }
-  let saved: Awaited<ReturnType<typeof saveConversationArtifactAsUserAsset>>;
-  try {
-    saved = await saveConversationArtifactAsUserAsset({
-      ...assetScope(context),
-      name: stringInput(input?.name),
-      fileName,
-      mimeType: stringInput(input?.mimeType),
-      bytes: decodeAssetBase64(base64),
-      assetId: stringInput(input?.assetId),
-      // MCP permission authorizes ordinary conversation saves. The service
-      // retains its confirmation guard for callers outside this capability.
-      confirmedByUser: true,
-      conversationId: context.conversationId ?? null,
-      taskId: run?.taskId ?? null,
-      runId: context.runId ?? null,
-      idempotencyKey: stringInput(input?.idempotencyKey),
-    });
-  } catch (error) {
-    // 结构化拒绝（而非抛出）：参照 artifacts.publish / spreadsheet.transform
-    // 的 catch 范式。执行代理把裸 ASSET_NOT_FOUND 泛化成「保存能力不可用」
-    // 并放弃交付（2026-10-07 镜像两轮复现）；给出可自纠的下一步。
-    if (error instanceof UserAssetError && error.code === "ASSET_NOT_FOUND" && stringInput(input?.assetId)) {
-      return {
-        ok: false,
-        error: "asset_not_found",
-        userId: context.userId,
-        instanceId: context.instanceId,
-        assetId: stringInput(input?.assetId),
-        message: `${stringInput(input?.assetId)} 不是已存在的用户资产 ID：传 assetId 表示「向已有资产追加版本」，查无该资产，已拒绝。`,
-        hint: "若目标是新建文件资产：去掉 assetId，只传 fileName + base64（真实文件内容的 base64，不是占位符），工具会创建新资产；若目标是更新已有资产：先 assets.list 查到真实 assetId（asset_ 前缀 opaque ID）再重试。",
-      };
-    }
-    throw error;
-  }
-  await audit(context, {
-    operation: "assets.conversation.save",
-    resourceType: "user_asset",
-    resourceId: saved.assetId,
-    requestBody: { assetId: input?.assetId ?? null, fileName, runId: context.runId ?? null },
-    resultSummary: "versionId=" + (saved.currentVersionId || "") + "; source=" + (run ? "automation" : "conversation"),
-  });
-  return { ok: true, asset: publicAssetDescriptor(saved), version: saved.currentVersion ? publicAssetVersion(saved.currentVersion) : null };
-}
-
 async function saveAttachmentAsAssetTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const attachmentId = stringInput(input?.attachmentId);
   if (!attachmentId) throw new UserAssetError("ASSET_INVALID_CONTENT", "attachmentId is required");
@@ -1481,18 +1424,6 @@ async function renameAssetTool(input: Record<string, unknown> | undefined, conte
   await audit(context, {
     operation: "assets.rename", resourceType: "user_asset", resourceId: saved.assetId,
     requestBody: { assetId, name }, resultSummary: "renamed",
-  });
-  return { ok: true, asset: publicAssetDescriptor(saved) };
-}
-
-async function archiveAssetTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const assetId = stringInput(input?.assetId);
-  if (!assetId) throw new UserAssetError("ASSET_NOT_FOUND", "assetId is required");
-  await assertInteractiveAssetMutation(context, "archive");
-  const saved = await archiveUserAsset({ ...assetScope(context), assetId });
-  await audit(context, {
-    operation: "assets.archive", resourceType: "user_asset", resourceId: saved.assetId,
-    requestBody: { assetId }, resultSummary: "archived",
   });
   return { ok: true, asset: publicAssetDescriptor(saved) };
 }

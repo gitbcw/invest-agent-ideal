@@ -70,15 +70,6 @@ test("MCP asset tools permit same-scope CRUD while keeping delete confirmation-b
   assert.equal("storagePath" in ((read as any).version || {}), false);
   assert.equal("userId" in ((read as any).asset || {}), false);
 
-  const saved = await tools.callServiceTool("assets.conversation.save", {
-    fileName: "saved.md",
-    mimeType: "text/markdown",
-    base64: Buffer.from("# saved\n").toString("base64"),
-  }, scope) as any;
-  assert.equal(saved.ok, true);
-  assert.equal(saved.asset.currentVersion.source, "conversation");
-  assert.equal("storagePath" in saved.asset.currentVersion, false);
-
   const commitPayload = {
     assetId: created.assetId,
     fileName: "mcp.md",
@@ -102,9 +93,6 @@ test("MCP asset tools permit same-scope CRUD while keeping delete confirmation-b
     name: "Renamed asset",
   }, scope) as any;
   assert.equal(renamed.asset.name, "Renamed asset");
-
-  const archived = await tools.callServiceTool("assets.archive", { assetId: created.assetId }, scope) as any;
-  assert.equal(archived.asset.status, "archived");
 
   await assert.rejects(
     () => tools.callServiceTool("assets.delete", { assetId: created.assetId }, scope),

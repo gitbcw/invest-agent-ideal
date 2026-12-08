@@ -59,7 +59,7 @@
 | [scheduled-flows-to-automation-design.md](./scheduled-flows-to-automation-design.md) | 复盘/盯盘任务化与偏好映射设计：任务模型扩展、偏好字段映射、迁移阶段 |
 | [scheduled-message-retry-and-expiry-plan.md](./scheduled-message-retry-and-expiry-plan.md) | 定时消息重试与有效期实施计划：生成重试、投递重试、消息过期、幂等与恢复 |
 | [scheduled-claim-lease-and-review-handoff-implementation-brief.md](./scheduled-claim-lease-and-review-handoff-implementation-brief.md) | 调度 Claim 租约与复盘 Prepare 交接实施简报 |
-| [automation-task-interaction-design.md](./automation-task-interaction-design.md) | 用户自动化任务交互设计：已实现的 CSV/XLSX 文件维护首期，保留作旧任务兼容参考 |
+| [automation-task-interaction-design.md](./automation-task-interaction-design.md) | 早期用户自动化任务交互设计（任务私有 CSV/XLSX 文件形态，已不属当前实现）；当前任务契约见 [user-portal-protocol.md](./user-portal-protocol.md) |
 | [automation-portal-list-template-management-design.md](./automation-portal-list-template-management-design.md) | 自动化 Portal 列表、模板与批量管理设计（设计提案） |
 | [automation-workbook-schema-contract.md](./automation-workbook-schema-contract.md) | 工作簿 schema 契约（T-480）：expectedSchema 绑定、编辑自动快照、模型前快速失败、rollover 结构检查 |
 | [automation-failure-notify-design.md](./automation-failure-notify-design.md) | 自动化失败/恢复通知契约（T-479）：首次失败 + 恢复合并、幂等键、文案模板与验收映射 |

@@ -15,7 +15,7 @@ const REGISTERED_TOOLS = [
   "file.parse",
   "research.news_search", "research.web_search", "research.web_read",
   "assets.list", "assets.version.read",
-  "assets.version.commit", "assets.conversation.save", "assets.attachment.save", "assets.rename", "assets.archive", "assets.delete",
+  "assets.version.commit", "assets.attachment.save", "assets.rename", "assets.delete",
   "assets.folder.create", "assets.folder.rename", "assets.folder.delete", "assets.move",
   "automation.list", "automation.get", "automation.create", "automation.update",
   "automation.activate", "automation.pause", "automation.delete",
@@ -94,7 +94,7 @@ test("scheduled automation grant permits same-scope asset reads but no asset mut
   assert.ok(grant.includes("assets.version.read"));
   assert.ok(grant.includes("spreadsheet.create"), "staging-only workbook creation must be available");
   assert.ok(grant.includes("spreadsheet.transform"));
-  for (const tool of ["assets.version.commit", "assets.conversation.save", "assets.attachment.save", "assets.rename", "assets.archive", "assets.delete", "assets.folder.create", "assets.folder.rename", "assets.folder.delete", "assets.move"]) {
+  for (const tool of ["assets.version.commit", "assets.attachment.save", "assets.rename", "assets.delete", "assets.folder.create", "assets.folder.rename", "assets.folder.delete", "assets.move"]) {
     assert.ok(!grant.includes(tool), `scheduled automation grant exposes ${tool}`);
   }
 });

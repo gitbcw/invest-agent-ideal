@@ -57,14 +57,12 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   // Read-only by effect, but kept out of the scheduled read baseline so
   // unpublished drafts never reach scheduled outputs.
   "assets.version.commit": "other-write",
-  "assets.conversation.save": "other-write",
   "assets.attachment.save": "other-write",
   "assets.rename": "other-write",
   "assets.folder.create": "other-write",
   "assets.folder.rename": "other-write",
   "assets.folder.delete": "other-write",
   "assets.move": "other-write",
-  "assets.archive": "other-write",
   "assets.delete": "other-write",
   "automation.create": "other-write",
   "automation.update": "other-write",

@@ -879,30 +879,12 @@ export const automationTaskRevisions = sqliteTable("automation_task_revisions", 
   inputsJson: text("inputs_json"),
   outputJson: text("output_json"),
   deliveryJson: text("delivery_json"),
+  /** Not read or written by the service; existing databases still carry these columns. */
   sourceAssetId: text("source_asset_id"),
   workingAssetId: text("working_asset_id"),
   editSource: text("edit_source"),
   editSourceRef: text("edit_source_ref"),
   createdAt: text("created_at").notNull(),
-});
-
-/** Stable metadata for the source and working files owned by an automation. */
-export const automationTaskAssets = sqliteTable("automation_task_assets", {
-  assetId: text("asset_id").primaryKey(),
-  taskId: text("task_id").notNull(),
-  revisionId: text("revision_id"),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull(),
-  instanceId: text("instance_id").notNull(),
-  assetRole: text("asset_role").notNull(),
-  fileName: text("file_name").notNull(),
-  relativePath: text("relative_path").notNull(),
-  mimeType: text("mime_type").notNull(),
-  extension: text("extension").notNull(),
-  sizeBytes: integer("size_bytes").notNull(),
-  checksum: text("checksum").notNull(),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
 });
 
 /** A user automation run, deliberately separate from the review scheduler's runs. */
@@ -959,7 +941,7 @@ export const automationTaskAuditLogs = sqliteTable("automation_task_audit_logs",
   createdAt: text("created_at").notNull(),
 });
 
-/** General task-to-asset binding; legacy automation_task_assets remains intact. */
+/** General task-to-asset binding: a revision bound to versions in the user asset library. */
 export const automationTaskAssetBindings = sqliteTable("automation_task_asset_bindings", {
   bindingId: text("binding_id").primaryKey(),
   taskId: text("task_id").notNull(),

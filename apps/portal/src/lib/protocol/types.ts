@@ -39,7 +39,6 @@ export type ConnectorCapability =
   | "automation.run_now"
   | "automation.runs.list"
   | "automation.run.get"
-  | "automation.asset.get"
   | "automation.continue_in_chat"
   | "asset.list"
   | "asset.folder.list"
@@ -398,7 +397,6 @@ export interface ArtifactLibraryItem {
 export type AutomationTaskStatus = "paused" | "active" | "needs_attention" | "archived" | "deleted";
 export type AutomationTaskRunOrigin = "manual" | "scheduled";
 export type AutomationTaskRunStatus = "running" | "succeeded" | "failed" | "skipped" | "cancelled";
-export type AutomationTaskAssetRole = "source" | "working";
 
 export interface AutomationSchedule {
   frequency: "daily" | "trading_days" | "weekdays" | "weekly" | "monthly";
@@ -414,27 +412,7 @@ export interface AutomationSchedule {
   windows?: string[];
 }
 
-export interface AutomationAssetUpload {
-  fileName: string;
-  mimeType?: string;
-  /** Browser uploads use base64; the connector validates bytes and type. */
-  base64: string;
-}
 
-export interface AutomationTaskAsset {
-  assetId: string;
-  taskId: string;
-  revisionId?: string | null;
-  assetRole: AutomationTaskAssetRole;
-  fileName: string;
-  relativePath: string;
-  mimeType: string;
-  extension: ".csv" | ".xlsx";
-  sizeBytes: number;
-  checksum: string;
-  createdAt: string;
-  updatedAt: string;
-}
 
 export interface AutomationTaskRevision {
   revisionId: string;
@@ -447,8 +425,6 @@ export interface AutomationTaskRevision {
   inputs?: AutomationAssetBinding[];
   output?: AutomationOutputPolicy;
   delivery?: AutomationDeliveryPolicy;
-  sourceAssetId?: string | null;
-  workingAssetId?: string | null;
   createdAt: string;
 }
 
@@ -460,8 +436,6 @@ export interface AutomationTask {
   nextRunAt?: string | null;
   consecutiveFailures: number;
   revision: AutomationTaskRevision;
-  sourceAsset?: AutomationTaskAsset | null;
-  workingAsset?: AutomationTaskAsset | null;
   createdAt: string;
   updatedAt: string;
   latestRun?: {
@@ -552,9 +526,6 @@ export interface AutomationContinueInChatResult {
   task: AutomationTask;
 }
 
-export interface AutomationAssetGetResult extends AutomationTaskAsset {
-  base64: string;
-}
 
 export type AutomationAssetFormat = "markdown" | "html" | "csv" | "xlsx" | "pdf" | "png" | "jpeg" | "webp" | "svg";
 export type AutomationVersionPolicy = "latest" | "fixed";
@@ -629,7 +600,6 @@ export interface AutomationCreateRequest {
   inputs?: AutomationAssetBinding[];
   output?: AutomationOutputPolicy;
   delivery?: AutomationDeliveryPolicy;
-  sourceAsset?: AutomationAssetUpload;
 }
 
 export interface AutomationUpdateRequest {
@@ -642,7 +612,6 @@ export interface AutomationUpdateRequest {
   inputs?: AutomationAssetBinding[];
   output?: AutomationOutputPolicy;
   delivery?: AutomationDeliveryPolicy;
-  sourceAsset?: AutomationAssetUpload;
 }
 
 export interface AutomationTaskActionRequest {
@@ -672,9 +641,6 @@ export interface AutomationRunGetRequest {
   runId: string;
 }
 
-export interface AutomationAssetGetRequest {
-  assetId: string;
-}
 
 export interface AutomationContinueInChatRequest {
   runId: string;

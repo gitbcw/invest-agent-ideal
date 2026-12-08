@@ -152,3 +152,25 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 **裁决（2026-12-08）**：“客户策略指标化”方向以后重新设计，不基于旧实现。`docs/strategy-indicator-roadmap.md`（2026-09-03 路标）与 7-27 调研归档；`composite-indicator-system.md` 改写为只描述 L1。
 
 需要记住的一点：A 档删除的 `indicator_definitions` 注册表是那份路标的资产存储层，当时依据“空表、无读写方”删除，没有查到路标文档。重新设计时需要新建指标定义的存储，不能直接取回旧代码。
+
+### B5 旧式任务附件分支（已执行）
+
+删除任务带 CSV/XLSX 源文件（`sourceAsset`）与工作副本（`workingAsset`）的整条链：`automation-tasks.ts` 约 855 行、旧式运行分支、对话里继续运行旧式任务的双文件 staging、connector 的附件解码与 `automation.asset.get` 命令、Portal 任务页的源文件上传、`automation_task_assets` 表定义。通用任务与复盘任务的产物绑定、输出策略不变。
+
+行为变化：
+
+- `automation.create/update` 一律要求当前协议版本，带 `sourceAsset` 的请求被拒绝。
+- “在对话中继续”后的会话变成普通对话（原来这类会话每条消息都走旧式分支，对通用任务会报 `CONVERSATION_SCOPE_MISMATCH`）。
+
+未处理：
+
+- 已有库（含生产）里 `automation_task_assets` 表、两个索引和 `automation_task_revisions.source_asset_id / working_asset_id` 两列仍物理存在，随数据库迁移一并处理。
+- 任务编辑器保存时固定写 `output: { mode: "agent" }`，会把 `update`/`create` 输出的任务改回 `agent`。既有缺陷，与瘦身无关，待单独处理。
+
+### B6 旧报告链接解析（已执行）
+
+删除聊天渲染里的迁移前路径解析与点击处理、Portal 的 `/api/artifacts/legacy` 路由、connector 的 `artifact.publish.legacy` 命令。历史消息里 8 条带迁移前路径的链接不再可点，消息本身不受影响。
+
+### B7 对话内表格工作流（已执行）
+
+删除对话工具 `assets.conversation.save`、`assets.archive`，保留 `assets.version.commit`。与清单不同的一处：Portal 的“产物存入我的文件”和文件页归档走的是同名 connector 命令，这两个命令现役，保留。

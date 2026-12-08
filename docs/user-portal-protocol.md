@@ -83,18 +83,16 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 | `report.asset.get` | relay -> connector | `{ relativePath }` | report 文件 payload |
 | `artifact.get` | relay -> connector | `{ artifactId }` | artifact 描述与 base64 |
 | `artifact.library.list` | relay -> connector | `{ cursor?, limit? }` | `{ items, nextCursor? }` |
-| `artifact.publish.legacy` | relay -> connector | `{ relativePath, conversationId? }` | 注册后的 artifact 描述 |
 | `artifact.event` | relay -> connector | `{ artifactId, event, status?, reason? }` | `{ accepted: true }` |
 | `attachment.get` | relay -> connector | `{ attachmentId }` | attachment 元数据，active 时含 base64 |
 | `automation.list` | relay -> connector | `{}` | `{ items }` |
-| `automation.get` | relay -> connector | `{ taskId }` | task definition, current revision and assets |
-| `automation.create` | relay -> connector | `{ name, description?, schedule, sourceAsset }` | paused task |
-| `automation.update` | relay -> connector | `{ taskId, expectedRevision?, name?, description?, schedule?, sourceAsset? }` | new paused revision |
+| `automation.get` | relay -> connector | `{ taskId }` | task definition and current revision |
+| `automation.create` | relay -> connector | `{ name, description?, schedule, instruction, inputs?, output, delivery? }` | paused task |
+| `automation.update` | relay -> connector | `{ taskId, expectedRevision?, name?, description?, schedule?, instruction?, inputs?, output?, delivery? }` | new paused revision |
 | `automation.activate` / `automation.pause` | relay -> connector | `{ taskId, expectedRevision? }` | updated task |
 | `automation.run_now` | relay -> connector | `{ taskId, idempotencyKey? }` | run and result |
 | `automation.runs.list` | relay -> connector | `{ taskId, limit? }` | `{ items }` |
 | `automation.run.get` | relay -> connector | `{ runId }` | one scoped run |
-| `automation.asset.get` | relay -> connector | `{ assetId }` | task asset descriptor and base64 |
 | `automation.continue_in_chat` | relay -> connector | `{ runId }` | a new conversation bound to the run |
 | `review.methods.list` | relay -> connector | `{}` | `{ methods: ReviewMethodSummary[] }`；当前 scope 下的复盘方法（不含结果） |
 | `review.method.get` | relay -> connector | `{ methodId }` | `ReviewMethodGetResult`：方法、冻结的契约与已有结果的周期键；不存在 `REVIEW_METHOD_NOT_FOUND` |
@@ -212,22 +210,21 @@ Portal 应将其作为静态图片数据呈现，不能把 SVG 当作同源 HTML
 
 ## Automation Task Contract
 
-自动化 command 的 `userId`、`instanceId`、`projectId` 永远取自 connector 注册 scope，payload 中同名字段会被忽略。任务定义写入服务 SQLite，文件资产提升到用户 Workspace 的
-`automations/<task-id>/source|working/`，不引用 7 天 TTL 的 `conversation_attachments`。首期上传只接受 CSV/XLSX；`source` 不可覆盖，`working` 由服务校验真实路径、符号链接和 checksum 后原子替换。
+自动化 command 的 `userId`、`instanceId`、`projectId` 永远取自 connector 注册 scope，payload 中同名字段会被忽略。任务定义写入服务 SQLite；任务不持有私有文件，输入和输出都是“我的文件”中的资产版本。
 
-新建 Portal 自动化应使用通用 `instruction` 与 `inputs` 绑定“我的文件”中的资产；绑定引用资产 ID，不复制文件。附加资产同时是该任务的受控文件候选：`output.mode=agent` 允许 Agent 在每次运行中根据任务说明选择只读、更新某个 latest 输入的 Markdown/CSV/XLSX 版本，或创建一个关联资产；服务只接受任务输入中的更新目标，不允许 Agent 访问或修改未附加资产。通用输入支持当前用户资产格式（Markdown、HTML、CSV、XLSX、PDF、PNG、JPEG、WebP、SVG）。上述 CSV/XLSX 限制仍适用于兼容旧任务的 `sourceAsset` 上传路径。
+Portal 自动化使用通用 `instruction` 与 `inputs` 绑定“我的文件”中的资产；绑定引用资产 ID，不复制文件。附加资产同时是该任务的受控文件候选：`output.mode=agent` 允许 Agent 在每次运行中根据任务说明选择只读、更新某个 latest 输入的 Markdown/CSV/XLSX 版本，或创建一个关联资产；服务只接受任务输入中的更新目标，不允许 Agent 访问或修改未附加资产。通用输入支持当前用户资产格式（Markdown、HTML、CSV、XLSX、PDF、PNG、JPEG、WebP、SVG）。上传输入文件时先把它存为“我的文件”资产，再以资产 ID 绑定任务。
 
 `automation.create` 和 `automation.update` 返回的任务都处于 `paused`；update 会创建不可变 revision，必须再次调用 `automation.activate` 才会按声明的 timezone 和 daily/weekdays/weekly 规则调度。`automation.run_now` 是真实运行：每次使用新的 `runId`，只写入运行记录和结果，不创建 Portal conversation。计划运行同样只生成 `automation_task_runs` 历史；用户要继续讨论时必须显式调用 `automation.continue_in_chat`，该入口才创建新的普通 conversation，且不会恢复后台上下文或自动再次写文件。
 
 运行和资产读取始终按注册 scope 强制隔离。运行错误、写入结果和 checksum 记录在自动化审计与运行历史中；旧 `scheduled_task_runs` 仍只服务现有复盘、盘中简报和规则巡检。
 
-若同一任务已有未过期的运行，`automation.run_now` 返回可重试的 `AUTOMATION_TASK_BUSY`（HTTP `409`）；租约在提交结果前失效则返回可重试的 `AUTOMATION_RUN_LEASE_LOST`。结构不合法的 CSV/XLSX 返回 `AUTOMATION_ASSET_INVALID_CONTENT`（HTTP `422`）。这些错误不会把工作文件提交为成功结果。
+若同一任务已有未过期的运行，`automation.run_now` 返回可重试的 `AUTOMATION_TASK_BUSY`（HTTP `409`）；租约在提交结果前失效则返回可重试的 `AUTOMATION_RUN_LEASE_LOST`。这些错误不会把未提交的输出记为成功结果。
 
 ## Artifact 与 Attachment
 
 `artifact.get`、`artifact.event`、`artifact.library.list` 和 `attachment.get` 都以注册的 user/instance scope 查询。只知道 ID 不能跨用户读取或写 telemetry。
 
-`artifact.event.event` 仅接受 `open`、`success`、`failure`、`download`。`artifact.library.list` payload 只接受 `cursor` 和 `limit`，多余字段返回 `INVALID_REQUEST`。`artifact.publish.legacy` 仅用于既有相对路径兼容；新产物应由服务/MCP 的正式发布流程登记。
+`artifact.event.event` 仅接受 `open`、`success`、`failure`、`download`。`artifact.library.list` payload 只接受 `cursor` 和 `limit`，多余字段返回 `INVALID_REQUEST`。新产物应由服务/MCP 的正式发布流程登记。
 
 `reviews.save` 以及在 `artifacts.publish` 中明确传入 `saveToMyFiles=true` 的正式交付物，如被判定为 `durable_library`，服务会同步登记到 `user_assets`。普通聊天发布写入 `deliveries/` 并保持临时状态，直到用户执行保存。首次自动入库创建文件，同一 Workspace 相对路径的后续正式发布追加版本；artifact descriptor 的 `assetId`、`versionId` 与 `savedToMyFiles=true` 与“我的文件”中的当前文件版本保持一致。该衔接由服务层执行，不依赖 Agent 再调用一次保存工具。
 

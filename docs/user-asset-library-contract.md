@@ -523,7 +523,6 @@ asset upload/rename/archive/restore/version commit、task revision、run claim/f
 | `conversation_artifacts` 行 | 保留既有 `artifactId`、对话绑定、source、kind、previewMode、relativePath、retention 字段；不就地改成 asset/version | 可选 additive 关联 `assetId`/`versionId`；关联不改变旧 artifact 生命周期 |
 | `artifact.get` | 继续按 `userId + instanceId` 读已登记 artifact，返回 base64、checksum、sanitized；绝对路径不返回 | 不读取新资产；新资产走 `asset.version.get` |
 | `artifact.library.list` | 继续是 reports 虚拟库，不是 Workspace 全树；既有 cursor/limit/curated directory/<=1 MiB durable 规则保持 | 不能 alias 为 `asset.list`；新资产不自动进入旧 library |
-| `artifact.publish.legacy` | 继续只接受受控 `reports/...` 相对路径，注册 legacy artifact；不创建 user asset | 旧报告链接不变；新长期产物不得用此命令替代正式保存 |
 | `artifact.event` | `open/success/failure/download` telemetry 保持；scope 校验保持 | 未来可增加 asset 事件，但不把 artifact event 当版本提交 |
 | `reviews.save` / `artifacts.publish` | 日/周/月复盘路径、推送、artifact 返回和确认语义保持 | 后续将复盘纳入 asset 需另立迁移决策；本期不自动提升 |
 | retention | 旧 artifact 的 durable library <=1 MiB、transient generated 7 天、attachment 7 天 TTL 保持 | 对话附件不是资产库来源；资产库版本使用自己的 archive/retention 设计 |
@@ -554,7 +553,6 @@ asset upload/rename/archive/restore/version commit、task revision、run claim/f
 | WebSocket envelope | `protocolVersion = "2026-07-04"`，request/response 复用 requestId/type | 旧命令继续可用；目标新命令使用 `2026-08-05`，不得在旧版本下伪装支持 |
 | `artifact.get` | connector scope 下读取 artifact bytes | 保持；新 asset 不回退到 artifact |
 | `artifact.library.list` | 仅 `{cursor?, limit?}`；多余字段 `INVALID_REQUEST` | 保持为旧报告库；资产列表使用 `asset.list` |
-| `artifact.publish.legacy` | 仅 `reports/...` 相对路径 | 保持旧报告兼容；不得注册新资产 |
 | `artifact.event` | open/success/failure/download | 保持 telemetry；版本提交由 asset 服务负责 |
 | `report.asset.get` | 旧 `reports/` 白名单读取 | 保持；不承载资产版本 |
 | `GET /api/portal/workspace/files` | 本地兼容 HTTP，query scope + 只读列表 | 保持为本地兼容面；云 Portal 不得绕 connector 使用 |

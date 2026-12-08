@@ -13,7 +13,6 @@ import { WorkspaceReportAssetError, readWorkspaceReportAsset } from "../services
 import {
   ConversationArtifactError,
   logArtifactEvent,
-  publishLegacyPathArtifact,
   readConversationArtifactPayload,
 } from "../services/conversation-artifacts.js";
 import {
@@ -36,7 +35,6 @@ import {
   listAutomationTaskRunsPage,
   listAutomationTaskPage,
   getAutomationTaskRun,
-  downloadAutomationTaskAsset,
 } from "../services/automation-tasks.js";
 import { continueAutomationRunInChat, runAutomationTaskNow } from "../services/automation-runner.js";
 import { ConversationContextRefError, resolveConversationContextRefs } from "../services/conversation-context-refs.js";
@@ -65,7 +63,7 @@ import {
 import { assertUploadRequestSize, getStorageUsage } from "../services/user-storage-quota.js";
 import { CREATED_AT_BEIJING_DAY_SQL } from "../lib/beijing-day.js";
 import { usageRange } from "./usage-range.js";
-import { backfillFormalReportAssetMappings, getReportAssetMappingForRead, listReportAssetMappings, registerReportAssetMapping } from "../services/report-asset-mappings.js";
+import { backfillFormalReportAssetMappings, getReportAssetMappingForRead, listReportAssetMappings } from "../services/report-asset-mappings.js";
 import { modelRoutingSnapshot, resolveAutoModel } from "../services/model-health.js";
 import { pricingSummary } from "../services/model-pricing.js";
 import { AgentSpaceError } from "../services/agent-space/core.js";
@@ -144,7 +142,6 @@ const TYPES = {
   REPORT_ASSET_GET: "report.asset.get",
   REPORT_MAPPING_GET: "report.mapping.get",
   ARTIFACT_GET: "artifact.get",
-  ARTIFACT_PUBLISH_LEGACY: "artifact.publish.legacy",
   ARTIFACT_EVENT: "artifact.event",
   ATTACHMENT_GET: "attachment.get",
   AUTOMATION_LIST: "automation.list",
@@ -167,7 +164,6 @@ const TYPES = {
   RULE_PATROL_RULES_DELETE: "rule_patrol.rules.delete",
   RULE_PATROL_RULES_DRY_RUN: "rule_patrol.rules.dry_run",
   AUTOMATION_RUN_GET: "automation.run.get",
-  AUTOMATION_ASSET_GET: "automation.asset.get",
   AUTOMATION_CONTINUE_IN_CHAT: "automation.continue_in_chat",
   ASSET_LIST: "asset.list",
   ASSET_FOLDER_LIST: "asset.folder.list",
@@ -328,12 +324,9 @@ function withProtocolVersion(response: PortalResponse, requested: string): Porta
   return { ...response, protocolVersion: negotiatedProtocolVersion(requested) };
 }
 
-function requiresCurrentProtocol(type: string, payload: any): boolean {
+function requiresCurrentProtocol(type: string): boolean {
   if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type.startsWith("review.") || type === TYPES.AUTOMATION_DETAIL) return true;
-  if (type !== TYPES.AUTOMATION_CREATE && type !== TYPES.AUTOMATION_UPDATE) return false;
-  const hasLegacyAsset = payload && (Object.prototype.hasOwnProperty.call(payload, "sourceAsset") || Object.prototype.hasOwnProperty.call(payload, "asset"));
-  const hasGenericFields = payload && ["instruction", "inputs", "output", "delivery"].some((field) => Object.prototype.hasOwnProperty.call(payload, field));
-  return Boolean(hasGenericFields || !hasLegacyAsset);
+  return type === TYPES.AUTOMATION_CREATE || type === TYPES.AUTOMATION_UPDATE;
 }
 
 function envelope(type: string, requestId: string, payload: unknown): PortalEnvelope {
@@ -578,16 +571,6 @@ function normalizeAutomationBatchActionPayload(payload: any) {
   };
 }
 
-function decodeAutomationAsset(payload: any) {
-  const asset = payload?.sourceAsset || payload?.asset;
-  if (!asset || typeof asset.fileName !== "string" || typeof asset.base64 !== "string") {
-    throw new AutomationTaskError("AUTOMATION_ASSET_REQUIRED", "fileName and base64 are required");
-  }
-  if (!isStrictBase64(asset.base64)) throw new AutomationTaskError("AUTOMATION_ASSET_INVALID_CONTENT", "invalid base64");
-  const bytes = Buffer.from(asset.base64, "base64");
-  if (bytes.length === 0) throw new AutomationTaskError("AUTOMATION_ASSET_REQUIRED", "empty asset");
-  return { fileName: asset.fileName, mimeType: typeof asset.mimeType === "string" ? asset.mimeType : undefined, bytes };
-}
 
 function isStrictBase64(value: unknown): value is string {
   if (typeof value !== "string" || !value || value.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
@@ -677,7 +660,7 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
     logger.info(`Portal connector command done assistant=${scope.assistantId} type=${message.type} request=${message.requestId} ok=${response.ok} elapsedMs=${Date.now() - startedAt}`);
     return withProtocolVersion(response, message.protocolVersion);
   };
-  if (requiresCurrentProtocol(message.type, message.payload) && message.protocolVersion !== PROTOCOL_VERSION) {
+  if (requiresCurrentProtocol(message.type) && message.protocolVersion !== PROTOCOL_VERSION) {
     return finish(fail(message.type, message.requestId, "PROTOCOL_VERSION_UNSUPPORTED", `命令 ${message.type} 需要协议 ${PROTOCOL_VERSION}`));
   }
   if ((message.type.startsWith("asset.") || message.type.startsWith("automation.") || message.type.startsWith("method.") || message.type.startsWith("skill.") || message.type.startsWith("attention.") || message.type.startsWith("preference.") || message.type.startsWith("review.")) && declaredScopeField(message.payload)) {
@@ -1016,7 +999,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       return finish(ok(message.type, message.requestId, task));
     }
     case TYPES.AUTOMATION_CREATE: {
-      const rawAsset = message.payload?.sourceAsset || message.payload?.asset;
       const task = await createAutomationTask({
         ...automationScope(scope),
         name: String(message.payload?.name || ""),
@@ -1028,14 +1010,12 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         delivery: message.payload?.delivery,
         editSource: "portal",
         editSourceRef: typeof message.requestId === "string" ? message.requestId : undefined,
-        ...(rawAsset ? { sourceAsset: decodeAutomationAsset(message.payload) } : {}),
       });
       return finish(ok(message.type, message.requestId, task));
     }
     case TYPES.AUTOMATION_UPDATE: {
       const taskId = String(message.payload?.taskId || "");
       if (!taskId) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "taskId is required"));
-      const rawAsset = message.payload?.sourceAsset || message.payload?.asset;
       const task = await updateAutomationTask({
         ...automationScope(scope),
         taskId,
@@ -1049,7 +1029,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         delivery: message.payload?.delivery,
         editSource: "portal",
         editSourceRef: typeof message.requestId === "string" ? message.requestId : undefined,
-        ...(rawAsset ? { sourceAsset: decodeAutomationAsset(message.payload) } : {}),
       });
       return finish(ok(message.type, message.requestId, task));
     }
@@ -1082,12 +1061,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const run = await getAutomationTaskRun({ ...automationScope(scope), runId });
       if (!run) return finish(fail(message.type, message.requestId, "AUTOMATION_RUN_NOT_FOUND", runId));
       return finish(ok(message.type, message.requestId, run));
-    }
-    case TYPES.AUTOMATION_ASSET_GET: {
-      const assetId = String(message.payload?.assetId || "");
-      if (!assetId) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "assetId is required"));
-      const asset = await downloadAutomationTaskAsset({ ...automationScope(scope), assetId });
-      return finish(ok(message.type, message.requestId, { ...asset.descriptor, base64: asset.base64, checksum: asset.checksum }));
     }
     case TYPES.AUTOMATION_CONTINUE_IN_CHAT: {
       const runId = String(message.payload?.runId || "");
@@ -1411,36 +1384,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         });
         throw error;
       }
-    }
-    case TYPES.ARTIFACT_PUBLISH_LEGACY: {
-      const record = await publishLegacyPathArtifact({
-        userId: scope.userId,
-        instanceId: scope.instanceId,
-        projectId: scope.projectId,
-        assistantId: scope.assistantId,
-        conversationId: typeof message.payload?.conversationId === "string" ? message.payload.conversationId : null,
-        relativePath: String(message.payload?.relativePath || ""),
-      });
-      if (record.relativePath.startsWith("reports/")) {
-        await registerReportAssetMapping({
-          userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId,
-          reportId: record.artifactId, title: record.title, fileName: record.fileName,
-          mimeType: record.mimeType, sizeBytes: record.sizeBytes,
-          backingAssetId: null, backingVersionId: null,
-          readPath: record.relativePath,
-        });
-      }
-      return finish(ok(message.type, message.requestId, {
-        artifactId: record.artifactId,
-        title: record.title,
-        fileName: record.fileName,
-        mimeType: record.mimeType,
-        sizeBytes: record.sizeBytes,
-        kind: record.kind,
-        previewMode: record.previewMode,
-        createdAt: record.createdAt,
-        checksum: record.checksum,
-      }));
     }
     case TYPES.ARTIFACT_EVENT: {
       const artifactId = String(message.payload?.artifactId || "");
@@ -2013,7 +1956,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "backtest.report.view", "backtest.runs.list"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "backtest.report.view", "backtest.runs.list"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

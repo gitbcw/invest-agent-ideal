@@ -1,6 +1,6 @@
 # 用户自动化任务交互设计
 
-> 状态：已实现的 CSV/XLSX 文件维护首期设计。新的上位方向是[用户产物库与通用自动化设计](./user-asset-library-and-general-automation-design.md)：自动化不再强制绑定文件，长期用户产物由独立资产库管理。本文件保留为旧任务兼容和既有实现的参考，不应作为新自动化能力的唯一设计输入。
+> 状态：历史设计。本文描述的任务私有 `source`/`working` 文件形态不属于当前实现：任务没有私有文件，输入和输出都是“我的文件”中的资产版本，`automation.asset.get` 命令不存在。当前任务契约见 [user-portal-protocol.md](./user-portal-protocol.md) 的 Automation Task Contract 与 [用户产物库与通用自动化设计](./user-asset-library-and-general-automation-design.md)。
 
 ## 背景与目标
 
@@ -136,7 +136,6 @@ Cloud Portal 只负责交互，不能直接访问本地 Workspace 或充当任�
 - `automation.list` / `automation.get`
 - `automation.create` / `automation.update` / `automation.activate` / `automation.pause`
 - `automation.run_now` / `automation.runs.list` / `automation.run.get`
-- `automation.asset.get`
 - `automation.continue_in_chat`
 
 本地服务负责验证当前用户、项目、实例与 Workspace 的一致性，保存定义与运行状态，执行调度，并在任务启动时建立最小权限 ACP 会话。通用任务不得因为 task type 未知而继承当前互动会话的写入工具。

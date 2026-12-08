@@ -3,7 +3,6 @@ import { initDb } from "./db/index.js";
 import { startScheduler, stopScheduler } from "./scheduler/index.js";
 import { activeMastraTurnCount } from "./mastra/run-turn.js";
 import { activeGenericAutomationRunCount } from "./services/generic-automation-runner.js";
-import { activeTypedAutomationRunCount } from "./services/automation-runner.js";
 import { startFileRetentionScheduler, stopFileRetentionScheduler } from "./scheduler/file-retention.js";
 import { logger } from "./lib/logger.js";
 import { weixinMobileManager } from "./channels/weixin-mobile.js";
@@ -54,7 +53,7 @@ async function main() {
     // 孤儿化），所以按 run 整段计数。
     if (!offlineMode) {
       const drainDeadline = Date.now() + 240_000;
-      const inFlight = () => activeMastraTurnCount() + activeGenericAutomationRunCount() + activeTypedAutomationRunCount();
+      const inFlight = () => activeMastraTurnCount() + activeGenericAutomationRunCount();
       while (inFlight() > 0 && Date.now() < drainDeadline) {
         logger.info(`优雅排空中：${inFlight()} 个在途（会话轮次+自动化运行）...`);
         await new Promise((resolve) => setTimeout(resolve, 3_000));

@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { sqlite } from "../db/index.js";
 import { createRuntimeAgent, type RuntimeAgent } from "../runtime/agent.js";
 import type { AgentMessage, AgentResponse } from "../runtime/protocol.js";
@@ -21,19 +19,6 @@ import { findArtifactsForMessage, findArtifactsForTurn, type ConversationArtifac
 import { renderPortalTurnReceipts } from "./portal-turn-receipts.js";
 import { getCurrentTurnId, markTurnStart, markTurnEnd } from "./conversation-turns.js";
 import { registerAttachment, ATTACHMENT_RETENTION_MS } from "./file-retention.js";
-import {
-  AutomationTaskError,
-  assertAutomationTaskRunLease,
-  claimAutomationTaskRun,
-  finishAutomationTaskRun,
-  getAutomationTask,
-  getAutomationTaskRun,
-  readAutomationTaskAsset,
-  writeAutomationTaskWorkingAsset,
-  type AutomationScope,
-  type AutomationTaskRecord,
-} from "./automation-tasks.js";
-import { writeAutomationSpreadsheetHelper } from "./automation-spreadsheet.js";
 import { classifyTaskError, executeWithRetryPolicy, executionResponseError, terminalTaskError } from "./task-execution.js";
 import { CONVERSATION_WORKING_STATE_METADATA_KEY } from "./conversation-working-state-store.js";
 import { scheduleConversationWorkingStateRefresh } from "./conversation-working-state-reducer.js";
@@ -114,19 +99,13 @@ function conversationChatKey(input: {
   return [input.userId, input.assistantId, input.instanceId, input.projectId, input.conversationId].join("\u0000");
 }
 
+/** A conversation opened from an automation run (automation.continue_in_chat).
+ * It only tags the agent context; the turn runs as a normal chat. */
 type AutomationConversationBinding = {
   taskId: string;
   runId: string;
-  origin: "automation_manual" | "automation_continue";
 };
 
-type PreparedAutomationConversation = {
-  workspacePath: string;
-  task: AutomationTaskRecord;
-  complete(response: AgentResponse): Promise<void>;
-  fail(error: unknown): Promise<void>;
-  cleanup(): Promise<void>;
-};
 
 /**
  * Mastra currently allows only one active turn per conversation. Keep the
@@ -883,124 +862,7 @@ function automationConversationBinding(input: {
   const runId = typeof metadata?.runId === "string" ? metadata.runId : "";
   const origin = metadata?.origin;
   if (!taskId || !runId || (origin !== "automation_manual" && origin !== "automation_continue")) return null;
-  return { taskId, runId, origin };
-}
-
-function automationScope(scope: ConversationScope): AutomationScope {
-  return { userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId };
-}
-
-function assertAutomationAgentSucceeded(response: AgentResponse) {
-  if (response.data?.executionStatus !== "failed") return;
-  const code = typeof response.data.executionErrorCode === "string"
-    ? response.data.executionErrorCode
-    : "AGENT_TURN_FAILED";
-  throw new Error(code);
-}
-
-/**
- * A chat created from an automation run must not silently regain the whole
- * user Workspace. Each explicit follow-up gets a fresh two-file staging area
- * and only a validated working-file replacement can leave that area.
- */
-async function prepareAutomationConversation(input: {
-  scope: ConversationScope;
-  binding: AutomationConversationBinding;
-  conversationId: string;
-  idempotencyKey: string;
-}): Promise<PreparedAutomationConversation> {
-  const scoped = automationScope(input.scope);
-  const task = await getAutomationTask({ ...scoped, taskId: input.binding.taskId });
-  if (!task?.sourceAsset || !task.workingAsset) throw new ConversationScopeError();
-  const sourceRun = await getAutomationTaskRun({ ...scoped, runId: input.binding.runId });
-  if (!sourceRun || sourceRun.taskId !== task.taskId) throw new ConversationScopeError();
-  const claimed = await claimAutomationTaskRun({
-    ...scoped,
-    taskId: task.taskId,
-    origin: "manual",
-    conversationId: input.conversationId,
-    idempotencyKey: input.idempotencyKey,
-  });
-  if (!claimed.claimed) {
-    throw new AutomationTaskError(
-      "AUTOMATION_TASK_BUSY",
-      "当前任务已有运行中的执行，请等待完成后再试。",
-    );
-  }
-  const followUpRun = claimed.run;
-
-  const workspaceRoot = await resolveProjectStorageRoot({ userId: scoped.userId, projectId: scoped.projectId, instanceId: scoped.instanceId });
-  const stagingPath = await mkdtemp(path.join(workspaceRoot, ".automation-conversation-"));
-  const sourceDirectory = path.join(stagingPath, "source");
-  const workingDirectory = path.join(stagingPath, "working");
-  try {
-    await Promise.all([
-      mkdir(sourceDirectory, { mode: 0o700 }),
-      mkdir(workingDirectory, { mode: 0o700 }),
-    ]);
-    const [source, working] = await Promise.all([
-      readAutomationTaskAsset({ ...scoped, assetId: task.sourceAsset.assetId }),
-      readAutomationTaskAsset({ ...scoped, assetId: task.workingAsset.assetId }),
-    ]);
-    const workingPath = path.join(workingDirectory, working.fileName);
-    await Promise.all([
-      writeFile(path.join(sourceDirectory, source.fileName), source.bytes, { flag: "wx", mode: 0o600 }),
-      writeFile(workingPath, working.bytes, { flag: "wx", mode: 0o600 }),
-    ]);
-    await writeAutomationSpreadsheetHelper(stagingPath);
-    return {
-      workspacePath: stagingPath,
-      task,
-      async complete(response) {
-        assertAutomationAgentSucceeded(response);
-        const outputStat = await lstat(workingPath).catch(() => null);
-        if (!outputStat || outputStat.isSymbolicLink() || !outputStat.isFile()) {
-          throw new Error("AUTOMATION_WORKING_OUTPUT_MISSING");
-        }
-        const bytes = await readFile(workingPath);
-        await assertAutomationTaskRunLease({ ...scoped, runId: followUpRun.runId, leaseToken: followUpRun.leaseToken });
-        const output = bytes.equals(working.bytes) ? task.workingAsset : await writeAutomationTaskWorkingAsset({
-          ...scoped,
-          taskId: task.taskId,
-          revisionId: task.currentRevisionId || undefined,
-          asset: { fileName: working.fileName, mimeType: working.mimeType, bytes },
-        });
-        await finishAutomationTaskRun({
-          ...scoped,
-          runId: followUpRun.runId,
-          leaseToken: followUpRun.leaseToken,
-          status: "succeeded",
-          resultSummary: response.content.text || "自动化后续操作完成。",
-          outputAssetId: output?.assetId,
-          outputChecksum: output?.checksum,
-          traceId: followUpRun.runId,
-        });
-      },
-      async fail(error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        await finishAutomationTaskRun({
-          ...scoped,
-          runId: followUpRun.runId,
-          leaseToken: followUpRun.leaseToken,
-          status: "failed",
-          errorMessage,
-          traceId: followUpRun.runId,
-        }).catch(() => undefined);
-      },
-      cleanup: () => rm(stagingPath, { recursive: true, force: true }),
-    };
-  } catch (error) {
-    await finishAutomationTaskRun({
-      ...scoped,
-      runId: followUpRun.runId,
-      leaseToken: followUpRun.leaseToken,
-      status: "failed",
-      errorMessage: error instanceof Error ? error.message : String(error),
-      traceId: followUpRun.runId,
-    }).catch(() => undefined);
-    await rm(stagingPath, { recursive: true, force: true });
-    throw error;
-  }
+  return { taskId, runId };
 }
 
 async function chatViaConversationLogOnce(input: {
@@ -1051,18 +913,11 @@ async function chatViaConversationLogOnce(input: {
     runtimeProjectId: runtime?.projectId,
   });
   const automationBinding = automationConversationBinding({ scope: persistenceScope, conversationId: input.conversationId });
-  if (automationBinding && (input.attachments?.length ?? 0) > 0) {
-    throw new Error("AUTOMATION_CONVERSATION_ATTACHMENTS_UNSUPPORTED");
-  }
-  if (automationBinding && (input.contextRefs?.length ?? 0) > 0) {
-    throw new Error("AUTOMATION_CONVERSATION_CONTEXT_UNSUPPORTED");
-  }
   // ---- 重新生成（owner 2026-08-26）：只允许重放会话最后一条 assistant 回答。
   // 旧回答标记 superseded（保留审计行，但不再进入模型上下文与门户列表），随后以
   // 其前一条 user 消息的存储文本重放一轮；不新插 user 行、不重传附件。
   let regenerateUserMessage: ConversationMessageRecord | undefined;
   if (input.regenerateAssistantMessageId) {
-    if (automationBinding) throw new Error("REGENERATE_AUTOMATION_UNSUPPORTED");
     const target = getConversationMessage(input.regenerateAssistantMessageId);
     if (!target
       || target.conversationId !== input.conversationId
@@ -1087,14 +942,6 @@ async function chatViaConversationLogOnce(input: {
   }
   const workspaceRoot = await resolveProjectStorageRoot({ userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId });
   const requestId = `portal-${randomUUID()}`;
-  const automationConversation = automationBinding && !regenerateUserMessage
-    ? await prepareAutomationConversation({
-      scope: persistenceScope,
-      binding: automationBinding,
-      conversationId: input.conversationId,
-      idempotencyKey: `automation-chat:${input.conversationId}:${requestId}`,
-    })
-    : null;
   const storedAttachments = regenerateUserMessage ? [] : await storePortalAttachments({
     workspacePath: workspaceRoot,
     attachments: input.attachments,
@@ -1105,19 +952,7 @@ async function chatViaConversationLogOnce(input: {
   const visibleUserText = regenerateUserMessage
     ? regenerateUserMessage.content
     : buildPortalUserText(input.text, storedAttachments);
-  const userTextForAgent = regenerateUserMessage
-    ? buildConversationContextPrompt(visibleUserText, messageContextRefs)
-    : automationConversation
-    ? [
-        "这是一次受控定时任务的后续互动。",
-        `任务名称：${automationConversation.task.revision.name}`,
-        `任务说明：${automationConversation.task.revision.description || "（未提供额外说明）"}`,
-        `源文件：source/${automationConversation.task.sourceAsset?.fileName || "source"}`,
-        `工作文件：working/${automationConversation.task.workingAsset?.fileName || "working"}`,
-        "只能读取 source/ 与 working/ 的当前任务文件；不得修改 source/，不得访问其他文件或确定性投资状态。XLSX 使用当前目录的 automation-sheet.mjs 结构化读取/写入，不能按纯文本拼接。若用户要求修改任务的规则、时间、文件绑定或启停，说明必须回到定时任务编辑页，而不要静默修改。",
-        `用户本次要求：${String(input.text || "请说明本次运行结果")}`,
-      ].join("\n")
-    : buildConversationContextPrompt(visibleUserText, messageContextRefs);
+  const userTextForAgent = buildConversationContextPrompt(visibleUserText, messageContextRefs);
   const userMetadata = !regenerateUserMessage && (storedAttachments.length > 0 || messageContextRefs.length > 0)
     ? {
         ...(storedAttachments.length > 0 ? { attachments: storedAttachments.map((stored) => toPublicAttachmentDescriptorWithExpiry(stored)) } : {}),
@@ -1171,9 +1006,8 @@ async function chatViaConversationLogOnce(input: {
       projectId: runtime?.projectId || scope.projectId,
       instanceId: runtime?.instanceId || scope.instanceId,
       instanceExpansionPath: runtime?.instanceExpansionPath,
-      workspacePath: automationConversation?.workspacePath || workspaceRoot,
+      workspacePath: workspaceRoot,
       requestId,
-      ...(automationConversation ? { taskType: "scheduled-automation" } : {}),
       ...(automationBinding ? { runId: automationBinding.runId, taskId: automationBinding.taskId } : {}),
       attachments: storedAttachments,
       ...(messageContextRefs.length > 0 ? { semanticContextRefs: messageContextRefs } : {}),
@@ -1233,7 +1067,7 @@ async function chatViaConversationLogOnce(input: {
           instanceId: runtime?.instanceId || scope.instanceId,
           turnId: requestId,
         });
-      const assistantText = responseError?.category === "cancelled" || automationConversation
+      const assistantText = responseError?.category === "cancelled"
         ? draftText
         : renderPortalTurnReceipts({
           ...turnScope,
@@ -1282,7 +1116,6 @@ async function chatViaConversationLogOnce(input: {
 
   const cleanupTurn = async () => {
     markTurnEnd({ ...turnScope, turnId: requestId });
-    await automationConversation?.cleanup();
   };
   markTurnStart({ ...turnScope, turnId: requestId });
   let response: AgentResponse;
@@ -1308,7 +1141,7 @@ async function chatViaConversationLogOnce(input: {
     // 消息在上一轮超时终态放行后撞 busy，立即重试再败，被落为「暂时性故障」误导用户）。
     const isBusyResponse = responseError?.code === "MASTRA_TURN_BUSY";
     automationFailure = Boolean(responseError) && !isBusyResponse;
-    if (responseError && !automationConversation) {
+    if (responseError) {
       const terminal = terminalTaskError(responseError);
       const degradedReply = emptyResponseDegradedReply(response, scope, input.conversationId);
       response = isBusyResponse
@@ -1330,16 +1163,13 @@ async function chatViaConversationLogOnce(input: {
           },
         };
     }
-    if (automationConversation) await automationConversation.complete(response);
   } catch (error) {
     automationFailure = true;
     const classified = terminalTaskError(classifyTaskError(error));
     response = {
       content: {
         type: "text",
-        text: automationConversation
-          ? "这次自动化后续操作失败了，工作文件没有被修改。请查看运行详情后重试。"
-          : classified.userMessage,
+        text: classified.userMessage,
       },
       finished: true,
       data: {
@@ -1554,9 +1384,8 @@ function contextRefsFromMetadata(metadata: Record<string, unknown> | undefined):
   }
 }
 
-/** Test-only hooks for the automation conversation isolation boundary. */
+/** Test-only hooks. */
 export const __test__ = {
   automationConversationBinding,
-  prepareAutomationConversation,
   resolveConversationPersistenceScope,
 };

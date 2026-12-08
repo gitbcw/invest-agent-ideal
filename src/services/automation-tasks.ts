@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { sqlite } from "../db/index.js";
@@ -7,7 +6,7 @@ import { getNotificationPreferences } from "./attention-items.js";
 import { logger } from "../lib/logger.js";
 import { isAshareTradingDay } from "../lib/market-calendar.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
-import { AutomationSpreadsheetValidationError, snapshotWorkbookSchema, validateAutomationSpreadsheet, type AutomationColumnRule, type AutomationWorkbookSchema } from "./automation-spreadsheet.js";
+import { snapshotWorkbookSchema, type AutomationColumnRule, type AutomationWorkbookSchema } from "./automation-spreadsheet.js";
 import { isRegisteredScheduledTaskType } from "./scheduled-task-types.js";
 import {
   assetFormatForFileName,
@@ -17,8 +16,6 @@ import {
   type AssetFormat,
 } from "./user-assets.js";
 
-const DEFAULT_ASSET_MAX_BYTES = 25 * 1024 * 1024;
-const MAX_ASSET_BYTES = positiveInteger(process.env.AUTOMATION_TASK_ASSET_MAX_BYTES, DEFAULT_ASSET_MAX_BYTES);
 const MAX_TASK_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 12_000;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 500;
@@ -53,7 +50,6 @@ export type AutomationErrorCategory =
   | "expired"
   | "cancelled"
   | "unknown";
-export type AutomationTaskAssetRole = "source" | "working";
 export type AutomationTaskVersionPolicy = "latest" | "fixed";
 
 export interface AutomationTaskAssetBinding {
@@ -129,27 +125,6 @@ export interface AutomationSchedule {
   [key: string]: unknown;
 }
 
-export interface AutomationTaskAssetInput {
-  fileName: string;
-  mimeType?: string;
-  bytes: Uint8Array;
-}
-
-export interface AutomationTaskAssetRecord extends AutomationScope {
-  assetId: string;
-  taskId: string;
-  revisionId?: string | null;
-  assetRole: AutomationTaskAssetRole;
-  fileName: string;
-  relativePath: string;
-  mimeType: string;
-  extension: ".csv" | ".xlsx";
-  sizeBytes: number;
-  checksum: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AutomationTaskRevisionRecord extends AutomationScope {
   revisionId: string;
   taskId: string;
@@ -161,8 +136,6 @@ export interface AutomationTaskRevisionRecord extends AutomationScope {
   inputs: AutomationTaskAssetBinding[];
   output: AutomationTaskOutputPolicy;
   delivery: AutomationTaskDeliveryPolicy;
-  sourceAssetId?: string | null;
-  workingAssetId?: string | null;
   createdAt: string;
 }
 
@@ -176,8 +149,6 @@ export interface AutomationTaskRecord extends AutomationScope {
   nextRunAt?: string | null;
   consecutiveFailures: number;
   revision: AutomationTaskRevisionRecord;
-  sourceAsset?: AutomationTaskAssetRecord | null;
-  workingAsset?: AutomationTaskAssetRecord | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -273,10 +244,6 @@ export interface CreateAutomationTaskInput extends AutomationScope {
   inputs?: AutomationTaskAssetBinding[];
   output?: AutomationTaskOutputPolicy | Record<string, unknown>;
   delivery?: AutomationTaskDeliveryPolicy | Record<string, unknown>;
-  /** The first revision must have one uploaded source file. */
-  sourceAsset?: AutomationTaskAssetInput;
-  /** Alias kept for callers that model the upload simply as `asset`. */
-  asset?: AutomationTaskAssetInput;
   /** T-459 编辑来源审计。 */
   editSource?: AutomationTaskEditSource;
   editSourceRef?: string;
@@ -295,9 +262,6 @@ export interface UpdateAutomationTaskInput extends AutomationScope {
   inputs?: AutomationTaskAssetBinding[];
   output?: AutomationTaskOutputPolicy | Record<string, unknown>;
   delivery?: AutomationTaskDeliveryPolicy | Record<string, unknown>;
-  /** A new source is stored as a new immutable source file; it never replaces an old one. */
-  sourceAsset?: AutomationTaskAssetInput;
-  asset?: AutomationTaskAssetInput;
 }
 
 export interface AutomationTaskLookup extends AutomationScope {
@@ -405,29 +369,6 @@ export interface AutomationTaskRunDeliveryInput extends AutomationTaskRunLookup 
   pushJobId?: string | null;
 }
 
-export interface CreateAutomationTaskAssetInput extends AutomationScope {
-  taskId: string;
-  revisionId?: string | null;
-  assetRole: AutomationTaskAssetRole;
-  asset: AutomationTaskAssetInput;
-  /** Only working files may be replaced, and only with this explicit flag. */
-  overwrite?: boolean;
-}
-
-export interface AutomationTaskAssetLookup extends AutomationScope {
-  assetId: string;
-}
-
-export interface AutomationTaskAssetPayload {
-  descriptor: AutomationTaskAssetRecord;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  checksum: string;
-  bytes: Buffer;
-  base64: string;
-}
-
 export class AutomationTaskError extends Error {
   constructor(
     public readonly code:
@@ -445,18 +386,6 @@ export class AutomationTaskError extends Error {
       | "AUTOMATION_INVALID_DEADLINE"
       | "AUTOMATION_INVALID_OUTPUT_POLICY"
       | "AUTOMATION_ASSET_BINDING_INVALID"
-      | "AUTOMATION_ASSET_REQUIRED"
-      | "AUTOMATION_ASSET_INVALID_PATH"
-      | "AUTOMATION_ASSET_UNSUPPORTED_TYPE"
-      | "AUTOMATION_ASSET_TOO_LARGE"
-      | "AUTOMATION_ASSET_MIME_MISMATCH"
-      | "AUTOMATION_ASSET_INVALID_CONTENT"
-      | "AUTOMATION_ASSET_EXISTS"
-      | "AUTOMATION_ASSET_SOURCE_IMMUTABLE"
-      | "AUTOMATION_ASSET_NOT_FOUND"
-      | "AUTOMATION_ASSET_UNSAFE"
-      | "AUTOMATION_ASSET_CHECKSUM_MISMATCH"
-      | "AUTOMATION_WORKSPACE_NOT_FOUND"
       | "AUTOMATION_RUN_NOT_FOUND"
       | "AUTOMATION_RUN_IDEMPOTENCY_CONFLICT"
       | "AUTOMATION_RUN_ALREADY_FINISHED"
@@ -481,14 +410,6 @@ export class AutomationTaskError extends Error {
     this.name = "AutomationTaskError";
   }
 }
-
-type NormalizedAssetInput = {
-  fileName: string;
-  mimeType: string;
-  extension: ".csv" | ".xlsx";
-  bytes: Buffer;
-  checksum: string;
-};
 
 type DbTaskRow = {
   taskId: string;
@@ -519,8 +440,6 @@ type DbRevisionRow = {
   inputsJson: string | null;
   outputJson: string | null;
   deliveryJson: string | null;
-  sourceAssetId: string | null;
-  workingAssetId: string | null;
   createdAt: string;
 };
 
@@ -536,24 +455,6 @@ type DbBindingRow = {
   versionPolicy: string;
   versionId: string | null;
   createdAt: string;
-};
-
-type DbAssetRow = {
-  assetId: string;
-  taskId: string;
-  revisionId: string | null;
-  userId: string;
-  projectId: string;
-  instanceId: string;
-  assetRole: string;
-  fileName: string;
-  relativePath: string;
-  mimeType: string;
-  extension: string;
-  sizeBytes: number;
-  checksum: string;
-  createdAt: string;
-  updatedAt: string;
 };
 
 type DbRunRow = {
@@ -630,27 +531,7 @@ const REVISION_SELECT = `
   inputs_json AS inputsJson,
   output_json AS outputJson,
   delivery_json AS deliveryJson,
-  source_asset_id AS sourceAssetId,
-  working_asset_id AS workingAssetId,
   created_at AS createdAt
-`;
-
-const ASSET_SELECT = `
-  asset_id AS assetId,
-  task_id AS taskId,
-  revision_id AS revisionId,
-  user_id AS userId,
-  project_id AS projectId,
-  instance_id AS instanceId,
-  asset_role AS assetRole,
-  file_name AS fileName,
-  relative_path AS relativePath,
-  mime_type AS mimeType,
-  extension,
-  size_bytes AS sizeBytes,
-  checksum,
-  created_at AS createdAt,
-  updated_at AS updatedAt
 `;
 
 const RUN_SELECT = `
@@ -725,121 +606,7 @@ export async function createAutomationTask(input: CreateAutomationTaskInput): Pr
   if (input.taskType !== undefined && !isRegisteredScheduledTaskType(input.taskType)) {
     throw new AutomationTaskError("AUTOMATION_INVALID_TASK_TYPE", input.taskType);
   }
-  const sourceInput = input.sourceAsset ?? input.asset;
-  if (isGenericTaskInput(input, sourceInput)) {
-    if (sourceInput) throw new AutomationTaskError("AUTOMATION_INVALID_OUTPUT_POLICY", "generic task cannot mix legacy sourceAsset");
-    return createGenericAutomationTask({ scope, input, name, description, schedule });
-  }
-  if (!sourceInput) throw new AutomationTaskError("AUTOMATION_ASSET_REQUIRED", "sourceAsset");
-
-  const taskId = input.taskId ? normalizeTaskId(input.taskId) : `at_${randomUUID()}`;
-  const existing = readTaskRow(taskId);
-  if (existing) throw new AutomationTaskError("AUTOMATION_TASK_EXISTS", taskId);
-
-  const revisionId = `atr_${randomUUID()}`;
-  const sourceAssetId = `ata_${randomUUID()}`;
-  const workingAssetId = `ata_${randomUUID()}`;
-  const normalizedAsset = normalizeAssetInput(sourceInput);
-  await assertStructuredAsset(normalizedAsset);
-  const createdPaths: string[] = [];
-  try {
-    const sourceWritten = await writeNewAssetFile({ scope, taskId, assetRole: "source", asset: normalizedAsset, createdPaths });
-    const workingWritten = await writeNewAssetFile({ scope, taskId, assetRole: "working", asset: normalizedAsset, createdPaths });
-    const now = nowIso();
-    const transaction = sqlite.transaction(() => {
-      sqlite.prepare(`
-        INSERT INTO automation_tasks (
-          task_id, user_id, project_id, instance_id, task_type, status,
-          current_revision, current_revision_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, 'paused', 1, ?, ?, ?)
-      `).run(taskId, scope.userId, scope.projectId, scope.instanceId, input.taskType ?? null, revisionId, now, now);
-      insertAssetRow({
-        assetId: sourceAssetId,
-        taskId,
-        revisionId,
-        scope,
-        assetRole: "source",
-        fileName: normalizedAsset.fileName,
-        relativePath: sourceWritten.relativePath,
-        mimeType: normalizedAsset.mimeType,
-        extension: normalizedAsset.extension,
-        sizeBytes: normalizedAsset.bytes.length,
-        checksum: normalizedAsset.checksum,
-        createdAt: now,
-        updatedAt: now,
-      });
-      insertAssetRow({
-        assetId: workingAssetId,
-        taskId,
-        revisionId,
-        scope,
-        assetRole: "working",
-        fileName: normalizedAsset.fileName,
-        relativePath: workingWritten.relativePath,
-        mimeType: normalizedAsset.mimeType,
-        extension: normalizedAsset.extension,
-        sizeBytes: normalizedAsset.bytes.length,
-        checksum: normalizedAsset.checksum,
-        createdAt: now,
-        updatedAt: now,
-      });
-      sqlite.prepare(`
-        INSERT INTO automation_task_revisions (
-          revision_id, task_id, user_id, project_id, instance_id, revision,
-          name, description, schedule_json, source_asset_id, working_asset_id, created_at, edit_source, edit_source_ref
-        ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        revisionId,
-        taskId,
-        scope.userId,
-        scope.projectId,
-        scope.instanceId,
-        name,
-        description,
-        JSON.stringify(schedule),
-        sourceAssetId,
-        workingAssetId,
-        now,
-        normalizeEditSource(input.editSource),
-        normalizeEditSourceRef(input.editSourceRef),
-      );
-      insertAuditRow({
-        taskId,
-        revisionId,
-        scope,
-        action: "task.created",
-        status: "success",
-        details: { revision: 1, status: "paused" },
-        createdAt: now,
-      });
-      insertAuditRow({
-        taskId,
-        revisionId,
-        assetId: sourceAssetId,
-        scope,
-        action: "asset.created",
-        status: "success",
-        details: { assetRole: "source", relativePath: sourceWritten.relativePath, sizeBytes: normalizedAsset.bytes.length },
-        createdAt: now,
-      });
-      insertAuditRow({
-        taskId,
-        revisionId,
-        assetId: workingAssetId,
-        scope,
-        action: "asset.created",
-        status: "success",
-        details: { assetRole: "working", relativePath: workingWritten.relativePath, sizeBytes: normalizedAsset.bytes.length },
-        createdAt: now,
-      });
-    });
-    transaction();
-  } catch (error) {
-    await cleanupCreatedFiles(createdPaths);
-    throw error;
-  }
-
-  return requireAutomationTask({ ...scope, taskId });
+  return createGenericAutomationTask({ scope, input, name, description, schedule });
 }
 
 export async function updateAutomationTask(input: UpdateAutomationTaskInput): Promise<AutomationTaskRecord> {
@@ -852,123 +619,7 @@ export async function updateAutomationTask(input: UpdateAutomationTaskInput): Pr
     throw new AutomationTaskError("AUTOMATION_REVISION_CONFLICT", String(input.expectedRevision));
   }
   const currentRevision = revisionRecordFromRow(requireRevisionForTask(task, scope));
-  const hasGenericFields = input.instruction !== undefined || input.inputs !== undefined || input.output !== undefined || input.delivery !== undefined;
-  if (hasGenericFields || currentRevision.inputs.length > 0 || currentRevision.output.mode !== "none" || (currentRevision.instruction.length > 0 && !currentRevision.sourceAssetId)) {
-    return updateGenericAutomationTask({ scope, input, task, currentRevision });
-  }
-  const revision = task.currentRevision + 1;
-  const revisionId = `atr_${randomUUID()}`;
-  const name = normalizeTaskName(input.name ?? currentRevision.name);
-  const description = input.description === undefined
-    ? currentRevision.description ?? null
-    : normalizeDescription(input.description);
-  const schedule = normalizeAutomationSchedule(input.schedule ?? currentRevision.schedule);
-  const sourceInput = input.sourceAsset ?? input.asset;
-  const createdPaths: string[] = [];
-  let newSource: { assetId: string; written: WrittenAsset; normalized: NormalizedAssetInput } | null = null;
-  let newWorking: { assetId: string; written: WrittenAsset; normalized: NormalizedAssetInput } | null = null;
-
-  try {
-    if (sourceInput) {
-      const normalized = normalizeAssetInput(sourceInput);
-      await assertStructuredAsset(normalized);
-      const fileName = await versionedAssetFileName(scope, taskId, normalized.fileName, revision);
-      const versioned = { ...normalized, fileName };
-      newSource = {
-        assetId: `ata_${randomUUID()}`,
-        written: await writeNewAssetFile({ scope, taskId, assetRole: "source", asset: versioned, createdPaths }),
-        normalized: versioned,
-      };
-      newWorking = {
-        assetId: `ata_${randomUUID()}`,
-        written: await writeNewAssetFile({ scope, taskId, assetRole: "working", asset: versioned, createdPaths }),
-        normalized: versioned,
-      };
-    }
-
-    const sourceAssetId = newSource?.assetId ?? currentRevision.sourceAssetId;
-    const workingAssetId = newWorking?.assetId ?? currentRevision.workingAssetId;
-    const now = nowIso();
-    const transaction = sqlite.transaction(() => {
-      if (newSource && newWorking) {
-        insertAssetRow({
-          assetId: newSource.assetId,
-          taskId,
-          revisionId,
-          scope,
-          assetRole: "source",
-          fileName: newSource.normalized.fileName,
-          relativePath: newSource.written.relativePath,
-          mimeType: newSource.normalized.mimeType,
-          extension: newSource.normalized.extension,
-          sizeBytes: newSource.normalized.bytes.length,
-          checksum: newSource.normalized.checksum,
-          createdAt: now,
-          updatedAt: now,
-        });
-        insertAssetRow({
-          assetId: newWorking.assetId,
-          taskId,
-          revisionId,
-          scope,
-          assetRole: "working",
-          fileName: newWorking.normalized.fileName,
-          relativePath: newWorking.written.relativePath,
-          mimeType: newWorking.normalized.mimeType,
-          extension: newWorking.normalized.extension,
-          sizeBytes: newWorking.normalized.bytes.length,
-          checksum: newWorking.normalized.checksum,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-      sqlite.prepare(`
-        INSERT INTO automation_task_revisions (
-          revision_id, task_id, user_id, project_id, instance_id, revision,
-          name, description, schedule_json, source_asset_id, working_asset_id, created_at, edit_source, edit_source_ref
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        revisionId,
-        taskId,
-        scope.userId,
-        scope.projectId,
-        scope.instanceId,
-        revision,
-        name,
-        description,
-        JSON.stringify(schedule),
-        sourceAssetId ?? null,
-        workingAssetId ?? null,
-        now,
-        normalizeEditSource(input.editSource),
-        normalizeEditSourceRef(input.editSourceRef),
-      );
-      sqlite.prepare(`
-        UPDATE automation_tasks
-        SET status = 'paused', current_revision = ?, current_revision_id = ?, next_run_at = NULL, consecutive_failures = 0, updated_at = ?
-        WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-      `).run(revision, revisionId, now, taskId, scope.userId, scope.projectId, scope.instanceId);
-      insertAuditRow({
-        taskId,
-        revisionId,
-        scope,
-        action: "task.revision_created",
-        status: "success",
-        details: { revision, status: "paused", sourceChanged: Boolean(sourceInput) },
-        createdAt: now,
-      });
-    });
-    transaction();
-  } catch (error) {
-    await cleanupCreatedFiles(createdPaths);
-    throw error;
-  }
-
-  return requireAutomationTask({ ...scope, taskId });
-}
-
-function isGenericTaskInput(input: { instruction?: string; inputs?: AutomationTaskAssetBinding[]; output?: unknown; delivery?: unknown }, sourceInput: unknown): boolean {
-  return !sourceInput || input.instruction !== undefined || input.inputs !== undefined || input.output !== undefined || input.delivery !== undefined;
+  return updateGenericAutomationTask({ scope, input, task, currentRevision });
 }
 
 async function createGenericAutomationTask(input: {
@@ -1008,9 +659,6 @@ async function updateGenericAutomationTask(input: {
   task: DbTaskRow;
   currentRevision: AutomationTaskRevisionRecord;
 }): Promise<AutomationTaskRecord> {
-  if (input.input.sourceAsset || input.input.asset) {
-    throw new AutomationTaskError("AUTOMATION_INVALID_OUTPUT_POLICY", "generic tasks cannot use legacy sourceAsset");
-  }
   const definition = await normalizeGenericDefinition(input.scope, {
     ...input.input,
     instruction: input.input.instruction ?? input.currentRevision.instruction,
@@ -1031,8 +679,8 @@ async function updateGenericAutomationTask(input: {
       INSERT INTO automation_task_revisions (
         revision_id, task_id, user_id, project_id, instance_id, revision,
         name, description, instruction, schedule_json, inputs_json, output_json, delivery_json,
-        source_asset_id, working_asset_id, created_at, edit_source, edit_source_ref
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+        created_at, edit_source, edit_source_ref
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       revisionId, input.task.taskId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
       revision, name, description, definition.instruction, JSON.stringify(schedule),
@@ -1296,8 +944,8 @@ function insertGenericRevision(input: {
     INSERT INTO automation_task_revisions (
       revision_id, task_id, user_id, project_id, instance_id, revision,
       name, description, instruction, schedule_json, inputs_json, output_json, delivery_json,
-      source_asset_id, working_asset_id, created_at, edit_source, edit_source_ref
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+      created_at, edit_source, edit_source_ref
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     input.revisionId, input.taskId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
     input.revision, input.name, input.description, input.definition.instruction, JSON.stringify(input.schedule),
@@ -1331,7 +979,7 @@ export async function archiveAutomationTask(input: AutomationTaskLookup & { expe
 
 /**
  * Soft delete: the task leaves the scheduler and the default list, while
- * revisions, runs, assets, and audit history stay readable for audit. The
+ * revisions, runs, and audit history stay readable for audit. The
  * transition is terminal — a deleted task can never be revived or edited.
  */
 export async function deleteAutomationTask(input: AutomationTaskLookup & {
@@ -1442,7 +1090,7 @@ export async function listAutomationTaskRevisions(input: AutomationTaskLookup): 
 
 /**
  * Assert that the caller still owns the persisted task execution lease.  The
- * runner uses this immediately before committing a working asset and again
+ * runner uses this immediately before committing an output version and again
  * before finishing a run; after stale recovery the old run's token no longer
  * matches the task row and this guard deterministically rejects it.
  */
@@ -1668,7 +1316,7 @@ export async function claimAutomationTaskRun(input: ClaimAutomationTaskRunInput)
       executionDeadlineAt,
       now,
       now,
-      revision.workingAssetId ?? revision.sourceAssetId ?? null,
+      null,
       input.conversationId?.trim() || null,
       leaseToken,
       leaseExpiresAt,
@@ -2312,13 +1960,8 @@ export function finalizeAutomationTaskRunInTransaction(input: FinishAutomationTa
   const revision = requireRevisionById(existing.revisionId, scope, existing.taskId);
   const committedOutput = finalStatus === "succeeded";
   if (committedOutput && input.outputAssetId) {
-    if (revision.outputJson !== null) {
-      const output = sqlite.prepare(`SELECT asset_id FROM user_assets WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`).get(input.outputAssetId, scope.userId, scope.projectId, scope.instanceId);
-      if (!output) throw new AutomationTaskError("AUTOMATION_SCOPE_MISMATCH", input.outputAssetId);
-    } else {
-      const output = requireAssetRow(input.outputAssetId, scope);
-      if (output.taskId !== existing.taskId) throw new AutomationTaskError("AUTOMATION_SCOPE_MISMATCH", input.outputAssetId);
-    }
+    const output = sqlite.prepare(`SELECT asset_id FROM user_assets WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`).get(input.outputAssetId, scope.userId, scope.projectId, scope.instanceId);
+    if (!output) throw new AutomationTaskError("AUTOMATION_SCOPE_MISMATCH", input.outputAssetId);
   }
   const leaseToken = input.leaseToken ?? existing.leaseToken;
   const updated = sqlite.prepare(`
@@ -2649,127 +2292,6 @@ export async function getAutomationTaskRun(input: AutomationTaskRunLookup): Prom
   return runRecordFromRow(row);
 }
 
-export async function createAutomationTaskAsset(input: CreateAutomationTaskAssetInput): Promise<AutomationTaskAssetRecord> {
-  const scope = assertAutomationScope(input);
-  const taskId = normalizeTaskId(input.taskId);
-  requireTaskRow(taskId, scope);
-  if (input.revisionId) requireRevisionById(input.revisionId, scope, taskId);
-  const normalized = normalizeAssetInput(input.asset);
-  await assertStructuredAsset(normalized);
-  const relativePath = automationAssetRelativePath(taskId, input.assetRole, normalized.fileName);
-  const existing = sqlite.prepare(`
-    SELECT ${ASSET_SELECT}
-    FROM automation_task_assets
-    WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-      AND asset_role = ? AND relative_path = ?
-  `).get(taskId, scope.userId, scope.projectId, scope.instanceId, input.assetRole, relativePath) as DbAssetRow | undefined;
-
-  if (input.assetRole === "source" && existing) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_SOURCE_IMMUTABLE", relativePath);
-  }
-  if (input.assetRole === "working" && existing && !input.overwrite) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_EXISTS", relativePath);
-  }
-
-  const createdPaths: string[] = [];
-  let written: WrittenAsset;
-  if (existing && input.assetRole === "working") {
-    written = await replaceWorkingAssetFile({ scope, taskId, assetRole: "working", asset: normalized });
-  } else {
-    written = await writeNewAssetFile({ scope, taskId, assetRole: input.assetRole, asset: normalized, createdPaths });
-  }
-  const now = nowIso();
-  try {
-    if (existing && input.assetRole === "working") {
-      sqlite.prepare(`
-        UPDATE automation_task_assets
-        SET revision_id = COALESCE(?, revision_id), file_name = ?, relative_path = ?, mime_type = ?,
-            extension = ?, size_bytes = ?, checksum = ?, updated_at = ?
-        WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-      `).run(
-        input.revisionId ?? null,
-        normalized.fileName,
-        written.relativePath,
-        normalized.mimeType,
-        normalized.extension,
-        normalized.bytes.length,
-        normalized.checksum,
-        now,
-        existing.assetId,
-        scope.userId,
-        scope.projectId,
-        scope.instanceId,
-      );
-    } else {
-      insertAssetRow({
-        assetId: `ata_${randomUUID()}`,
-        taskId,
-        revisionId: input.revisionId ?? null,
-        scope,
-        assetRole: input.assetRole,
-        fileName: normalized.fileName,
-        relativePath: written.relativePath,
-        mimeType: normalized.mimeType,
-        extension: normalized.extension,
-        sizeBytes: normalized.bytes.length,
-        checksum: normalized.checksum,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-    const saved = sqlite.prepare(`
-      SELECT ${ASSET_SELECT}
-      FROM automation_task_assets
-      WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-        AND asset_role = ? AND relative_path = ?
-    `).get(taskId, scope.userId, scope.projectId, scope.instanceId, input.assetRole, relativePath) as DbAssetRow | undefined;
-    if (!saved) throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", relativePath);
-    insertAuditRow({
-      taskId,
-      revisionId: input.revisionId ?? saved.revisionId,
-      assetId: saved.assetId,
-      scope,
-      action: existing ? "asset.working_replaced" : "asset.created",
-      status: "success",
-      details: { assetRole: input.assetRole, relativePath, sizeBytes: normalized.bytes.length },
-      createdAt: now,
-    });
-    return assetRecordFromRow(saved);
-  } catch (error) {
-    await cleanupCreatedFiles(createdPaths);
-    throw error;
-  }
-}
-
-export async function writeAutomationTaskWorkingAsset(input: Omit<CreateAutomationTaskAssetInput, "assetRole" | "overwrite">): Promise<AutomationTaskAssetRecord> {
-  return createAutomationTaskAsset({ ...input, assetRole: "working", overwrite: true });
-}
-
-/** Reconcile a working file changed by the isolated ACP process. */
-export async function refreshAutomationTaskWorkingAsset(input: AutomationTaskLookup & { revisionId?: string }): Promise<AutomationTaskAssetRecord> {
-  const scope = assertAutomationScope(input);
-  const task = requireTaskRow(normalizeTaskId(input.taskId), scope);
-  const revision = input.revisionId ? requireRevisionById(input.revisionId, scope, task.taskId) : requireRevisionForTask(task, scope);
-  if (!revision.workingAssetId) throw new AutomationTaskError("AUTOMATION_ASSET_NOT_FOUND", task.taskId);
-  const row = requireAssetRow(revision.workingAssetId, scope);
-  if (row.assetRole !== "working") throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", row.assetId);
-  const expected = automationAssetRelativePath(row.taskId, "working", row.fileName);
-  if (row.relativePath !== expected) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", row.relativePath);
-  const workspace = workspacePathForScope(scope);
-  const root = await realpath(workspace).catch(() => { throw new AutomationTaskError("AUTOMATION_WORKSPACE_NOT_FOUND", scope.userId); });
-  const target = path.resolve(workspace, expected);
-  const raw = await lstat(target).catch(() => null);
-  if (!raw || raw.isSymbolicLink() || !raw.isFile()) throw new AutomationTaskError("AUTOMATION_ASSET_NOT_FOUND", expected);
-  const realTarget = await realpath(target);
-  if (!isWithin(root, realTarget)) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", expected);
-  const bytes = await readFile(realTarget);
-  if (bytes.length > MAX_ASSET_BYTES) throw new AutomationTaskError("AUTOMATION_ASSET_TOO_LARGE", row.assetId);
-  const updatedAt = nowIso();
-  sqlite.prepare(`UPDATE automation_task_assets SET size_bytes = ?, checksum = ?, updated_at = ? WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`).run(bytes.length, sha256Hex(bytes), updatedAt, row.assetId, scope.userId, scope.projectId, scope.instanceId);
-  insertAuditRow({ taskId: row.taskId, revisionId: row.revisionId, assetId: row.assetId, scope, action: "asset.working_reconciled", status: "success", details: { sizeBytes: bytes.length }, createdAt: updatedAt });
-  return assetRecordFromRow(requireAssetRow(row.assetId, scope));
-}
-
 export function bindAutomationTaskRunConversation(input: AutomationTaskRunLookup & { conversationId: string }): AutomationTaskRunRecord {
   const scope = assertAutomationScope(input);
   const run = requireRunRow(normalizeOpaqueId(input.runId, "runId"), scope);
@@ -2777,36 +2299,6 @@ export function bindAutomationTaskRunConversation(input: AutomationTaskRunLookup
   if (run.conversationId && run.conversationId !== conversationId) throw new AutomationTaskError("AUTOMATION_RUN_IDEMPOTENCY_CONFLICT", run.runId);
   sqlite.prepare(`UPDATE automation_task_runs SET conversation_id = ?, updated_at = ? WHERE run_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`).run(conversationId, nowIso(), run.runId, scope.userId, scope.projectId, scope.instanceId);
   return runRecordFromRow(requireRunRow(run.runId, scope));
-}
-
-export async function getAutomationTaskAsset(input: AutomationTaskAssetLookup): Promise<AutomationTaskAssetRecord | null> {
-  const scope = assertAutomationScope(input);
-  const assetId = normalizeOpaqueId(input.assetId, "assetId");
-  const row = sqlite.prepare(`SELECT ${ASSET_SELECT} FROM automation_task_assets WHERE asset_id = ?`).get(assetId) as DbAssetRow | undefined;
-  if (!row) return null;
-  assertRowScope(row, scope);
-  return assetRecordFromRow(row);
-}
-
-export async function readAutomationTaskAsset(input: AutomationTaskAssetLookup): Promise<AutomationTaskAssetPayload> {
-  return readAutomationTaskAssetWithAction(input, "asset.read");
-}
-
-export async function downloadAutomationTaskAsset(input: AutomationTaskAssetLookup): Promise<AutomationTaskAssetPayload> {
-  return readAutomationTaskAssetWithAction(input, "asset.download");
-}
-
-export async function listAutomationTaskAssets(input: AutomationTaskLookup): Promise<AutomationTaskAssetRecord[]> {
-  const scope = assertAutomationScope(input);
-  const taskId = normalizeTaskId(input.taskId);
-  requireTaskRow(taskId, scope);
-  const rows = sqlite.prepare(`
-    SELECT ${ASSET_SELECT}
-    FROM automation_task_assets
-    WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-    ORDER BY asset_role ASC, updated_at DESC, asset_id ASC
-  `).all(taskId, scope.userId, scope.projectId, scope.instanceId) as DbAssetRow[];
-  return rows.map(assetRecordFromRow);
 }
 
 export async function listAutomationTaskAuditLogs(input: AutomationTaskLookup): Promise<AutomationTaskAuditRecord[]> {
@@ -2944,8 +2436,6 @@ function hasRunningAutomationTaskRun(taskId: string, scope: AutomationScope): bo
 
 function taskRecordFromRow(row: DbTaskRow, scope: AutomationScope): AutomationTaskRecord {
   const revision = findRevisionForTask(row, scope);
-  const sourceAsset = revision.sourceAssetId ? findAssetById(revision.sourceAssetId, scope) : null;
-  const workingAsset = revision.workingAssetId ? findAssetById(revision.workingAssetId, scope) : null;
   return {
     ...scope,
     taskId: row.taskId,
@@ -2956,8 +2446,6 @@ function taskRecordFromRow(row: DbTaskRow, scope: AutomationScope): AutomationTa
     nextRunAt: row.nextRunAt,
     consecutiveFailures: Number(row.consecutiveFailures || 0),
     revision: revisionRecordFromRow(revision),
-    sourceAsset: sourceAsset ? assetRecordFromRow(sourceAsset) : null,
-    workingAsset: workingAsset ? assetRecordFromRow(workingAsset) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -2979,8 +2467,6 @@ function revisionRecordFromRow(row: DbRevisionRow): AutomationTaskRevisionRecord
     inputs: generic ? parseBindingJson(row.inputsJson) : [],
     output: generic ? parseOutputJson(row.outputJson) : { mode: "none" },
     delivery: generic ? parseDeliveryJson(row.deliveryJson) : { mode: "none" },
-    sourceAssetId: row.sourceAssetId,
-    workingAssetId: row.workingAssetId,
     createdAt: row.createdAt,
   };
 }
@@ -3004,26 +2490,6 @@ function parseOutputJson(value: string | null): AutomationTaskOutputPolicy {
 function parseDeliveryJson(value: string | null): AutomationTaskDeliveryPolicy {
   try { return normalizeDeliveryPolicy(value ? JSON.parse(value) : undefined); }
   catch { throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", "delivery"); }
-}
-
-function assetRecordFromRow(row: DbAssetRow): AutomationTaskAssetRecord {
-  return {
-    userId: row.userId,
-    projectId: row.projectId,
-    instanceId: row.instanceId,
-    assetId: row.assetId,
-    taskId: row.taskId,
-    revisionId: row.revisionId,
-    assetRole: parseAssetRole(row.assetRole),
-    fileName: row.fileName,
-    relativePath: row.relativePath,
-    mimeType: row.mimeType,
-    extension: parseExtension(row.extension),
-    sizeBytes: row.sizeBytes,
-    checksum: row.checksum,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
 }
 
 function runRecordFromRow(row: DbRunRow): AutomationTaskRunRecord {
@@ -3149,221 +2615,6 @@ function requireRunRow(runId: string, scope: AutomationScope): DbRunRow {
   return row;
 }
 
-function requireAssetRow(assetId: string, scope: AutomationScope): DbAssetRow {
-  const id = normalizeOpaqueId(assetId, "assetId");
-  const row = sqlite.prepare(`SELECT ${ASSET_SELECT} FROM automation_task_assets WHERE asset_id = ?`).get(id) as DbAssetRow | undefined;
-  if (!row) throw new AutomationTaskError("AUTOMATION_ASSET_NOT_FOUND", id);
-  assertRowScope(row, scope);
-  return row;
-}
-
-function findAssetById(assetId: string, scope: AutomationScope): DbAssetRow | null {
-  const row = sqlite.prepare(`SELECT ${ASSET_SELECT} FROM automation_task_assets WHERE asset_id = ?`).get(assetId) as DbAssetRow | undefined;
-  if (!row) return null;
-  assertRowScope(row, scope);
-  return row;
-}
-
-async function readAutomationTaskAssetWithAction(input: AutomationTaskAssetLookup, action: "asset.read" | "asset.download"): Promise<AutomationTaskAssetPayload> {
-  const scope = assertAutomationScope(input);
-  const row = requireAssetRow(input.assetId, scope);
-  const descriptor = assetRecordFromRow(row);
-  const expectedRelativePath = automationAssetRelativePath(row.taskId, descriptor.assetRole, row.fileName);
-  if (row.relativePath !== expectedRelativePath) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", row.assetId);
-
-  const workspacePath = workspacePathForScope(scope);
-  const realWorkspacePath = await realpath(workspacePath).catch(() => {
-    throw new AutomationTaskError("AUTOMATION_WORKSPACE_NOT_FOUND", scope.userId);
-  });
-  const targetPath = path.resolve(workspacePath, row.relativePath);
-  const rawTarget = await lstat(targetPath).catch(() => null);
-  if (!rawTarget || !rawTarget.isFile() || rawTarget.isSymbolicLink()) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_NOT_FOUND", row.relativePath);
-  }
-  const realTargetPath = await realpath(targetPath).catch(() => {
-    throw new AutomationTaskError("AUTOMATION_ASSET_NOT_FOUND", row.relativePath);
-  });
-  if (!isWithin(realWorkspacePath, realTargetPath)) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", row.relativePath);
-  const fileStat = await lstat(realTargetPath);
-  if (!fileStat.isFile() || fileStat.size > MAX_ASSET_BYTES) {
-    throw new AutomationTaskError(fileStat.size > MAX_ASSET_BYTES ? "AUTOMATION_ASSET_TOO_LARGE" : "AUTOMATION_ASSET_NOT_FOUND", row.assetId);
-  }
-  const bytes = await readFile(realTargetPath);
-  if (bytes.length !== row.sizeBytes) throw new AutomationTaskError("AUTOMATION_ASSET_CHECKSUM_MISMATCH", row.assetId);
-  const checksum = sha256Hex(bytes);
-  if (checksum !== row.checksum) throw new AutomationTaskError("AUTOMATION_ASSET_CHECKSUM_MISMATCH", row.assetId);
-
-  insertAuditRow({
-    taskId: row.taskId,
-    revisionId: row.revisionId,
-    assetId: row.assetId,
-    scope,
-    action,
-    status: "success",
-    details: { assetRole: row.assetRole, relativePath: row.relativePath, sizeBytes: bytes.length },
-    createdAt: nowIso(),
-  });
-  return {
-    descriptor,
-    fileName: descriptor.fileName,
-    mimeType: descriptor.mimeType,
-    sizeBytes: bytes.length,
-    checksum,
-    bytes,
-    base64: bytes.toString("base64"),
-  };
-}
-
-type WrittenAsset = { relativePath: string; absolutePath: string };
-
-async function writeNewAssetFile(input: {
-  scope: AutomationScope;
-  taskId: string;
-  assetRole: AutomationTaskAssetRole;
-  asset: NormalizedAssetInput;
-  createdPaths: string[];
-}): Promise<WrittenAsset> {
-  const directories = await ensureSafeAssetDirectories(input.scope, input.taskId, input.assetRole);
-  const targetPath = path.join(directories.rolePath, input.asset.fileName);
-  const existing = await lstat(targetPath).catch(() => null);
-  if (existing) {
-    throw new AutomationTaskError(
-      input.assetRole === "source" ? "AUTOMATION_ASSET_SOURCE_IMMUTABLE" : "AUTOMATION_ASSET_EXISTS",
-      input.asset.fileName,
-    );
-  }
-  try {
-    await writeFile(targetPath, input.asset.bytes, { flag: "wx", mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-      throw new AutomationTaskError(
-        input.assetRole === "source" ? "AUTOMATION_ASSET_SOURCE_IMMUTABLE" : "AUTOMATION_ASSET_EXISTS",
-        input.asset.fileName,
-      );
-    }
-    throw error;
-  }
-  input.createdPaths.push(targetPath);
-  await assertRegularAssetPath(directories.rootPath, targetPath);
-  return { relativePath: automationAssetRelativePath(input.taskId, input.assetRole, input.asset.fileName), absolutePath: targetPath };
-}
-
-async function replaceWorkingAssetFile(input: {
-  scope: AutomationScope;
-  taskId: string;
-  assetRole: "working";
-  asset: NormalizedAssetInput;
-}): Promise<WrittenAsset> {
-  const directories = await ensureSafeAssetDirectories(input.scope, input.taskId, input.assetRole);
-  const targetPath = path.join(directories.rolePath, input.asset.fileName);
-  const existing = await lstat(targetPath).catch(() => null);
-  if (existing && (existing.isSymbolicLink() || !existing.isFile())) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", input.asset.fileName);
-  const temporaryPath = path.join(directories.rolePath, `.automation-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryPath, input.asset.bytes, { flag: "wx", mode: 0o600 });
-    await assertRegularAssetPath(directories.rootPath, temporaryPath);
-    await rename(temporaryPath, targetPath);
-    await assertRegularAssetPath(directories.rootPath, targetPath);
-  } finally {
-    await rm(temporaryPath, { force: true }).catch(() => undefined);
-  }
-  return { relativePath: automationAssetRelativePath(input.taskId, input.assetRole, input.asset.fileName), absolutePath: targetPath };
-}
-
-async function ensureSafeAssetDirectories(scope: AutomationScope, taskId: string, assetRole: AutomationTaskAssetRole): Promise<{ rootPath: string; rolePath: string }> {
-  const workspacePath = workspacePathForScope(scope);
-  const rootPath = await realpath(workspacePath).catch(() => {
-    throw new AutomationTaskError("AUTOMATION_WORKSPACE_NOT_FOUND", scope.userId);
-  });
-  let current = rootPath;
-  for (const segment of ["automations", taskId, assetRole]) {
-    current = path.join(current, segment);
-    let item = await lstat(current).catch(() => null);
-    if (!item) {
-      try {
-        await mkdir(current);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-      item = await lstat(current).catch(() => null);
-    }
-    if (!item || !item.isDirectory() || item.isSymbolicLink()) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", segment);
-    const realCurrent = await realpath(current).catch(() => {
-      throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", segment);
-    });
-    if (!isWithin(rootPath, realCurrent)) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", segment);
-    current = realCurrent;
-  }
-  return { rootPath, rolePath: current };
-}
-
-async function assertRegularAssetPath(rootPath: string, targetPath: string): Promise<void> {
-  const raw = await lstat(targetPath).catch(() => null);
-  if (!raw || raw.isSymbolicLink() || !raw.isFile()) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", "asset");
-  const realTarget = await realpath(targetPath).catch(() => {
-    throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", "asset");
-  });
-  if (!isWithin(rootPath, realTarget)) throw new AutomationTaskError("AUTOMATION_ASSET_UNSAFE", "asset");
-}
-
-async function versionedAssetFileName(scope: AutomationScope, taskId: string, fileName: string, revision: number): Promise<string> {
-  const extension = path.posix.extname(fileName).toLowerCase();
-  const stem = fileName.slice(0, -extension.length);
-  let candidate = `${stem}-r${revision}${extension}`;
-  let suffix = 0;
-  while (true) {
-    const relativePath = automationAssetRelativePath(taskId, "source", candidate);
-    const row = sqlite.prepare(`
-      SELECT asset_id FROM automation_task_assets
-      WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ? AND asset_role = 'source' AND relative_path = ?
-    `).get(taskId, scope.userId, scope.projectId, scope.instanceId, relativePath);
-    const filePath = path.join(workspacePathForScope(scope), relativePath);
-    const existing = await lstat(filePath).catch(() => null);
-    if (!row && !existing) return candidate;
-    suffix += 1;
-    candidate = `${stem}-r${revision}-${suffix}${extension}`;
-  }
-}
-
-function insertAssetRow(input: {
-  assetId: string;
-  taskId: string;
-  revisionId?: string | null;
-  scope: AutomationScope;
-  assetRole: AutomationTaskAssetRole;
-  fileName: string;
-  relativePath: string;
-  mimeType: string;
-  extension: string;
-  sizeBytes: number;
-  checksum: string;
-  createdAt: string;
-  updatedAt: string;
-}): void {
-  sqlite.prepare(`
-    INSERT INTO automation_task_assets (
-      asset_id, task_id, revision_id, user_id, project_id, instance_id, asset_role,
-      file_name, relative_path, mime_type, extension, size_bytes, checksum, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    input.assetId,
-    input.taskId,
-    input.revisionId ?? null,
-    input.scope.userId,
-    input.scope.projectId,
-    input.scope.instanceId,
-    input.assetRole,
-    input.fileName,
-    input.relativePath,
-    input.mimeType,
-    input.extension,
-    input.sizeBytes,
-    input.checksum,
-    input.createdAt,
-    input.updatedAt,
-  );
-}
-
 function insertAuditRow(input: {
   taskId: string;
   revisionId?: string | null;
@@ -3396,36 +2647,6 @@ function insertAuditRow(input: {
   );
 }
 
-function normalizeAssetInput(input: AutomationTaskAssetInput): NormalizedAssetInput {
-  if (!input || typeof input.fileName !== "string") throw new AutomationTaskError("AUTOMATION_ASSET_INVALID_PATH", "fileName");
-  const fileName = normalizeAssetFileName(input.fileName);
-  const extension = path.posix.extname(fileName).toLowerCase() as ".csv" | ".xlsx";
-  if (extension !== ".csv" && extension !== ".xlsx") {
-    throw new AutomationTaskError("AUTOMATION_ASSET_UNSUPPORTED_TYPE", fileName);
-  }
-  const bytes = Buffer.from(input.bytes ?? new Uint8Array());
-  if (bytes.length > MAX_ASSET_BYTES) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_TOO_LARGE", String(bytes.length), { limitBytes: MAX_ASSET_BYTES });
-  }
-  const declaredMime = normalizeMime(input.mimeType);
-  const mimeType = extension === ".csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-  if (declaredMime && declaredMime !== "application/octet-stream" && !compatibleMime(extension, declaredMime)) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_MIME_MISMATCH", `${extension}:${declaredMime}`);
-  }
-  return { fileName, mimeType, extension, bytes, checksum: sha256Hex(bytes) };
-}
-
-async function assertStructuredAsset(asset: NormalizedAssetInput): Promise<void> {
-  try {
-    await validateAutomationSpreadsheet({ extension: asset.extension, bytes: asset.bytes });
-  } catch (error) {
-    const message = error instanceof AutomationSpreadsheetValidationError
-      ? error.message
-      : "自动化表格格式校验失败";
-    throw new AutomationTaskError("AUTOMATION_ASSET_INVALID_CONTENT", message, { extension: asset.extension });
-  }
-}
-
 function normalizeAssetFileName(value: string): string {
   const trimmed = value.trim();
   if (
@@ -3438,7 +2659,7 @@ function normalizeAssetFileName(value: string): string {
     || trimmed === "."
     || trimmed === ".."
   ) {
-    throw new AutomationTaskError("AUTOMATION_ASSET_INVALID_PATH", value || "empty");
+    throw new AutomationTaskError("AUTOMATION_INVALID_OUTPUT_POLICY", "invalid output fileName");
   }
   return trimmed;
 }
@@ -3450,22 +2671,6 @@ function normalizeAssetFileNameForOutput(value: string): string {
 
 function isAssetFormat(value: string): value is AssetFormat {
   return ["markdown", "html", "csv", "xlsx", "pdf", "png", "jpeg", "webp", "svg"].includes(value);
-}
-
-function automationAssetRelativePath(taskId: string, assetRole: AutomationTaskAssetRole, fileName: string): string {
-  const safeTaskId = normalizeTaskId(taskId);
-  const safeFileName = normalizeAssetFileName(fileName);
-  if (assetRole !== "source" && assetRole !== "working") throw new AutomationTaskError("AUTOMATION_ASSET_INVALID_PATH", assetRole);
-  return path.posix.join("automations", safeTaskId, assetRole, safeFileName);
-}
-
-function compatibleMime(extension: ".csv" | ".xlsx", mimeType: string): boolean {
-  if (extension === ".csv") return new Set(["text/csv", "text/plain", "application/csv"]).has(mimeType);
-  return mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-}
-
-function normalizeMime(value?: string): string {
-  return String(value ?? "").split(";", 1)[0].trim().toLowerCase();
 }
 
 function normalizeAutomationSchedule(input: AutomationSchedule | Record<string, unknown>): AutomationSchedule {
@@ -3592,16 +2797,6 @@ function defaultRetryable(category: AutomationErrorCategory | null, status: Auto
   return null;
 }
 
-export function workspacePathForScope(scope: AutomationScope): string {
-  try {
-    const registered = mastraWorkspaceRegistry.registeredPath(scope);
-    if (!registered) throw new Error("Mastra project is not registered");
-    return registered;
-  } catch (error) {
-    throw new AutomationTaskError("AUTOMATION_INVALID_SCOPE", (error as Error).message);
-  }
-}
-
 function assertRowScope(row: { userId: string; projectId: string; instanceId: string }, scope: AutomationScope): void {
   if (row.userId !== scope.userId || row.projectId !== scope.projectId || row.instanceId !== scope.instanceId) {
     throw new AutomationTaskError("AUTOMATION_SCOPE_MISMATCH", "resource");
@@ -3620,16 +2815,6 @@ function parseRunOrigin(value: string): AutomationTaskRunOrigin {
 
 function parseRunStatus(value: string): AutomationTaskRunStatus {
   if (["running", "succeeded", "failed", "skipped", "cancelled"].includes(value)) return value as AutomationTaskRunStatus;
-  throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
-}
-
-function parseAssetRole(value: string): AutomationTaskAssetRole {
-  if (value === "source" || value === "working") return value;
-  throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
-}
-
-function parseExtension(value: string): ".csv" | ".xlsx" {
-  if (value === ".csv" || value === ".xlsx") return value;
   throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
 }
 
@@ -3660,17 +2845,6 @@ function clipNullable(value: string | null | undefined, maxLength: number): stri
 }
 
 function nowIso(): string { return new Date().toISOString(); }
-
-function sha256Hex(bytes: Uint8Array): string { return createHash("sha256").update(bytes).digest("hex"); }
-
-function isWithin(rootPath: string, targetPath: string): boolean {
-  const relative = path.relative(rootPath, targetPath);
-  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-}
-
-async function cleanupCreatedFiles(paths: string[]): Promise<void> {
-  for (const targetPath of paths.reverse()) await rm(targetPath, { force: true }).catch(() => undefined);
-}
 
 function positiveInteger(value: string | undefined, fallback: number): number {
   const parsed = Number(value);

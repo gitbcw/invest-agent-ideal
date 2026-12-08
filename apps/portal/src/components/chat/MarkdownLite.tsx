@@ -6,13 +6,6 @@ import React, { type CSSProperties, type ReactNode } from "react";
 
 interface MarkdownLiteProps {
   text: string;
-  /**
-   * Called when a legacy `/home/claude/.../reports/...` link is clicked, with
-   * the relative `reports/...` path. The parent should resolve it via the
-   * artifact legacy publish flow and open the same viewer used for first-class
-   * artifacts. If unset, the link falls back to a forced-download URL.
-   */
-  onLegacyReportPath?: (relativePath: string) => void;
 }
 
 /**
@@ -21,7 +14,7 @@ interface MarkdownLiteProps {
  * react-markdown escapes raw HTML by default. Do not add rehype-raw here unless
  * we also add a strict sanitizer.
  */
-export function MarkdownLite({ text, onLegacyReportPath }: MarkdownLiteProps) {
+export function MarkdownLite({ text }: MarkdownLiteProps) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -30,23 +23,10 @@ export function MarkdownLite({ text, onLegacyReportPath }: MarkdownLiteProps) {
           return <p className="whitespace-pre-wrap break-words">{children}</p>;
         },
         a({ children, href }) {
-          const legacyPath = extractLegacyReportRelativePath(href);
-          if (legacyPath && onLegacyReportPath) {
-            return (
-              <button
-                type="button"
-                className="text-accent-600 underline underline-offset-2 hover:text-accent-700"
-                onClick={() => onLegacyReportPath(legacyPath)}
-              >
-                {children}
-              </button>
-            );
-          }
-          const reportHref = legacyPath ? `/api/${legacyPath}` : href;
           return (
             <a
               className="text-accent-600 underline underline-offset-2 hover:text-accent-700"
-              href={reportHref}
+              href={href}
               target="_blank"
               rel="noreferrer"
             >
@@ -145,18 +125,4 @@ function MarkdownTableCell({ children, style }: TableNodeProps) {
       {children}
     </td>
   );
-}
-
-/**
- * Returns the `reports/...` relative path for a legacy runtime workspace link,
- * or undefined if the href is not a legacy report URL. The portal converts
- * these into descriptor-gated viewer flows instead of inline same-origin SVG.
- */
-function extractLegacyReportRelativePath(href: string | undefined): string | undefined {
-  if (!href) return undefined;
-  const match = href.match(
-    /^(?:\/home\/[^/]+\/invest-agent-data\/workspaces\/[^/]+\/)?(reports\/(?:[^/]+\/)*[^/]+)$/
-  );
-  if (!match) return undefined;
-  return match[1];
 }

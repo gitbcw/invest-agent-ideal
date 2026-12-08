@@ -1,8 +1,6 @@
 "use client";
 
 import type {
-  AutomationAssetGetResult,
-  AutomationAssetUpload,
   AutomationContinueInChatResult,
   AutomationCreateRequest,
   AutomationBatchActionRequest,
@@ -17,9 +15,9 @@ import type {
   AutomationTaskRun,
   AutomationUpdateRequest,
 } from "@/lib/protocol";
-import { AUTOMATION_TIMEZONE, isSupportedAutomationFileName } from "@/lib/automation-schemas";
+import { AUTOMATION_TIMEZONE } from "@/lib/automation-schemas";
 
-export { AUTOMATION_FILE_ACCEPT, AUTOMATION_FILE_EXTENSIONS, AUTOMATION_TIMEZONE } from "@/lib/automation-schemas";
+export { AUTOMATION_TIMEZONE } from "@/lib/automation-schemas";
 
 export class AutomationApiError extends Error {
   constructor(
@@ -149,50 +147,12 @@ export async function fetchAutomationRun(runId: string): Promise<AutomationTaskR
   return requestJson<AutomationTaskRun>(`/api/automations/runs/${encodeURIComponent(runId)}`);
 }
 
-export async function fetchAutomationAsset(assetId: string): Promise<AutomationAssetGetResult> {
-  return requestJson<AutomationAssetGetResult>(`/api/automations/assets/${encodeURIComponent(assetId)}`);
-}
-
 export async function continueAutomationInChat(runId: string): Promise<AutomationContinueInChatResult> {
   return requestJson<AutomationContinueInChatResult>(`/api/automations/runs/${encodeURIComponent(runId)}/continue`, json({}));
 }
 
-export function fileToAutomationAsset(file: File): Promise<AutomationAssetUpload> {
-  return new Promise((resolve, reject) => {
-    if (!isSupportedAutomationFileName(file.name)) {
-      reject(new Error("仅支持 CSV 或 XLSX（Excel）文件"));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取文件失败"));
-    reader.onload = () => {
-      const result = String(reader.result ?? "");
-      const comma = result.indexOf(",");
-      resolve({
-        fileName: file.name,
-        mimeType: file.type || undefined,
-        base64: comma >= 0 ? result.slice(comma + 1) : result,
-      });
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export function normalizeAutomationSchedule(schedule: AutomationSchedule): AutomationSchedule {
   return { ...schedule, timezone: AUTOMATION_TIMEZONE };
-}
-
-export function downloadAutomationBytes(data: AutomationAssetGetResult): void {
-  const raw = atob(data.base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
-  const blob = new Blob([bytes], { type: data.mimeType || "application/octet-stream" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = data.fileName;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export type { AutomationSchedule };

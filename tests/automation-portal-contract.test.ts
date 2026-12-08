@@ -32,7 +32,7 @@ const scopeA = {
 const scopeB = { ...scopeA, userId: "portal-automation-b", assistantId: "portal-automation-instance-b", instanceId: "portal-automation-instance-b" };
 
 function command(scope: typeof scopeA, type: string, payload: Record<string, unknown> = {}) {
-  return { protocolVersion: "2026-07-04", requestId: `req-${Math.random()}`, type, sentAt: new Date().toISOString(), payload };
+  return { protocolVersion: "2026-08-05", requestId: `req-${Math.random()}`, type, sentAt: new Date().toISOString(), payload };
 }
 
 test("Portal connector preserves the registered instance's owning project scope", async () => {
@@ -50,21 +50,21 @@ test("Portal connector preserves the registered instance's owning project scope"
   assert.equal(scope.userId, "112");
 });
 
-test("Portal automation commands use registered scope and expose task/asset contracts", async () => {
+test("Portal automation commands use registered scope and expose the task contract", async () => {
   const { connector } = await fixture;
   const malicious = await connector.__test__.handleCommand(scopeA, command(scopeA, "automation.create", {
     userId: scopeB.userId,
     instanceId: scopeB.instanceId,
     name: "Portal 任务",
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset: { fileName: "portal.csv", mimeType: "text/csv", base64: Buffer.from("a,b\n1,2\n").toString("base64") },
+    instruction: "根据规则整理一份简短的维护说明。",
   }) as any);
   assert.equal(malicious.ok, false);
   assert.equal(malicious.error.code, "INVALID_REQUEST");
   const created = await connector.__test__.handleCommand(scopeA, command(scopeA, "automation.create", {
     name: "Portal 任务",
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset: { fileName: "portal.csv", mimeType: "text/csv", base64: Buffer.from("a,b\n1,2\n").toString("base64") },
+    instruction: "根据规则整理一份简短的维护说明。",
   }) as any);
   assert.equal(created.ok, true);
   const task = (created as any).data;
@@ -78,13 +78,6 @@ test("Portal automation commands use registered scope and expose task/asset cont
   assert.equal(listedB.ok, true);
   assert.equal(listedB.data.items.some((item: any) => item.taskId === task.taskId), false);
 
-  const asset = await connector.__test__.handleCommand(scopeA, command(scopeA, "automation.asset.get", { assetId: task.sourceAsset.assetId })) as any;
-  assert.equal(asset.ok, true);
-  assert.equal(Buffer.from(asset.data.base64, "base64").toString("utf8"), "a,b\n1,2\n");
-  await assert.rejects(
-    () => connector.__test__.handleCommand(scopeB, command(scopeB, "automation.asset.get", { assetId: task.sourceAsset.assetId })),
-    /AUTOMATION_SCOPE_MISMATCH/,
-  );
 });
 
 test("Portal connector rejects cross-user run, run-detail, and continue requests", async () => {
@@ -92,7 +85,7 @@ test("Portal connector rejects cross-user run, run-detail, and continue requests
   const created = await connector.__test__.handleCommand(scopeA, command(scopeA, "automation.create", {
     name: "运行 scope 边界",
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset: { fileName: "scope.csv", mimeType: "text/csv", base64: Buffer.from("a,b\n1,2\n").toString("base64") },
+    instruction: "根据规则整理一份简短的维护说明。",
   }) as any);
   const task = created.data;
   const claimed = await automation.claimAutomationTaskRun({

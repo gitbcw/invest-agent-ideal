@@ -1,6 +1,6 @@
 import { fail, ok } from "@/lib/http";
 import type { SessionPayload } from "@/lib/auth";
-import { PORTAL_TYPES, type AutomationTask, type AutomationTaskAsset, type AutomationTaskRun } from "@/lib/protocol";
+import { PORTAL_TYPES, type AutomationTask, type AutomationTaskRun } from "@/lib/protocol";
 import { statusForCode } from "@/lib/protocol/error-status";
 import { sendConnectorRequest } from "@/lib/relay/server";
 
@@ -35,15 +35,13 @@ export function automationResponse<T>(remote: Awaited<ReturnType<typeof forwardA
 /**
  * Runtime records repeat their connector scope on every row. Remove those
  * internal columns before returning data to browser code while preserving the
- * stable task/run/asset contract.
+ * stable task/run contract.
  */
 export function sanitizeAutomationTask(task: AutomationTask & Record<string, unknown>): AutomationTask {
-  const { userId: _userId, instanceId: _instanceId, projectId: _projectId, revision, sourceAsset, workingAsset, ...rest } = task;
+  const { userId: _userId, instanceId: _instanceId, projectId: _projectId, revision, ...rest } = task;
   return {
     ...rest,
     revision: sanitizeRevision(revision as AutomationTask["revision"]),
-    sourceAsset: sourceAsset ? sanitizeAsset(sourceAsset as AutomationTaskAsset) : sourceAsset,
-    workingAsset: workingAsset ? sanitizeAsset(workingAsset as AutomationTaskAsset) : workingAsset,
   } as AutomationTask;
 }
 
@@ -62,17 +60,8 @@ export function sanitizeAutomationRun(run: AutomationTaskRun & Record<string, un
   return rest as AutomationTaskRun;
 }
 
-export function sanitizeAutomationAsset(asset: AutomationTaskAsset & Record<string, unknown>): AutomationTaskAsset {
-  return sanitizeAsset(asset);
-}
-
 function sanitizeRevision(revision: AutomationTask["revision"]) {
   const { userId: _userId, instanceId: _instanceId, projectId: _projectId, ...rest } = revision as AutomationTask["revision"] & Record<string, unknown>;
-  return rest;
-}
-
-function sanitizeAsset(asset: AutomationTaskAsset) {
-  const { userId: _userId, instanceId: _instanceId, projectId: _projectId, ...rest } = asset as AutomationTaskAsset & Record<string, unknown>;
   return rest;
 }
 

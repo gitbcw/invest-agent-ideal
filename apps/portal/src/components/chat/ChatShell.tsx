@@ -37,7 +37,6 @@ import {
   cancelConversation,
   deleteConversation,
   logout as apiLogout,
-  publishLegacyArtifact,
   recordArtifactEvent,
   sendMessage,
   regenerateMessage,
@@ -722,43 +721,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setAttachmentLightbox({ attachmentId, title });
   }, []);
 
-  // Resolve a legacy `/home/claude/.../reports/...` link to a first-class
-  // artifact descriptor via the runtime's legacy publish path, then open the
-  // same viewer used for first-class artifacts. Failure surfaces as a fatal
-  // banner so the user can ask the assistant to regenerate the report.
-  const handleArtifactLegacyPath = useCallback(
-    async (relativePath: string, messageId: string, conversationId: string) => {
-      const outcome = await publishLegacyArtifact(relativePath, conversationId);
-      if (!outcome.ok) {
-        setFatalError(
-          outcome.code === "ARTIFACT_NOT_FOUND"
-            ? "报告文件不存在或已过期,请让助手重新生成。"
-            : outcome.code === "ARTIFACT_SCOPE_MISMATCH"
-              ? "无权访问该报告。"
-              : outcome.code === "ARTIFACT_UNSAFE"
-                ? "报告未通过安全校验,无法预览。"
-                : `无法打开报告: ${outcome.message}`
-        );
-        return;
-      }
-      const descriptor = outcome.descriptor;
-      const cardView: ArtifactCardView = {
-        artifactId: descriptor.artifactId,
-        title: descriptor.title,
-        fileName: descriptor.fileName,
-        mimeType: descriptor.mimeType,
-        sizeBytes: descriptor.sizeBytes,
-        kind: descriptor.kind,
-        previewMode: descriptor.previewMode,
-        createdAt: descriptor.createdAt,
-        checksum: descriptor.checksum,
-        messageId,
-        conversationId,
-      };
-      void handleOpenArtifact(cardView);
-    },
-    [handleOpenArtifact]
-  );
 
   const handleSend = useCallback(
     async (text: string, attachments: ComposerAttachment[] = [], contextRefs: ConversationContextRef[] = []): Promise<ComposerSendResult> => {
@@ -1384,7 +1346,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
                       onFeedback={handleFeedback}
                         onArtifactOpen={handleOpenArtifact}
                         onArtifactSave={handleSaveArtifact}
-                      onArtifactLegacyPath={handleArtifactLegacyPath}
                       attachmentGetEnabled={capabilities.attachmentGet}
                       onAttachmentImageOpen={handleAttachmentImageOpen}
                       liveSteps={isWaiting && message.role === "assistant" && message.status === "pending" ? liveSteps[message.conversationId] : undefined}

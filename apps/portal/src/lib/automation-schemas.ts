@@ -1,10 +1,6 @@
 import { z } from "zod";
 
 export const AUTOMATION_TIMEZONE = "Asia/Shanghai" as const;
-export const AUTOMATION_FILE_EXTENSIONS = [".csv", ".xlsx"] as const;
-export const AUTOMATION_FILE_ACCEPT = AUTOMATION_FILE_EXTENSIONS.join(",");
-export const AUTOMATION_SUPPORTED_FILE_LABEL = "CSV、XLSX（Excel）";
-
 export const AUTOMATION_INPUT_FILE_EXTENSIONS = [
   ".md",
   ".markdown",
@@ -21,11 +17,6 @@ export const AUTOMATION_INPUT_FILE_EXTENSIONS = [
 ] as const;
 export const AUTOMATION_INPUT_FILE_ACCEPT = AUTOMATION_INPUT_FILE_EXTENSIONS.join(",");
 export const AUTOMATION_INPUT_SUPPORTED_FILE_LABEL = "文档、表格、PDF 和图片";
-
-export function isSupportedAutomationFileName(fileName: string): boolean {
-  const normalized = fileName.trim().toLowerCase();
-  return AUTOMATION_FILE_EXTENSIONS.some((extension) => normalized.endsWith(extension));
-}
 
 export function isSupportedAutomationInputFileName(fileName: string): boolean {
   const normalized = fileName.trim().toLowerCase();
@@ -54,12 +45,6 @@ export const automationScheduleSchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["monthlyDay"], message: "仅每月任务可设置日期" });
   }
 });
-
-export const automationAssetUploadSchema = z.object({
-  fileName: z.string().trim().min(1).max(180).refine(isSupportedAutomationFileName, "仅支持 CSV 或 XLSX 文件"),
-  mimeType: z.string().trim().max(160).optional(),
-  base64: z.string().min(1).max(40_000_000),
-}).strict();
 
 export const automationAssetBindingSchema = z.object({
   assetId: z.string().trim().min(1).max(300),
@@ -106,9 +91,8 @@ export const automationCreateSchema = z.object({
   description: z.string().trim().max(12_000).nullable().optional(),
   schedule: automationScheduleSchema,
   ...automationDefinitionFields,
-  sourceAsset: automationAssetUploadSchema.optional(),
 }).strict().superRefine((value, ctx) => {
-  if (!value.sourceAsset && !value.instruction) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["instruction"], message: "无输入文件的任务必须填写任务指令" });
+  if (!value.instruction) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["instruction"], message: "请填写任务指令" });
 });
 
 export const automationUpdateSchema = z.object({
@@ -118,8 +102,7 @@ export const automationUpdateSchema = z.object({
   description: z.string().trim().max(12_000).nullable().optional(),
   schedule: automationScheduleSchema.optional(),
   ...automationDefinitionFields,
-  sourceAsset: automationAssetUploadSchema.optional(),
-}).strict().refine((value) => value.name !== undefined || value.description !== undefined || value.schedule !== undefined || value.instruction !== undefined || value.inputs !== undefined || value.output !== undefined || value.delivery !== undefined || value.sourceAsset !== undefined, "至少修改一项任务设置");
+}).strict().refine((value) => value.name !== undefined || value.description !== undefined || value.schedule !== undefined || value.instruction !== undefined || value.inputs !== undefined || value.output !== undefined || value.delivery !== undefined, "至少修改一项任务设置");
 
 export const automationActionSchema = z.object({
   taskId: z.string().trim().min(1).max(160),

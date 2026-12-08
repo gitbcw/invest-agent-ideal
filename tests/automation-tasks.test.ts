@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import ExcelJS from "exceljs";
 
 // The runtime config captures these values on import, so keep this test fully
 // isolated before dynamically loading any project module.
@@ -13,8 +11,7 @@ process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(TEST_ROOT, "automation.db");
 process.env.WORKSPACE_ROOT = path.join(TEST_ROOT, "workspaces");
 process.env.RUNTIME_DATA_ROOT = path.join(TEST_ROOT, "runtime");
-// E8: the mastra registry is the only storage root; isolate it per run so
-// asset files never leak across test runs (AUTOMATION_ASSET_SOURCE_IMMUTABLE).
+// The mastra registry is the only storage root; isolate it per run.
 process.env.MASTRA_PROJECTS_ROOT = path.join(TEST_ROOT, "projects");
 mkdirSync(path.join(TEST_ROOT, "workspaces"), { recursive: true });
 process.once("exit", () => rmSync(TEST_ROOT, { recursive: true, force: true }));
@@ -43,7 +40,7 @@ async function fixture() {
   return fixturePromise;
 }
 
-async function createTask(fileName = "tracking.csv", scope = scopeA) {
+async function createTask(scope = scopeA) {
   const { automation } = await fixture();
   sequence += 1;
   return automation.createAutomationTask({
@@ -52,31 +49,21 @@ async function createTask(fileName = "tracking.csv", scope = scopeA) {
     name: `维护任务 ${sequence}`,
     description: "根据规则维护工作文件",
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset: {
-      fileName,
-      mimeType: fileName.endsWith(".xlsx")
-        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        : "text/csv",
-      bytes: fileName.endsWith(".xlsx") ? Buffer.from([0, 255, 1, 2, 3]) : Buffer.from("code,price\n600519,1500\n"),
-    },
+    instruction: "根据规则整理一份简短的维护说明。",
+    output: { mode: "none" },
   });
 }
 
-test("creates paused task with immutable revision and source/working assets", async () => {
+test("creates a paused generic task with an immutable first revision", async () => {
   const { automation } = await fixture();
   const task = await createTask();
 
   assert.equal(task.status, "paused");
   assert.equal(task.currentRevision, 1);
   assert.equal(task.revision.revision, 1);
-  assert.equal(task.sourceAsset?.relativePath, `automations/${task.taskId}/source/tracking.csv`);
-  assert.equal(task.workingAsset?.relativePath, `automations/${task.taskId}/working/tracking.csv`);
-  assert.equal(task.sourceAsset?.checksum, task.workingAsset?.checksum);
-
-  const source = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.sourceAsset!.assetId });
-  const working = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
-  assert.equal(source.bytes.toString("utf8"), "code,price\n600519,1500\n");
-  assert.deepEqual(working.bytes, source.bytes);
+  assert.equal(task.revision.instruction, "根据规则整理一份简短的维护说明。");
+  assert.deepEqual(task.revision.inputs, []);
+  assert.deepEqual(task.revision.output, { mode: "none" });
 
   const active = await automation.activateAutomationTask({ ...scopeA, taskId: task.taskId, expectedRevision: 1 });
   assert.equal(active.status, "active");
@@ -84,10 +71,7 @@ test("creates paused task with immutable revision and source/working assets", as
   const paused = await automation.pauseAutomationTask({ ...scopeA, taskId: task.taskId, expectedRevision: 1 });
   assert.equal(paused.status, "paused");
   assert.equal(paused.nextRunAt, null);
-
-  const rows = (await automation.listAutomationTaskAssets({ ...scopeA, taskId: task.taskId }));
-  assert.equal(rows.length, 2);
-  assert.ok((await automation.listAutomationTaskAuditLogs({ ...scopeA, taskId: task.taskId })).length >= 3);
+  assert.ok((await automation.listAutomationTaskAuditLogs({ ...scopeA, taskId: task.taskId })).length >= 1);
 });
 
 test("archived tasks are read-only, hidden from due work, and cannot claim runs", async () => {
@@ -147,11 +131,7 @@ test("defaults an omitted automation timezone to Asia/Shanghai", async () => {
     taskId: `automation-default-timezone-${sequence}`,
     name: "默认时区任务",
     schedule: { frequency: "daily", time: "07:30" },
-    sourceAsset: {
-      fileName: "default-timezone.csv",
-      mimeType: "text/csv",
-      bytes: Buffer.from("code,price\\n600519,1500\\n"),
-    },
+    instruction: "根据规则整理一份简短的维护说明。",
   });
   assert.equal(task.revision.schedule.timezone, "Asia/Shanghai");
 });
@@ -187,9 +167,9 @@ test("updates task definition by appending a revision and pauses the new version
   assert.equal(updated.currentRevision, 2);
   assert.equal(updated.revision.name, "新版维护任务");
   assert.equal(updated.revision.schedule.time, "08:00");
-  assert.equal(updated.sourceAsset?.assetId, task.sourceAsset?.assetId);
-  assert.equal(updated.workingAsset?.assetId, task.workingAsset?.assetId);
+  assert.equal(updated.revision.instruction, task.revision.instruction, "an edit without instruction keeps the current one");
   assert.deepEqual(updated.revision.inputs, []);
+  assert.deepEqual(updated.revision.output, { mode: "none" });
 
   const revisions = await automation.listAutomationTaskRevisions({ ...scopeA, taskId: task.taskId });
   assert.deepEqual(revisions.map((item) => item.revision), [2, 1]);
@@ -201,7 +181,7 @@ test("updates task definition by appending a revision and pauses the new version
   );
 });
 
-test("enforces all three scope fields for list, detail, and asset reads", async () => {
+test("enforces all three scope fields for list and detail", async () => {
   const { automation } = await fixture();
   const task = await createTask();
 
@@ -210,72 +190,10 @@ test("enforces all three scope fields for list, detail, and asset reads", async 
     () => automation.getAutomationTask({ ...scopeB, taskId: task.taskId }),
     (error: unknown) => (error as { code?: string }).code === "AUTOMATION_SCOPE_MISMATCH",
   );
-  await assert.rejects(
-    () => automation.readAutomationTaskAsset({ ...scopeB, assetId: task.sourceAsset!.assetId }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_SCOPE_MISMATCH",
-  );
 
   await assert.rejects(
     () => automation.getAutomationTask({ ...scopeA, projectId: "other-project", taskId: task.taskId }),
     (error: unknown) => (error as { code?: string }).code === "AUTOMATION_SCOPE_MISMATCH",
-  );
-});
-
-test("rejects asset path escape, refuses source overwrite, and only accepts structurally valid xlsx bytes", async () => {
-  const { automation } = await fixture();
-  const task = await createTask();
-
-  await assert.rejects(
-    () => automation.createAutomationTaskAsset({
-      ...scopeA,
-      taskId: task.taskId,
-      assetRole: "working",
-      asset: { fileName: "../escape.csv", bytes: Buffer.from("escape") },
-    }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_ASSET_INVALID_PATH",
-  );
-  await assert.rejects(
-    () => automation.createAutomationTaskAsset({
-      ...scopeA,
-      taskId: task.taskId,
-      assetRole: "source",
-      asset: { fileName: "tracking.csv", bytes: Buffer.from("overwrite") },
-    }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_ASSET_SOURCE_IMMUTABLE",
-  );
-  const source = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.sourceAsset!.assetId });
-  assert.equal(source.bytes.toString("utf8"), "code,price\n600519,1500\n");
-
-  const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet("跟踪");
-  worksheet.addRow(["code", "price"]);
-  worksheet.addRow(["600519", 1500]);
-  const validXlsx = Buffer.from(await workbook.xlsx.writeBuffer());
-  const xlsx = await automation.createAutomationTaskAsset({
-    ...scopeA,
-    taskId: task.taskId,
-    assetRole: "working",
-    asset: {
-      fileName: "maintained.xlsx",
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      bytes: validXlsx,
-    },
-  });
-  const xlsxRead = await automation.downloadAutomationTaskAsset({ ...scopeA, assetId: xlsx.assetId });
-  assert.deepEqual(xlsxRead.bytes, validXlsx);
-  assert.equal(xlsxRead.mimeType, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  await assert.rejects(
-    () => automation.createAutomationTaskAsset({
-      ...scopeA,
-      taskId: task.taskId,
-      assetRole: "working",
-      asset: {
-        fileName: "invalid.xlsx",
-        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        bytes: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00]),
-      },
-    }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_ASSET_INVALID_CONTENT",
   );
 });
 
@@ -321,69 +239,6 @@ test("claims runs idempotently and finish retries do not change the terminal res
   const runs = await automation.listAutomationTaskRuns({ ...scopeA, taskId: task.taskId });
   assert.equal(runs.length, 1);
   assert.equal((await automation.getAutomationTaskRun({ ...scopeA, runId: first.run.runId }))?.status, "succeeded");
-});
-
-test("task assets survive cleanup of the short-lived conversation attachment", async () => {
-  const { automation, workspaceA } = await fixture();
-  const task = await createTask();
-  const attachmentPath = path.join(workspaceA, "attachments", "2026-01-01", "temporary.csv");
-  await mkdir(path.dirname(attachmentPath), { recursive: true });
-  await writeFile(attachmentPath, "temporary upload\n");
-
-  const { registerAttachment, cleanupExpiredAttachments } = await import("../src/services/file-retention.js");
-  registerAttachment({
-    userId: scopeA.userId,
-    instanceId: scopeA.instanceId,
-    conversationId: "automation-attachment-cleanup-test",
-    storedAt: "2020-01-01T00:00:00.000Z",
-    stored: {
-      id: `att_automation_${task.taskId}`,
-      type: "document",
-      mimeType: "text/csv",
-      fileName: "temporary.csv",
-      sizeBytes: Buffer.byteLength("temporary upload\n"),
-      path: attachmentPath,
-      relativePath: "attachments/2026-01-01/temporary.csv",
-      source: "portal",
-      checksum: "unused-in-cleanup-test",
-    },
-  });
-  const summary = await cleanupExpiredAttachments({ now: new Date("2020-01-09T00:00:00.000Z") });
-  assert.equal(summary.deletedFiles, 1);
-  assert.equal(existsSync(attachmentPath), false);
-
-  const source = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.sourceAsset!.assetId });
-  const working = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
-  assert.equal(source.bytes.toString("utf8"), "code,price\n600519,1500\n");
-  assert.deepEqual(working.bytes, source.bytes);
-  assert.equal(existsSync(path.join(workspaceA, "automations", task.taskId, "source", "tracking.csv")), true);
-});
-
-test("rejects a database asset row whose relative path was tampered to escape the task directory", async () => {
-  const { automation, db } = await fixture();
-  const task = await createTask();
-  const forgedAssetId = `forged-${task.taskId}`;
-  db.sqlite.prepare(`
-    INSERT INTO automation_task_assets (
-      asset_id, task_id, revision_id, user_id, project_id, instance_id, asset_role,
-      file_name, relative_path, mime_type, extension, size_bytes, checksum, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'source', 'forged.csv', ?, 'text/csv', '.csv', 1, ?, ?, ?)
-  `).run(
-    forgedAssetId,
-    task.taskId,
-    task.revision.revisionId,
-    scopeA.userId,
-    scopeA.projectId,
-    scopeA.instanceId,
-    `automations/${task.taskId}/source/../../outside.csv`,
-    "bad-checksum",
-    new Date().toISOString(),
-    new Date().toISOString(),
-  );
-  await assert.rejects(
-    () => automation.readAutomationTaskAsset({ ...scopeA, assetId: forgedAssetId }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_ASSET_UNSAFE",
-  );
 });
 
 test("moves an active task to needs_attention after three failures and advances the next run on success", async () => {
@@ -444,29 +299,19 @@ test("moves an active task to needs_attention after three failures and advances 
 });
 
 test("keeps all automation runs out of chat until the user explicitly continues", async () => {
-  const { automation, workspaceA } = await fixture();
+  const { automation } = await fixture();
   const conversation = await import("../src/services/conversation-log.js");
+  const genericRunner = await import("../src/services/generic-automation-runner.js");
   const task = await createTask();
   let executorCalls = 0;
-
-  const executor = async (
-    scope: typeof scopeA,
-    currentTask: automation.AutomationTaskRecord,
-    run: automation.AutomationTaskRunRecord,
-    leaseToken?: string | null,
-  ) => {
+  const executor: typeof genericRunner.GenericAutomationExecutor = async ({ scope, run }) => {
     executorCalls += 1;
     assert.equal(scope.userId, scopeA.userId);
-    assert.equal(currentTask.taskId, task.taskId);
-    assert.equal(leaseToken, run.leaseToken);
-    await writeFile(
-      path.join(workspaceA, "automations", task.taskId, "working", "tracking.csv"),
-      "code,price\n600519,1550\n",
-    );
-    return { content: { type: "text" as const, text: "手动运行已更新工作文件。" }, finished: true };
+    assert.ok(run.runId);
+    return { content: { type: "text" as const, text: "手动运行完成。" }, finished: true };
   };
 
-  const manual = await (await import("../src/services/automation-runner.js")).runAutomationTaskNow({
+  const manual = await genericRunner.runGenericAutomationTaskNow({
     scope: scopeA,
     taskId: task.taskId,
     origin: "manual",
@@ -476,16 +321,10 @@ test("keeps all automation runs out of chat until the user explicitly continues"
   assert.equal(manual.run.status, "succeeded");
   assert.equal("conversationId" in manual, false, "a run result never carries a conversation");
   assert.equal(manual.run.conversationId, null);
-  assert.equal(manual.run.outputAssetId, task.workingAsset?.assetId);
-  assert.ok(manual.run.outputChecksum);
 
   assert.equal(conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length, 0);
 
-  const working = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
-  assert.equal(working.bytes.toString("utf8"), "code,price\n600519,1550\n");
-  assert.equal(working.checksum, manual.run.outputChecksum);
-
-  const replay = await (await import("../src/services/automation-runner.js")).runAutomationTaskNow({
+  const replay = await genericRunner.runGenericAutomationTaskNow({
     scope: scopeA,
     taskId: task.taskId,
     origin: "manual",
@@ -501,21 +340,13 @@ test("keeps all automation runs out of chat until the user explicitly continues"
 
   await automation.activateAutomationTask({ ...scopeA, taskId: task.taskId, expectedRevision: task.currentRevision });
   const conversationsBeforeScheduled = conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length;
-  const scheduled = await (await import("../src/services/automation-runner.js")).runAutomationTaskNow({
+  const scheduled = await genericRunner.runGenericAutomationTaskNow({
     scope: scopeA,
     taskId: task.taskId,
     origin: "scheduled",
     scheduledFor: "2026-08-05T07:30:00.000Z",
     idempotencyKey: `runner-scheduled-${task.taskId}`,
-    executor: async (_scope, _currentTask, run) => {
-      executorCalls += 1;
-      assert.ok(run.runId);
-      await writeFile(
-        path.join(workspaceA, "automations", task.taskId, "working", "tracking.csv"),
-        "code,price\n600519,1600\n",
-      );
-      return { content: { type: "text" as const, text: "计划运行已完成。" }, finished: true };
-    },
+    executor,
   });
   assert.equal(scheduled.run.status, "succeeded");
   assert.equal("conversationId" in scheduled, false);
@@ -532,19 +363,16 @@ test("keeps all automation runs out of chat until the user explicitly continues"
   });
   assert.deepEqual(continuedConversation.messages.map((message) => message.role), ["system"]);
   assert.equal(continuedConversation.messages[0]?.metadata?.origin, "automation_continue");
-
-  const scheduledWorking = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
-  assert.equal(scheduledWorking.bytes.toString("utf8"), "code,price\n600519,1600\n");
-  assert.equal(scheduledWorking.checksum, scheduled.run.outputChecksum);
   assert.equal(executorCalls, 2);
 });
 
-test("records an ACP failure as failed and never commits the staged working file", async () => {
+test("records an agent failure as a failed run without creating a conversation", async () => {
   const { automation } = await fixture();
   const conversation = await import("../src/services/conversation-log.js");
+  const genericRunner = await import("../src/services/generic-automation-runner.js");
   const task = await createTask();
   const conversationsBefore = conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length;
-  const result = await (await import("../src/services/automation-runner.js")).runAutomationTaskNow({
+  const result = await genericRunner.runGenericAutomationTaskNow({
     scope: scopeA,
     taskId: task.taskId,
     origin: "manual",
@@ -557,22 +385,21 @@ test("records an ACP failure as failed and never commits the staged working file
   });
 
   assert.equal(result.run.status, "failed");
-  const working = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
-  assert.equal(working.bytes.toString("utf8"), "code,price\n600519,1500\n");
   assert.equal("conversationId" in result, false);
   assert.equal(result.run.conversationId, null);
+  assert.equal((await automation.getAutomationTask({ ...scopeA, taskId: task.taskId }))?.status, "paused");
   assert.equal(conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length, conversationsBefore);
 });
 
 test("runner returns a domain busy error while another execution owns the task lease", async () => {
   const task = await createTask();
-  const runner = await import("../src/services/automation-runner.js");
+  const runner = await import("../src/services/generic-automation-runner.js");
   let releaseFirstRun!: () => void;
   let signalFirstRunStarted!: () => void;
   const firstRunGate = new Promise<void>((resolve) => { releaseFirstRun = resolve; });
   const firstRunStarted = new Promise<void>((resolve) => { signalFirstRunStarted = resolve; });
 
-  const first = runner.runAutomationTaskNow({
+  const first = runner.runGenericAutomationTaskNow({
     scope: scopeA,
     taskId: task.taskId,
     origin: "manual",
@@ -586,7 +413,7 @@ test("runner returns a domain busy error while another execution owns the task l
   await firstRunStarted;
 
   await assert.rejects(
-    () => runner.runAutomationTaskNow({
+    () => runner.runGenericAutomationTaskNow({
       scope: scopeA,
       taskId: task.taskId,
       origin: "manual",
@@ -602,7 +429,7 @@ test("runner returns a domain busy error while another execution owns the task l
   assert.equal((await first).run.status, "succeeded");
 });
 
-test("automation follow-up conversations receive a two-file staging scope and an auditable fenced run", async () => {
+test("a conversation opened from a run is tagged with its task and run", async () => {
   const { automation } = await fixture();
   const conversation = await import("../src/services/conversation-log.js");
   const task = await createTask();
@@ -625,30 +452,23 @@ test("automation follow-up conversations receive a two-file staging scope and an
     conversationId,
     channel: "web",
     title: "自动化后续",
-    metadata: { taskId: task.taskId, runId: original.run.runId, origin: "automation_manual" },
+    metadata: { taskId: task.taskId, runId: original.run.runId, origin: "automation_continue" },
   });
-
-  const prepared = await conversation.__test__.prepareAutomationConversation({
+  const plainConversationId = `automation-plain-${task.taskId}`;
+  conversation.createConversationSession({
     scope: { ...scopeA, assistantId: scopeA.instanceId },
-    conversationId,
-    binding: { taskId: task.taskId, runId: original.run.runId, origin: "automation_manual" },
-    idempotencyKey: `follow-up-${task.taskId}`,
+    conversationId: plainConversationId,
+    channel: "web",
+    title: "普通会话",
+    metadata: { taskId: task.taskId },
   });
-  assert.deepEqual(readdirSync(prepared.workspacePath).sort(), ["automation-sheet.mjs", "source", "working"]);
-  await assert.rejects(
-    () => conversation.__test__.prepareAutomationConversation({
-      scope: { ...scopeA, assistantId: scopeA.instanceId },
-      conversationId,
-      binding: { taskId: task.taskId, runId: original.run.runId, origin: "automation_manual" },
-      idempotencyKey: `follow-up-contender-${task.taskId}`,
-    }),
-    (error: unknown) => (error as { code?: string }).code === "AUTOMATION_TASK_BUSY",
-  );
-  await prepared.complete({ content: { type: "text", text: "已说明结果，未改动表格。" }, finished: true });
-  await prepared.cleanup();
 
-  const runs = await automation.listAutomationTaskRuns({ ...scopeA, taskId: task.taskId });
-  const followUp = runs.find((run) => run.idempotencyKey === `follow-up-${task.taskId}`);
-  assert.equal(followUp?.status, "succeeded");
-  assert.equal(followUp?.leaseExpiresAt, null);
+  assert.deepEqual(
+    conversation.__test__.automationConversationBinding({ scope: { ...scopeA, assistantId: scopeA.instanceId }, conversationId }),
+    { taskId: task.taskId, runId: original.run.runId },
+  );
+  assert.equal(
+    conversation.__test__.automationConversationBinding({ scope: { ...scopeA, assistantId: scopeA.instanceId }, conversationId: plainConversationId }),
+    null,
+  );
 });

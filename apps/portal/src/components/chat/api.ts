@@ -401,27 +401,6 @@ export async function saveArtifactToAssets(artifactId: string, name?: string): P
   } catch { return { ok: false, error: "文件服务暂时不可用" }; }
 }
 
-export type LegacyPublishOutcome =
-  | { ok: true; descriptor: ArtifactDescriptor }
-  | { ok: false; code: string; message: string; status: number };
-
-export async function publishLegacyArtifact(
-  relativePath: string,
-  conversationId?: string
-): Promise<LegacyPublishOutcome> {
-  const res = await fetch("/api/artifacts/legacy", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ relativePath, conversationId })
-  });
-  const json = (await res.json()) as
-    | { ok: true; data: ArtifactDescriptor }
-    | { ok: false; error: { code: string; message: string } };
-  if (json.ok) return { ok: true, descriptor: json.data };
-  return { ok: false, code: json.error.code, message: json.error.message, status: res.status };
-}
-
 export async function recordArtifactEvent(
   artifactId: string,
   event: ArtifactEventName,

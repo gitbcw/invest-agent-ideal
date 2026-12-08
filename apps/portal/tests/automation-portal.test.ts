@@ -10,11 +10,9 @@ import {
   automationRunsListQuerySchema,
   automationUpdateSchema,
   automationScheduleSchema,
-  AUTOMATION_FILE_ACCEPT,
   AUTOMATION_INPUT_FILE_ACCEPT,
   AUTOMATION_TIMEZONE,
   isSupportedAutomationInputFileName,
-  isSupportedAutomationFileName,
 } from "../src/lib/automation-schemas";
 import { PORTAL_TYPES } from "../src/lib/protocol";
 import { statusForCode } from "../src/lib/protocol/error-status";
@@ -34,7 +32,6 @@ test("automation protocol exposes every connector command", () => {
       PORTAL_TYPES.AUTOMATION_RUN_NOW,
       PORTAL_TYPES.AUTOMATION_RUNS_LIST,
       PORTAL_TYPES.AUTOMATION_RUN_GET,
-      PORTAL_TYPES.AUTOMATION_ASSET_GET,
       PORTAL_TYPES.AUTOMATION_CONTINUE_IN_CHAT,
     ],
     [
@@ -48,20 +45,21 @@ test("automation protocol exposes every connector command", () => {
       "automation.run_now",
       "automation.runs.list",
       "automation.run.get",
-      "automation.asset.get",
       "automation.continue_in_chat",
     ],
   );
 });
 
 test("automation HTTP request schemas reject browser scope fields", () => {
-  const sourceAsset = { fileName: "tracker.csv", base64: "YQ==" };
   const valid = {
     name: "Daily tracker",
     description: "Maintain rows",
     schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
-    sourceAsset,
+    instruction: "Maintain rows",
   };
+  // A task is defined by its instruction; a create request without one is rejected.
+  const { instruction: _instruction, ...withoutInstruction } = valid;
+  assert.equal(automationCreateSchema.safeParse(withoutInstruction).success, false);
   assert.equal(automationCreateSchema.safeParse(valid).success, true);
   assert.equal(automationCreateSchema.safeParse({ ...valid, schedule: { ...valid.schedule, timezone: "UTC" } }).success, false);
   assert.equal(automationCreateSchema.safeParse({ ...valid, userId: "another-user" }).success, false);
@@ -75,25 +73,18 @@ test("automation HTTP request schemas reject browser scope fields", () => {
   assert.equal(automationScheduleSchema.safeParse({ frequency: "daily", time: "07:30", timezone: "Asia/Shanghai", monthlyDay: 2 }).success, false);
 });
 
-test("automation editor defaults to Shanghai and only exposes supported spreadsheet types", () => {
+test("automation editor defaults to Shanghai and only exposes supported input file types", () => {
   assert.equal(AUTOMATION_TIMEZONE, "Asia/Shanghai");
-  assert.ok(AUTOMATION_FILE_ACCEPT.includes(".csv"));
-  assert.ok(AUTOMATION_FILE_ACCEPT.includes(".xlsx"));
   assert.ok(AUTOMATION_INPUT_FILE_ACCEPT.includes(".pdf"));
   assert.ok(AUTOMATION_INPUT_FILE_ACCEPT.includes(".md"));
-  assert.equal(isSupportedAutomationFileName("tracking.csv"), true);
-  assert.equal(isSupportedAutomationFileName("tracking.XLSX"), true);
-  assert.equal(isSupportedAutomationFileName("tracking.xls"), false);
-  assert.equal(isSupportedAutomationFileName("brief.pdf"), false);
+  assert.ok(AUTOMATION_INPUT_FILE_ACCEPT.includes(".csv"));
+  assert.ok(AUTOMATION_INPUT_FILE_ACCEPT.includes(".xlsx"));
+  assert.equal(isSupportedAutomationInputFileName("tracking.XLSX"), true);
+  assert.equal(isSupportedAutomationInputFileName("tracking.xls"), false);
   assert.equal(isSupportedAutomationInputFileName("research-brief.pdf"), true);
   assert.equal(isSupportedAutomationInputFileName("company-chart.webp"), true);
   assert.equal(isSupportedAutomationInputFileName("archive.zip"), false);
   assert.equal(normalizeAutomationSchedule({ frequency: "daily", time: "07:30", timezone: "UTC" }).timezone, AUTOMATION_TIMEZONE);
-  assert.equal(automationCreateSchema.safeParse({
-    name: "Unsupported file",
-    schedule: { frequency: "daily", time: "07:30", timezone: AUTOMATION_TIMEZONE },
-    sourceAsset: { fileName: "brief.pdf", base64: "YQ==" },
-  }).success, false);
   assert.equal(automationCreateSchema.safeParse({
     name: "Conditional delivery",
     instruction: "仅在满足条件时推送。",
@@ -123,7 +114,6 @@ test("automation can bind an existing user file without uploading it again", () 
   };
   const parsed = automationCreateSchema.safeParse(request);
   assert.equal(parsed.success, true);
-  assert.equal(parsed.data?.sourceAsset, undefined);
   assert.deepEqual(parsed.data?.inputs, request.inputs);
   assert.deepEqual(parsed.data?.output, request.output);
 });
@@ -148,28 +138,11 @@ test("Portal redacts runtime connector scope from automation responses", () => {
       schedule: { frequency: "daily", time: "07:30", timezone: "Asia/Shanghai" },
       createdAt: "2026-08-05T00:00:00Z",
     },
-    sourceAsset: {
-      userId: "user-a",
-      instanceId: "instance-a",
-      projectId: "project-a",
-      assetId: "asset_1",
-      taskId: "at_1",
-      assetRole: "source",
-      fileName: "tracker.csv",
-      relativePath: "automations/at_1/source/tracker.csv",
-      mimeType: "text/csv",
-      extension: ".csv",
-      sizeBytes: 1,
-      checksum: "sha",
-      createdAt: "2026-08-05T00:00:00Z",
-      updatedAt: "2026-08-05T00:00:00Z",
-    },
     createdAt: "2026-08-05T00:00:00Z",
     updatedAt: "2026-08-05T00:00:00Z",
   } as never);
   assert.equal("userId" in (task as unknown as Record<string, unknown>), false);
   assert.equal("userId" in (task.revision as unknown as Record<string, unknown>), false);
-  assert.equal("projectId" in (task.sourceAsset as unknown as Record<string, unknown>), false);
 
   const run = sanitizeAutomationRun({
     userId: "user-a",
@@ -201,8 +174,6 @@ test("Portal redacts runtime connector scope from automation responses", () => {
 test("automation connector errors map to stable HTTP statuses", () => {
   assert.equal(statusForCode("AUTOMATION_TASK_NOT_FOUND"), 404);
   assert.equal(statusForCode("AUTOMATION_REVISION_CONFLICT"), 409);
-  assert.equal(statusForCode("AUTOMATION_ASSET_UNSUPPORTED_TYPE"), 415);
-  assert.equal(statusForCode("AUTOMATION_ASSET_INVALID_CONTENT"), 422);
   assert.equal(statusForCode("AUTOMATION_SCOPE_MISMATCH"), 403);
   assert.equal(statusForCode("AUTOMATION_RUN_LEASE_LOST"), 409);
   assert.equal(statusForCode("AUTOMATION_TASK_BUSY"), 409);

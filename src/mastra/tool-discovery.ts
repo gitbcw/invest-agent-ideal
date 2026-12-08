@@ -37,7 +37,6 @@ export const INTERACTIVE_CORE_SERVICE_TOOLS: readonly string[] = [
   "assets.list",
   "assets.version.read",
   "assets.version.commit",
-  "assets.conversation.save",
   "assets.attachment.save",
   // 技能主路径（2026-10-08 镜像定性：创建技能被两段式发现埋进目录后，
   // 模型改走 workspace 写文件，不进技能管理也不生效——list/create/install/edit

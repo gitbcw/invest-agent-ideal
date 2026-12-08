@@ -733,24 +733,6 @@ export function initDb() {
       created_at TEXT NOT NULL,
       UNIQUE(task_id, revision)
     );
-    CREATE TABLE IF NOT EXISTS automation_task_assets (
-      asset_id TEXT PRIMARY KEY,
-      task_id TEXT NOT NULL,
-      revision_id TEXT,
-      user_id TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      instance_id TEXT NOT NULL,
-      asset_role TEXT NOT NULL,
-      file_name TEXT NOT NULL,
-      relative_path TEXT NOT NULL,
-      mime_type TEXT NOT NULL,
-      extension TEXT NOT NULL,
-      size_bytes INTEGER NOT NULL,
-      checksum TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(task_id, asset_role, relative_path)
-    );
     CREATE TABLE IF NOT EXISTS automation_task_runs (
       run_id TEXT PRIMARY KEY,
       task_id TEXT NOT NULL,
@@ -1142,8 +1124,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_artifact_delete_confirmations_expiry ON artifact_delete_confirmations(expires_at, status);
     CREATE INDEX IF NOT EXISTS idx_automation_tasks_scope_status ON automation_tasks(user_id, instance_id, project_id, status, updated_at);
     CREATE INDEX IF NOT EXISTS idx_automation_task_revisions_scope_task ON automation_task_revisions(user_id, instance_id, project_id, task_id, revision);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_task_assets_scope_path ON automation_task_assets(user_id, instance_id, project_id, task_id, asset_role, relative_path);
-    CREATE INDEX IF NOT EXISTS idx_automation_task_assets_scope_task ON automation_task_assets(user_id, instance_id, project_id, task_id, updated_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_task_runs_idempotency ON automation_task_runs(task_id, idempotency_key);
     CREATE INDEX IF NOT EXISTS idx_automation_task_runs_scope_time ON automation_task_runs(user_id, instance_id, project_id, task_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_automation_task_runs_status_time ON automation_task_runs(status, scheduled_for, created_at);

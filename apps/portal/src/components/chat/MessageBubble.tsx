@@ -32,7 +32,6 @@ interface MessageBubbleProps {
   onFeedback?: (message: ChatMessageView, rating: "like" | "dislike", comment?: string | null) => void;
   onArtifactOpen?: (artifact: ArtifactCardView) => void;
   onArtifactSave?: (artifact: ArtifactCardView) => Promise<{ ok: boolean; message?: string }>;
-  onArtifactLegacyPath?: (relativePath: string, messageId: string, conversationId: string) => void;
   /** When true the connector advertises attachment.get; cards become clickable. */
   attachmentGetEnabled?: boolean;
   /** Opened when the user clicks an active image attachment. */
@@ -52,7 +51,6 @@ export const MessageBubble = memo(function MessageBubble({
   onFeedback,
   onArtifactOpen,
   onArtifactSave,
-  onArtifactLegacyPath,
   attachmentGetEnabled = false,
   onAttachmentImageOpen,
   liveSteps
@@ -179,9 +177,6 @@ export const MessageBubble = memo(function MessageBubble({
               <>
                 <MarkdownLite
                   text={typewriter.displayed || message.content}
-                  onLegacyReportPath={(relativePath) =>
-                    onArtifactLegacyPath?.(relativePath, message.messageId, message.conversationId)
-                  }
                 />
                 {/* 等正文打字机结束后再出现图示,避免图先出现再被文字往下推。 */}
                 {!typewriter.isAnimating ? <InlineVisualList visuals={message.inlineVisuals} /> : null}
