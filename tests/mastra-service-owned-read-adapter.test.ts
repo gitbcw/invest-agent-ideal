@@ -59,13 +59,8 @@ test("Mastra backend reads scoped portfolio projections and daily records withou
       assert.equal(bobHolding.code, "000005");
       assert.equal((await portfolioBackend.listActive("bob", "invest-agent-bob")).length, 1);
       assert.ok(sqlite.prepare("SELECT 1 AS one FROM mastra_portfolio_states WHERE user_id='bob' AND instance_id='invest-agent-bob' AND source_path='service-owned://portfolio'").get());
-      const methodChange = (await import("./src/lib/method-change-backend.ts")).default.methodChangeBackend;
       const viewpoints = (await import("./src/lib/review-viewpoint-backend.ts")).default.reviewViewpointBackend;
-      assert.equal((await methodChange.list("alice", "invest-agent-alice", {})).length, 0);
       assert.deepEqual(await viewpoints.list("alice", "invest-agent-alice", {}), []);
-      const candidate = await methodChange.propose({ userId: "alice", instanceId: "invest-agent-alice", proposedChange: "x", reason: "x" });
-      assert.equal((await methodChange.get("alice", "invest-agent-alice", candidate.id))?.proposedChange, "x");
-      assert.equal((await methodChange.decide({ userId: "alice", instanceId: "invest-agent-alice", id: candidate.id, status: "confirmed" }))?.status, "confirmed");
       const replaced = await viewpoints.replaceByDate({ userId: "alice", instanceId: "invest-agent-alice", sourceDate: "2026-08-03", viewpoints: [{ viewpointId: "v1", view: "view", reason: "reason", action: "hold", validation: "check", expectedReviewDate: "2026-08-04" }] });
       assert.equal(replaced[0]?.viewpointId, "v1");
       assert.equal((await viewpoints.resolve({ userId: "alice", instanceId: "invest-agent-alice", viewpointId: "v1", sourceDate: "2026-08-03", status: "validated", resolution: "ok" }))?.status, "validated");

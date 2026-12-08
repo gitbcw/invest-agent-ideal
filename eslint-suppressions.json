@@ -220,11 +220,6 @@
       "count": 3
     }
   },
-  "src/lib/method-change-backend.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/lib/periodic-review-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 10
@@ -261,7 +256,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 10
+      "count": 3
     }
   },
   "src/portal/connector.ts": {
@@ -340,11 +335,6 @@
   "src/services/agent-space/portal-actions.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/services/agent-space/state-portal.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "src/services/agent-space/state.ts": {
@@ -571,11 +561,6 @@
   "tests/mcp-skill-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 36
-    }
-  },
-  "tests/method-change-apply.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "tests/onboarding-contract.test.ts": {

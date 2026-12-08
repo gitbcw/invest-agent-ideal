@@ -28,14 +28,6 @@ export const methodAddVersionSchema = z
   })
   .strict();
 
-export const methodWorkingCopySaveSchema = z
-  .object({
-    draftText: z.string().min(1, "工作副本不能为空").max(256 * 1024),
-    baseVersionId: z.string().min(1).max(100).optional(),
-    idempotencyKey: z.string().max(500).optional(),
-  })
-  .strict();
-
 export const skillCreateSchema = z
   .object({
     slug: z

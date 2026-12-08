@@ -97,3 +97,22 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 - `ACTIVE_BACKEND`、`isWorkspaceBackend` 已删，后端只有 Mastra 一条路径。
 
 未执行：生产库迁移（27 张空表 DROP、停更表导出），需单独授权并先备份。`scripts/volcano-acceptance.mjs` 第 05 项（Workspace 预检）仍在，待清理。
+
+## B 档执行记录
+
+### B1 Agent 自沉淀（已执行，分支 `chore/business-slimming-b`）
+
+删除：
+
+- 工具 `state.candidate.propose`、`state.candidate.revise`、`method_changes.propose`、`method_changes.apply`、`assets.working_copy.read`。
+- `agent-space/state-portal.ts`、`agent-space/method-working-copies.ts`、`lib/method-change-backend.ts`，`agent-space/state.ts` 的候选创建/批准/修订段，`workspace-store.ts` 的方法变更记录方法，`method_asset_working_copies` 表定义。
+- connector 命令 `state.candidates.list/approve/reject`、`method.working_copy.get/save/clear`；Portal 的 `/api/state-candidates`、关注页“待确认改进”候选块、工作副本 schema。
+- `scripts/strategy-instance-expansion-smoke.mjs` 与 `smoke:strategy-expansion`。
+
+比清单多删的一处：方法工作副本在 Portal 前端没有任何界面使用（只剩 schema 与测试），所以整个功能删除，不只是对话工具。
+
+执行中发现、未处理：
+
+- 经验/工作流（`agent_space_lessons`、`agent_space_workflows` 及版本表）现已没有任何写入路径，状态包检索与注入（`buildScopedStatePacket`、`agent-space-context.ts`）读的是永远为空的表。它嵌在 run-basis 证据结构里（回测协议也用 `run_basis`），删除属于对在用结构的手术，单独立项。
+- `templates/workspace` 仍引用 `memory/method_changes.jsonl`（`config/paths.yaml` 与模板说明），按模板红线未动。
+- A5（旧 Workspace 兼容检查）在 A 档执行时被漏掉。补做时发现它不只是无引用的检查：`release:workspace-rollback` 执行后会调用 `workspace:preflight`，`docs/README.md` 的模板采用红线也指向它的流程文档，验收脚本第 05 项也是它。是否连同 `release:workspace-rollback` 一起退役，需要单独裁决。

@@ -835,16 +835,6 @@ export const userAssetVersions = sqliteTable("user_asset_versions", {
  * 方法资产工作副本（未发布修改）。一行一资产：只是编辑态，不进版本链，
  * 也不改变 user_assets.current_version_id；版本提交后由调用方清除。
  */
-export const methodAssetWorkingCopies = sqliteTable("method_asset_working_copies", {
-  assetId: text("asset_id").primaryKey(),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull(),
-  instanceId: text("instance_id").notNull(),
-  category: text("category").notNull().default("other"),
-  draftText: text("draft_text"),
-  baseVersionId: text("base_version_id"),
-  updatedAt: text("updated_at").notNull(),
-});
 
 /** Additive quota accounting row for one user/instance/project scope. */
 export const userStorageQuotas = sqliteTable("user_storage_quotas", {

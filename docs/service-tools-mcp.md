@@ -75,10 +75,8 @@ Read tools:
 - `watch_rules.validate`
 - `watch_rules.dry_run`
 - `assets.version.read`：按当前服务 scope 读取任意同 scope 用户产物的当前或指定不可变版本；返回受控字节和 descriptor，不返回 Workspace 路径。
-- `assets.working_copy.read`：读取当前 scope 的方法/策略工作副本；返回受控内容和版本信息，不返回本地路径。
 - `skill.create`：在当前 scope 创建用户 Skill 草案；正式生效仍受版本和确认边界约束。
-- `state.candidate.propose`：提出 Agent 改进候选；候选不自动改变正式方法、Skill 或默认行为。
-- `state.candidate.revise`：修订已有 Agent 改进候选；候选不自动改变正式方法、Skill 或默认行为。
+
 
 Confirmation workflow tool:
 
@@ -98,8 +96,6 @@ Write tools:
 - `onboarding.confirm_portfolio`
 - `watchlist.add`
 - `plans.set`
-- `method_changes.propose`
-- `method_changes.apply`
 - `preferences.apply`
 - `reviews.save`
 - `watch_rules.create`：用户确认后可只传 `confirmationId` 和 `confirmedByUser=true`，由服务端执行原草案。网页按本轮实际写入的规则 ID 生成回执。
@@ -118,8 +114,6 @@ Write tools:
 - `automation.delete`：删除当前 scope 内的自动化任务（软删除为 `deleted` 终态），始终需要 `confirmations.request` 建立的显式确认。删除后任务立即停止调度、默认从 `automation.list` 消失（显式 `statuses=["deleted"]` 仍可查到），运行历史、revision 和任务资产保留备查；删除不可撤销，有正在执行的 run 时拒绝（`AUTOMATION_TASK_BUSY`）。
 
 `portfolio.apply_changes` is a portfolio-domain transaction, not a file-field CRUD surface. The Agent first reads the current portfolio revision, resolves all holding identities, decides every watched-stock keep/remove action with the user, and supplies an explicit cash ratio when known weights would otherwise stop totaling 100%. `confirmations.request` previews and validates the exact change set before a confirmation is created. A later confirmed call rejects stale revisions, writes the complete portfolio once, preserves completed onboarding state, appends the change log, records service audit, and returns the saved state for read-back verification.
-
-`method_changes.propose` and `method_changes.apply` are a two-stage methodology-change flow. The first tool records a candidate only and does not change `config/strategy.yaml`. After the Agent presents the exact structured strategy patch and the user confirms in a later turn, `confirmations.request` registers the `method_changes.apply` payload. The apply tool checks the expected strategy revision, writes and reads back `config/strategy.yaml`, marks the candidate `confirmed`, records the confirmation metadata, change log, and audit, consumes the confirmation once, and publishes the raw strategy file artifact for the current conversation. The candidate and strategy confirmation metadata form an idempotency marker: if a post-write step fails, the same pending confirmation can retry and complete the remaining log/audit/artifact/consumption steps without reapplying the strategy. Automatic artifact publication uses a confirmation-and-path idempotency key, so a retry after the file row was already persisted returns the original artifact descriptor instead of creating a duplicate row; a changed file or scope under the same key is rejected. Required artifact publication failure is an error, not a successful response. A stale, replayed, payload-mismatched, cross-scope, or unrelated already-decided candidate is rejected.
 
 `preferences.apply` updates only named post-onboarding preference domains: review schedule (including per-review report format `report_format`: html/markdown/brief/table, default html), intraday brief schedule, and notification mode. It requires an exact confirmation payload and optional expected revision, preserves unrelated schedule fields, writes and reads back the affected files, records a change log and audit, consumes the confirmation once, and publishes each changed config file. The confirmation ID is persisted in every affected configuration file so post-write failures can be retried idempotently while the confirmation remains pending. Each automatic artifact publication also uses the confirmation-and-path idempotency key, so partially completed publication retries do not duplicate artifact records. Required artifact publication failure is an error, not a successful response. It is not an arbitrary workspace YAML editor.
 

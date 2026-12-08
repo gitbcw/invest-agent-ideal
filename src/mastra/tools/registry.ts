@@ -31,7 +31,6 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "automation.delete",
   "assets.version.read",
   "assets.version.commit",
-  "assets.working_copy.read",
   "assets.conversation.save",
   "assets.attachment.save",
   "assets.rename",
@@ -58,8 +57,6 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "watchlist.add",
   "watchlist.add_many",
   "plans.set",
-  "method_changes.propose",
-  "method_changes.apply",
   "preferences.apply",
   "reviews.save",
   "artifacts.publish",
@@ -79,8 +76,6 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "onboarding.draft.upsert_step",
   "onboarding.draft.request_confirmation",
   // 交互会话内可提出/修订纠错候选；approve 永不暴露。
-  "state.candidate.propose",
-  "state.candidate.revise",
   // 交互会话内按用户确认的内容创建私有 Skill 草案（批准权在 Portal）。
   "skill.create",
   // 对话 Agent 技能管理（2026-10-08 裁决）：启用/安装/编辑/创建无需确认；

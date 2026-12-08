@@ -46,11 +46,6 @@ export function mutationResourceKeysForOperation(
     case "watch_rules.update":
     case "watch_rules.delete":
       return ["watch-rules"];
-    case "method_changes.propose":
-    case "method_changes.decide":
-      return ["method-changes"];
-    case "method_changes.apply":
-      return ["method-changes", "strategy"];
     case "preferences.apply":
       return ["schedules", "notification"];
     case "reviews.save":

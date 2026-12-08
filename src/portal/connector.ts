@@ -91,18 +91,7 @@ import {
   BACKTEST_RESULT_STATUSES,
 } from "../services/backtest-runs.js";
 import { listProjectSkillPreviews } from "../services/agent-space/project-skills.js";
-import {
-  clearMethodWorkingCopy,
-  readMethodWorkingCopy,
-  saveMethodWorkingCopy,
-} from "../services/agent-space/method-working-copies.js";
 import { closeAttentionItem, openAttentionConversation } from "../services/attention-items.js";
-import {
-  listAllStateCandidates,
-  listPendingStateCandidates,
-  portalApproveStateCandidate,
-  portalRejectStateCandidate,
-} from "../services/agent-space/state-portal.js";
 import {
   createStrategy,
   editStrategy,
@@ -220,14 +209,8 @@ const TYPES = {
   BACKTEST_REPORT_GET: "backtest.report.view",
   // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
   BACKTEST_RUNS_LIST: "backtest.runs.list",
-  STATE_CANDIDATES_LIST: "state.candidates.list",
-  STATE_CANDIDATE_APPROVE: "state.candidate.approve",
-  STATE_CANDIDATE_REJECT: "state.candidate.reject",
   METHOD_LIST: "method.list",
   METHOD_ASSET_LIST: "method.asset.list",
-  METHOD_WORKING_COPY_GET: "method.working_copy.get",
-  METHOD_WORKING_COPY_SAVE: "method.working_copy.save",
-  METHOD_WORKING_COPY_CLEAR: "method.working_copy.clear",
   METHOD_GET: "method.get",
   METHOD_VERSIONS: "method.versions",
   METHOD_DIFF: "method.diff",
@@ -1572,36 +1555,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const s = automationScope(scope);
       return finish(await agentSpaceCall(message, async () => ({ items: await listPortalMethodAssets(s) })));
     }
-    case TYPES.METHOD_WORKING_COPY_GET: {
-      const s = automationScope(scope);
-      const assetId = workspaceString(message.payload, "assetId", { required: true, max: 100 })!;
-      return finish(await agentSpaceCall(message, () => {
-        const workingCopy = readMethodWorkingCopy(s, assetId);
-        // 工作副本不存在是编辑器的正常回落路径，用 exists:false 而不是 404。
-        return workingCopy === null
-          ? { exists: false, assetId }
-          : { exists: true, assetId, draftText: workingCopy.draftText, baseVersionId: workingCopy.baseVersionId, updatedAt: workingCopy.updatedAt };
-      }));
-    }
-    case TYPES.METHOD_WORKING_COPY_SAVE: {
-      const s = automationScope(scope);
-      const input = {
-        scope: s,
-        assetId: workspaceString(message.payload, "assetId", { required: true, max: 100 })!,
-        draftText: workspaceText(message.payload, "draftText"),
-        baseVersionId: workspaceString(message.payload, "baseVersionId", { max: 100 }) ?? undefined,
-        actor: portalActor(scope),
-      };
-      return finish(await agentSpaceCall(message, () => {
-        const saved = saveMethodWorkingCopy(input);
-        return { assetId: saved.assetId, baseVersionId: saved.baseVersionId, updatedAt: saved.updatedAt };
-      }));
-    }
-    case TYPES.METHOD_WORKING_COPY_CLEAR: {
-      const s = automationScope(scope);
-      const assetId = workspaceString(message.payload, "assetId", { required: true, max: 100 })!;
-      return finish(await agentSpaceCall(message, () => clearMethodWorkingCopy(s, assetId, portalActor(scope))));
-    }
     case TYPES.METHOD_GET: {
       const s = automationScope(scope);
       const methodId = workspaceString(message.payload, "methodId", { required: true, max: 100 })!;
@@ -1981,40 +1934,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
     case TYPES.BACKTEST_RUNS_LIST: {
       return finish(ok(message.type, message.requestId, { items: listBacktestRunViews(automationScope(scope)) }));
     }
-    case TYPES.STATE_CANDIDATES_LIST: {
-      const s = automationScope(scope);
-      const includeHistory = message.payload?.includeHistory === true;
-      return finish(await agentSpaceCall(message, () => ({
-        items: includeHistory ? listAllStateCandidates(s) : listPendingStateCandidates(s),
-      })));
-    }
-    case TYPES.STATE_CANDIDATE_APPROVE: {
-      const s = automationScope(scope);
-      const objectId = workspaceString(message.payload, "objectId", { required: true, max: 100 })!;
-      const versionId = workspaceString(message.payload, "versionId", { required: true, max: 100 })!;
-      const kind = message.payload?.kind === "workflow" ? "workflow" : "lesson";
-      return finish(await agentSpaceCall(message, () => {
-        portalApproveStateCandidate({
-          scope: s,
-          kind,
-          objectId,
-          versionId,
-          portalRequestId: String(message.requestId),
-          actor: portalActor(scope),
-        });
-        return { approved: true, objectId };
-      }));
-    }
-    case TYPES.STATE_CANDIDATE_REJECT: {
-      const s = automationScope(scope);
-      const objectId = workspaceString(message.payload, "objectId", { required: true, max: 100 })!;
-      const kind = message.payload?.kind === "workflow" ? "workflow" : "lesson";
-      const reason = workspaceString(message.payload, "reason", { max: 500 });
-      return finish(await agentSpaceCall(message, () => {
-        portalRejectStateCandidate({ scope: s, kind, objectId, reason, actor: portalActor(scope) });
-        return { rejected: true, objectId };
-      }));
-    }
     default:
       return finish(fail(message.type, message.requestId, "INVALID_REQUEST", `unsupported command: ${message.type}`));
   }
@@ -2134,7 +2053,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

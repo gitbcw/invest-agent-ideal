@@ -15,7 +15,7 @@ const REGISTERED_TOOLS = [
   "file.parse",
   "research.news_search", "research.web_search", "research.web_read",
   "assets.list", "assets.version.read",
-  "assets.version.commit", "assets.working_copy.read", "assets.conversation.save", "assets.attachment.save", "assets.rename", "assets.archive", "assets.delete",
+  "assets.version.commit", "assets.conversation.save", "assets.attachment.save", "assets.rename", "assets.archive", "assets.delete",
   "assets.folder.create", "assets.folder.rename", "assets.folder.delete", "assets.move",
   "automation.list", "automation.get", "automation.create", "automation.update",
   "automation.activate", "automation.pause", "automation.delete",
@@ -25,12 +25,11 @@ const REGISTERED_TOOLS = [
   "watch_rules.validate", "watch_rules.dry_run",
   "reviews.save",
   "portfolio.apply_changes", "watchlist.add", "watchlist.add_many", "plans.set",
-  "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create",
+  "preferences.apply", "watch_rules.create",
   "watch_rules.update", "watch_rules.delete",
   "confirmations.request", "artifacts.publish", "spreadsheet.create", "spreadsheet.transform",
   "onboarding.confirm_portfolio",
   "onboarding.draft.get", "onboarding.draft.upsert_step", "onboarding.draft.request_confirmation",
-  "state.candidate.propose", "state.candidate.revise",
   "skill.create",
   "skill.list", "skill.install", "skill.set_enabled", "skill.uninstall", "skill.edit",
   "strategy.list", "strategy.create", "strategy.read", "strategy.edit", "strategy.set_primary",
@@ -100,8 +99,6 @@ test("scheduled automation grant permits same-scope asset reads but no asset mut
   for (const tool of ["assets.version.commit", "assets.conversation.save", "assets.attachment.save", "assets.rename", "assets.archive", "assets.delete", "assets.folder.create", "assets.folder.rename", "assets.folder.delete", "assets.move"]) {
     assert.ok(!grant.includes(tool), `scheduled automation grant exposes ${tool}`);
   }
-  // 未发布工作副本只属于交互会话：定时授权基线不得看到（草稿不影响运行行为）。
-  assert.ok(!grant.includes("assets.working_copy.read"), "scheduled grant must not read unpublished working copies");
 });
 
 test("weekly/monthly grant = reads + reviews.save (F2 controlled save)", () => {
@@ -150,7 +147,6 @@ test("R2: isScheduledTaskType recognizes any scheduled- prefix (fail closed)", (
 test("interactive-only tools keep their class: session writes are other-write, session reads are read", () => {
   const sessionWrites = [
     "watch_rules.update", "watch_rules.delete", "automation.delete",
-    "state.candidate.propose", "state.candidate.revise",
     "skill.create", "skill.install", "skill.set_enabled", "skill.uninstall", "skill.edit",
     "strategy.create", "strategy.edit", "strategy.set_primary",
     "conversation.rename", "conversation.label.assign", "conversation.delete",

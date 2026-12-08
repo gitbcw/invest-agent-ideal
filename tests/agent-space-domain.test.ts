@@ -4,7 +4,8 @@
  * 除原验收矩阵外，重点覆盖验收单反例：
  * R1 依赖真实归属（跨域改写、伪 run、外域装配）；
  * R2 发布可见性/状态/系统域 owner 令牌；R3 引用真实性与结构化采用约束；
- * R4 批准绑定预期版本、修订不退有效版、状态归属与内容白名单；
+ * R4 状态候选批准已随 Agent 自沉淀下线（2026-12-08）删除；R7/R9 保留读取指针与授权事务语义，
+ *   状态语料改由 seedState 直接落行；
  * R5 事务原子性（审计失败注入）与幂等冲突、旧库升级保数据。
  */
 import assert from "node:assert/strict";
@@ -158,6 +159,82 @@ async function effectiveState(scope: typeof scopeA | typeof scopeB, kind: "lesso
      WHERE h.user_id=? AND h.project_id=? AND h.instance_id=? AND h.status='active'`,
   ).all(scope.userId, scope.projectId, scope.instanceId) as Array<{ objectId: string; versionId: string; ownerId: string | null; content: string }>;
   return rows.map((r) => ({ ...r, content: JSON.parse(r.content) as Record<string, unknown> }));
+}
+
+type StateScope = typeof scopeA | typeof scopeB;
+type StateKind = "lesson" | "workflow";
+
+let stateFixtureSeq = 0;
+/**
+ * 状态夹具：Agent 自沉淀下线后产品内没有写入 lessons/workflows 的路径，
+ * 读取侧用例的语料直接按历史写入形状落行（current 指针 + 不可变版本行；
+ * active 带 approved_*；pending 进 draft_version_id 待批准指针）。夹具 id 前缀
+ * stfx_ 全文件唯一。
+ */
+async function seedState(input: {
+  scope: StateScope; kind: StateKind; title: string;
+  content: Record<string, unknown>;
+  ownerKind: "conversation" | "task" | "agent"; ownerId: string;
+  status?: "draft" | "active" | "disabled" | "rejected" | "expired";
+  evidenceState?: string; expiresAt?: string;
+  /** active 对象上的待批准修订内容；省略则无待批准指针。 */
+  pending?: Record<string, unknown>;
+}): Promise<{ objectId: string; versionId: string; pendingVersionId: string | null }> {
+  const { db } = await fixture;
+  const seq = ++stateFixtureSeq;
+  const idColumn = input.kind === "lesson" ? "lesson_id" : "workflow_id";
+  const table = input.kind === "lesson" ? "agent_space_lessons" : "agent_space_workflows";
+  const versionTable = input.kind === "lesson" ? "agent_space_lesson_versions" : "agent_space_workflow_versions";
+  const objectId = `stfx_${seq}_${input.kind}`;
+  const versionId = `stfx_${seq}_v1`;
+  const pendingVersionId = input.pending ? `stfx_${seq}_v2` : null;
+  const status = input.status ?? "active";
+  const evidence = input.kind === "lesson" ? "evidence_state, " : "";
+  db.sqlite.prepare(
+    `INSERT INTO ${table} (${idColumn}, domain, user_id, project_id, instance_id, title, status, ${evidence}origin, current_version_id, draft_version_id, owner_kind, owner_id, approved_by, approved_at, approval_ref, expires_at, created_at, updated_at)
+     VALUES (?, 'user', ?, ?, ?, ?, ?, ${input.kind === "lesson" ? "?," : ""}'agent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    objectId, input.scope.userId, input.scope.projectId, input.scope.instanceId, input.title, status,
+    ...(input.kind === "lesson" ? [input.evidenceState ?? "hypothesis"] : []),
+    versionId, pendingVersionId, input.ownerKind, input.ownerId,
+    status === "active" ? "user:fixture" : null, status === "active" ? now : null, status === "active" ? "owner-decision:fixture/state-seed" : null,
+    input.expiresAt ?? null, now, now,
+  );
+  db.sqlite.prepare(`INSERT INTO ${versionTable} (version_id, ${idColumn}, content_json, created_at) VALUES (?, ?, ?, ?)`)
+    .run(versionId, objectId, JSON.stringify(input.content), now);
+  if (input.pending) {
+    db.sqlite.prepare(`INSERT INTO ${versionTable} (version_id, ${idColumn}, content_json, supersedes_version_id, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(pendingVersionId, objectId, JSON.stringify(input.pending), versionId, now);
+  }
+  return { objectId, versionId, pendingVersionId };
+}
+
+/**
+ * 历史上 approveStateCandidate 的业务写入体（draft→active，绑定 expectedVersionId）。
+ * 候选命令已下线；保留它只为通过 runAuthorizedWrite 验证授权消耗与业务写入的
+ * 事务语义（R9），不代表产品里存在状态批准入口。
+ */
+async function approveLessonWrite(input: { scope: StateScope; objectId: string; versionId: string; approvedBy: string; actor: string }) {
+  const { db, space } = await fixture;
+  return () => {
+    const row = db.sqlite.prepare("SELECT status, current_version_id AS currentVersionId FROM agent_space_lessons WHERE lesson_id=?").get(input.objectId) as { status: string; currentVersionId: string | null };
+    assert.equal(row.status, "draft", "fixture write only approves a draft");
+    assert.equal(row.currentVersionId, input.versionId, "fixture write only approves the current pointer");
+    db.sqlite.prepare("UPDATE agent_space_lessons SET status='active', approved_by=?, approved_at=?, approval_ref=?, updated_at=? WHERE lesson_id=?")
+      .run(input.approvedBy, now, "fixture", now, input.objectId);
+    space.recordAgentSpaceAudit({
+      scope: input.scope, actor: input.actor, action: "lesson.approved", objectType: "agent_space_lessons", objectId: input.objectId,
+      fromStatus: "draft", toStatus: "active", detail: { approvedBy: input.approvedBy, versionId: input.versionId },
+    });
+    return { recorded: { objectId: input.objectId, versionId: input.versionId }, value: undefined };
+  };
+}
+
+/** 历史上 transitionStateCandidate(disabled/rejected) 的写入形状：只改对象状态。 */
+async function setStateStatus(kind: StateKind, objectId: string, status: "disabled" | "rejected"): Promise<void> {
+  const { db } = await fixture;
+  const idColumn = kind === "lesson" ? "lesson_id" : "workflow_id";
+  db.sqlite.prepare(`UPDATE agent_space_${kind}s SET status=?, updated_at=? WHERE ${idColumn}=?`).run(status, now, objectId);
 }
 
 function expectAgentSpaceError(fn: () => unknown, code: string): void {
@@ -487,59 +564,7 @@ test("R1: task dependencies verify real ownership; cross-scope overwrite rejecte
   assert.equal(aRows[0]!.version_policy, "pinned");
   assert.deepEqual(space.listTaskDependencies(scopeB, "task_exec_1"), [], "cross-scope listing leaks nothing");
 });
-test("R4: state candidates — owner binding, content whitelist, expectedVersionId, revision semantics", async () => {
-  const space: Space = await getSpace();
-  expectAgentSpaceError(
-    () => space.createStateCandidate({ scope: scopeA, kind: "lesson", title: "无归属", content: { trigger: "t", guidance: "g" }, ownerKind: "conversation", ownerId: "conv_missing", actor: "agent" }),
-    "AGENT_SPACE_NOT_FOUND",
-  );
-  expectAgentSpaceError(
-    () => space.createStateCandidate({ scope: scopeA, kind: "lesson", title: "任意字段", content: { trigger: "t", guidance: "g", whatever: 1 }, ownerKind: "conversation", ownerId: "conv_w1", actor: "agent" }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
 
-  const lesson = space.createStateCandidate({
-    scope: scopeA, kind: "lesson", title: "先查工具结果再引方法",
-    content: { trigger: "实时数据任务", guidance: "先查当前工具结果", applicability: { taskType: "market-watch" } },
-    ownerKind: "conversation", ownerId: "conv_w1", actor: "agent",
-  });
-  assert.equal((await effectiveState(scopeA, "lesson")).length, 0, "draft excluded");
-  expectAgentSpaceError(
-    () => space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: "invalid-ref", actor: "user:a" }),
-    "AGENT_SPACE_APPROVAL_REQUIRED",
-  );
-  const lessonAuth = await authz(scopeA, "um_w1_lesson", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: lessonAuth, actor: "user:a" });
-  const effective = (await effectiveState(scopeA, "lesson"));
-  assert.equal(effective.length, 1);
-  assert.equal(effective[0]!.ownerId, "conv_w1");
-
-  const rev = space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "实时数据任务", guidance: "修订后指引" }, actor: "user:a" });
-  const stillEffective = (await effectiveState(scopeA, "lesson"));
-  assert.equal(stillEffective[0]!.versionId, lesson.versionId, "revision does not deactivate the approved version");
-  const staleAuth = await authz(scopeA, "um_w1_lesson2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
-  expectAgentSpaceError(
-    () => space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: staleAuth, actor: "user:a" }),
-    "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-  );
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: rev.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_lesson2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: rev.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-  assert.equal((await effectiveState(scopeA, "lesson"))[0]!.versionId, rev.versionId);
-
-  const { db } = await fixture;
-  const evidenceRow = db.sqlite.prepare("SELECT evidence_state FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { evidence_state: string };
-  assert.equal(evidenceRow.evidence_state, "hypothesis");
-  assert.equal((await effectiveState(scopeB, "lesson")).length, 0);
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, toStatus: "disabled", reason: "用户停用", actor: "user:a" });
-  assert.equal((await effectiveState(scopeA, "lesson")).length, 0);
-
-  const wf = space.createStateCandidate({
-    scope: scopeA, kind: "workflow", title: "盯盘流程",
-    content: { scenario: "盯盘", steps: ["查规则", "核对持仓"], expectedOutputs: ["结论"] },
-    ownerKind: "task", ownerId: "task_exec_1", actor: "agent",
-  });
-  space.approveStateCandidate({ scope: scopeA, kind: "workflow", objectId: wf.objectId, expectedVersionId: wf.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_wf", { operation: "state.approve", objectType: "agent_space_workflow", objectId: wf.objectId, versionId: wf.versionId, extraBinding: { kind: "workflow" } }), actor: "user:a" });
-  assert.equal((await effectiveState(scopeA, "workflow")).length, 1);
-});
 test("R5: audit failure rolls back the whole mutation (transactional atomicity)", async () => {
   const { db, space } = await fixture;
   db.sqlite.exec(`
@@ -643,57 +668,47 @@ test("R6: message existence is not authorization — source role/status and targ
   );
 });
 
-test("R7: initial-draft revision replaces the pointer; old confirmation invalidated; pending revision discardable", async () => {
+test("R7: revision pointer semantics — only the current pointer is effective; a pending revision never takes effect", async () => {
   const space: Space = await getSpace();
-  // 首次草稿：v1 → 修订 v2 替换 current；批准 v2 成功；旧确认(v1)失效
-  const lesson = space.createStateCandidate({
-    scope: scopeA, kind: "lesson", title: "初始草稿指针",
-    content: { trigger: "t", guidance: "v1" },
-    ownerKind: "conversation", ownerId: "conv_w1", actor: "agent",
+  // active 对象带待批准修订：current=v2（取代 v1），draft=v3 在待批准指针上
+  const lesson = await seedState({
+    scope: scopeA, kind: "lesson", title: "修订指针", content: { trigger: "t", guidance: "v2" },
+    ownerKind: "conversation", ownerId: "conv_w1", pending: { trigger: "t", guidance: "v3" },
   });
-  const oldAuth = await authz(scopeA, "um_w1_1", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
-  const rev = space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "t", guidance: "v2" }, actor: "user:a" });
-  expectAgentSpaceError(
-    () => space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: oldAuth, actor: "user:a" }),
-    "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-  );
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: rev.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: rev.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-  const effective = (await effectiveState(scopeA, "lesson"));
-  assert.equal(effective[0]!.versionId, rev.versionId);
-  assert.equal(effective[0]!.content.guidance, "v2");
-
-  // active 修订：待批准指针 + 撤销修订不影响有效版本与对象状态
-  const rev2 = space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "t", guidance: "v3" }, actor: "user:a" });
-  assert.equal((await effectiveState(scopeA, "lesson"))[0]!.versionId, rev.versionId, "pending revision keeps v2 effective");
-  // 连续第二次修订拒绝（已有待批准）
-  expectAgentSpaceError(
-    () => space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "t", guidance: "v4" }, actor: "user:a" }),
-    "AGENT_SPACE_INVALID_TRANSITION",
-  );
-  space.discardStateRevision({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, reason: "用户拒绝修订", actor: "user:a" });
-  const afterDiscard = (await effectiveState(scopeA, "lesson"));
-  assert.equal(afterDiscard[0]!.versionId, rev.versionId, "discarded revision does not touch the effective version");
+  const effective = (await effectiveState(scopeA, "lesson")).find((r) => r.objectId === lesson.objectId);
+  assert.equal(effective?.versionId, lesson.versionId, "pending revision keeps v2 effective");
+  assert.equal(effective?.content.guidance, "v2");
+  const packet = space.buildScopedStatePacket({ scope: scopeA, ownerKind: "conversation", ownerId: "conv_w1", budgetChars: 100000 });
+  const entry = packet.entries.find((e) => e.objectId === lesson.objectId);
+  assert.equal(entry?.versionId, lesson.versionId, "the state packet retrieves the current pointer, not the pending revision");
+  assert.deepEqual(entry?.content, { trigger: "t", guidance: "v2" });
+  // 待批准版本行不可变、可按冻结 versionId 重读，但不在有效集
+  assert.deepEqual(space.readStateVersionContent(scopeA, "lesson", lesson.pendingVersionId!), { trigger: "t", guidance: "v3" });
+  assert.ok(!packet.entries.some((e) => e.versionId === lesson.pendingVersionId), "the pending revision is never retrieved as effective state");
+  // 待批准指针清空（历史 discard）后检索结果不变
   const { db } = await fixture;
+  db.sqlite.prepare("UPDATE agent_space_lessons SET draft_version_id=NULL WHERE lesson_id=?").run(lesson.objectId);
+  const afterDiscard = space.buildScopedStatePacket({ scope: scopeA, ownerKind: "conversation", ownerId: "conv_w1", budgetChars: 100000 });
+  assert.equal(afterDiscard.entries.find((e) => e.objectId === lesson.objectId)?.versionId, lesson.versionId, "discarding a revision does not touch the effective version");
   const row = db.sqlite.prepare("SELECT status, current_version_id, draft_version_id FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { status: string; current_version_id: string; draft_version_id: string | null };
   assert.equal(row.status, "active", "rejecting a revision does not disable the object");
   assert.equal(row.draft_version_id, null);
-  // 无待批准时 discard 拒绝
-  expectAgentSpaceError(
-    () => space.discardStateRevision({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, actor: "user:a" }),
-    "AGENT_SPACE_INVALID_TRANSITION",
-  );
-  void rev2;
 });
-
 test("R9: authorization consumption is atomic with the business mutation; retry after rollback succeeds", async () => {
   const { db, space } = await fixture;
-  const lesson = space.createStateCandidate({
-    scope: scopeA, kind: "lesson", title: "授权事务",
-    content: { trigger: "t", guidance: "v1" },
-    ownerKind: "conversation", ownerId: "conv_w1", actor: "agent",
+  const lesson = await seedState({
+    scope: scopeA, kind: "lesson", title: "授权事务", status: "draft", content: { trigger: "t", guidance: "v1" },
+    ownerKind: "conversation", ownerId: "conv_w1",
   });
   const authRef = await authz(scopeA, "um_w1_lesson", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
   const authzId = authRef.slice("authorization:".length);
+  const approve = async () => space.runAuthorizedWrite<void>({
+    scope: scopeA,
+    binding: { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } },
+    approvalRef: authRef,
+    replay: () => undefined,
+    write: await approveLessonWrite({ scope: scopeA, objectId: lesson.objectId, versionId: lesson.versionId, approvedBy: "user:a", actor: "user:a" }),
+  });
 
   // 注入：lesson.approved 审计失败 → 整体回滚
   db.sqlite.exec(`
@@ -704,7 +719,7 @@ test("R9: authorization consumption is atomic with the business mutation; retry 
   `);
   let threw = false;
   try {
-    space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: authRef, actor: "user:a" });
+    await approve();
   } catch {
     threw = true;
   }
@@ -720,7 +735,7 @@ test("R9: authorization consumption is atomic with the business mutation; retry 
 
   // 移除故障后重试：同一凭证完整成功
   db.sqlite.exec("DROP TRIGGER w1_fail_lesson_approve_audit");
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: authRef, actor: "user:a" });
+  await approve();
   const after = db.sqlite.prepare("SELECT status FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { status: string };
   assert.equal(after.status, "active", "retry completes the full business path");
   const consumed = db.sqlite.prepare("SELECT status FROM agent_space_authorizations WHERE authorization_id=?").get(authzId) as { status: string };
@@ -729,18 +744,17 @@ test("R9: authorization consumption is atomic with the business mutation; retry 
   // 成功后同请求重放（R9②）：返回原结果且零副作用——不重复审计、不重复转换
   const rowBefore = db.sqlite.prepare("SELECT status, current_version_id, draft_version_id, approved_at FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as Record<string, unknown>;
   const auditsBefore = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(lesson.objectId) as { n: number }).n;
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: authRef, actor: "user:a" });
+  await approve();
   const rowAfter = db.sqlite.prepare("SELECT status, current_version_id, draft_version_id, approved_at FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as Record<string, unknown>;
   assert.deepEqual(rowAfter, rowBefore, "replay leaves the lesson row byte-identical");
   const auditsAfter = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(lesson.objectId) as { n: number }).n;
   assert.equal(auditsAfter, auditsBefore, "replay adds no audit rows");
   // 合法回放不得恢复后来被停用的对象：disable 后重放仍是 void 成功且状态不变
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, toStatus: "disabled", reason: "later disabled", actor: "user:a" });
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: authRef, actor: "user:a" });
+  await setStateStatus("lesson", lesson.objectId, "disabled");
+  await approve();
   const disabled = db.sqlite.prepare("SELECT status FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { status: string };
   assert.equal(disabled.status, "disabled", "replay must not resurrect a later-disabled object");
 });
-
 test("R9: revoked authorization is rejected; method approve replay returns the recorded outcome", async () => {
   const { db, space } = await fixture;
   const method = space.createMethod({ scope: scopeA, name: "R9方法", actor: "user:a" });
@@ -993,15 +1007,25 @@ test("R9: owner-decision channel keeps stable operation records; replays never r
   assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE object_id=?").get(sv.version_id) as { n: number }).n, svAudits, "owner skill approve replay adds no audit");
 
   // —— owner 状态批准回放：void 零变化；后来 disabled 不被复活 ——
-  const lesson = space.createStateCandidate({ scope: scopeA, kind: "lesson", title: "owner回放lesson", content: { trigger: "t", guidance: "g" }, ownerKind: "conversation", ownerId: "conv_w1", actor: "agent" });
+  const ownerLesson = await seedState({
+    scope: scopeA, kind: "lesson", title: "owner回放lesson", status: "draft", content: { trigger: "t", guidance: "g" },
+    ownerKind: "conversation", ownerId: "conv_w1",
+  });
   const lessonRef = "owner-decision:2026-09-20/od-lesson";
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "owner", approvalRef: lessonRef, ownerToken: OWNER_TOKEN, actor: "owner" });
-  const lessonAudits = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(lesson.objectId) as { n: number }).n;
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "owner", approvalRef: lessonRef, ownerToken: OWNER_TOKEN, actor: "owner" });
-  assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(lesson.objectId) as { n: number }).n, lessonAudits, "owner state approve replay adds no audit");
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, toStatus: "disabled", reason: "later disabled", actor: "user:a" });
-  space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "owner", approvalRef: lessonRef, ownerToken: OWNER_TOKEN, actor: "owner" });
-  assert.equal((db.sqlite.prepare("SELECT status FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { status: string }).status, "disabled", "owner replay must not resurrect a disabled lesson");
+  const ownerApprove = async () => space.runAuthorizedWrite<void>({
+    scope: scopeA,
+    binding: { operation: "state.approve", objectType: "agent_space_lesson", objectId: ownerLesson.objectId, versionId: ownerLesson.versionId, extraBinding: { kind: "lesson" } },
+    approvalRef: lessonRef, ownerToken: OWNER_TOKEN,
+    replay: () => undefined,
+    write: await approveLessonWrite({ scope: scopeA, objectId: ownerLesson.objectId, versionId: ownerLesson.versionId, approvedBy: "owner", actor: "owner" }),
+  });
+  await ownerApprove();
+  const lessonAudits = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(ownerLesson.objectId) as { n: number }).n;
+  await ownerApprove();
+  assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='lesson.approved' AND object_id=?").get(ownerLesson.objectId) as { n: number }).n, lessonAudits, "owner state approve replay adds no audit");
+  await setStateStatus("lesson", ownerLesson.objectId, "disabled");
+  await ownerApprove();
+  assert.equal((db.sqlite.prepare("SELECT status FROM agent_space_lessons WHERE lesson_id=?").get(ownerLesson.objectId) as { status: string }).status, "disabled", "owner replay must not resurrect a disabled lesson");
 
   // —— owner release 安装回放（releaseId 入绑定）：同一 ref 换 release 拒绝 ——
   const agent = space.createAgent({ scope: scopeA, name: "owner回放安装助手", actor: "user:a" });
@@ -2207,23 +2231,21 @@ test("W5: scoped state packet, run-basis evidence, layered run outcomes", async 
   const { db, space } = await fixture;
 
   // —— 状态语料：作用域/冲突/去重/拒绝矩阵 ——
-  const mkLesson = async (title: string, guidance: string, ownerKind: "conversation" | "task" | "agent", ownerId: string, messageId: string) => {
-    const created = space.createStateCandidate({ scope: scopeA, kind: "lesson", title, content: { trigger: "t", guidance }, ownerKind, ownerId, actor: "agent" });
-    space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: created.objectId, expectedVersionId: created.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, messageId, { operation: "state.approve", objectType: "agent_space_lesson", objectId: created.objectId, versionId: created.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-    return created;
-  };
+  // 状态语料直接落行（产品内已无状态写入路径）；matrix 与断言不变。
+  const mkLesson = async (title: string, guidance: string, ownerKind: "conversation" | "task" | "agent", ownerId: string) =>
+    seedState({ scope: scopeA, kind: "lesson", title, content: { trigger: "t", guidance }, ownerKind, ownerId });
   db.sqlite.prepare(`INSERT INTO conversation_sessions (conversation_id,user_id,project_id,instance_id,assistant_id,channel,title,last_message_preview,message_count,status,created_at,updated_at) VALUES ('conv_other',?,?,?,'a','w','','',1,'active',?,?)`).run(scopeA.userId, scopeA.projectId, scopeA.instanceId, now, now);
   const w5Agent = space.createAgent({ scope: scopeA, name: "W5状态助手", actor: "user:a" });
   space.setAgentStatus(scopeA, w5Agent.agent_id, "active", "user:a");
-  const L1 = await mkLesson("L1会话经验", "g1", "conversation", "conv_w1", "um_w1_1");
-  const L2 = await mkLesson("L2会话经验", "g2", "conversation", "conv_w1", "um_w1_2");
-  const L3 = await mkLesson("L3他域经验", "g3", "conversation", "conv_other", "um_w1_m");
-  const L4 = await mkLesson("L4任务经验", "g4", "task", "task_exec_1", "um_w1_s1");
-  const L7 = await mkLesson("L7重复内容", "g1", "conversation", "conv_w1", "um_w1_s2");
-  const L8 = await mkLesson("L8Agent经验", "g8", "agent", w5Agent.agent_id, "um_w1_s3");
-  const L5 = await mkLesson("L5反例证据", "g5", "conversation", "conv_w1", "um_w1_snap");
+  const L1 = await mkLesson("L1会话经验", "g1", "conversation", "conv_w1");
+  const L2 = await mkLesson("L2会话经验", "g2", "conversation", "conv_w1");
+  const L3 = await mkLesson("L3他域经验", "g3", "conversation", "conv_other");
+  const L4 = await mkLesson("L4任务经验", "g4", "task", "task_exec_1");
+  const L7 = await mkLesson("L7重复内容", "g1", "conversation", "conv_w1");
+  const L8 = await mkLesson("L8Agent经验", "g8", "agent", w5Agent.agent_id);
+  const L5 = await mkLesson("L5反例证据", "g5", "conversation", "conv_w1");
   db.sqlite.prepare("UPDATE agent_space_lessons SET evidence_state='counterexample' WHERE lesson_id=?").run(L5.objectId);
-  const L6draft = space.createStateCandidate({ scope: scopeA, kind: "lesson", title: "L6草稿", content: { trigger: "t", guidance: "g6" }, ownerKind: "conversation", ownerId: "conv_w1", actor: "agent" });
+  const L6draft = await seedState({ scope: scopeA, kind: "lesson", title: "L6草稿", status: "draft", content: { trigger: "t", guidance: "g6" }, ownerKind: "conversation", ownerId: "conv_w1" });
 
   // conversation 检索：含 L1/L2/L8（agent 归属）；排除 out-of-scope、冲突证据、重复内容
   const convPacket = space.buildScopedStatePacket({ scope: scopeA, ownerKind: "conversation", ownerId: "conv_w1", agentId: w5Agent.agent_id, budgetChars: 100000 });
@@ -2251,7 +2273,7 @@ test("W5: scoped state packet, run-basis evidence, layered run outcomes", async 
   assert.equal(tinyNext.entries.length, 0, "offset pagination cannot bypass the shared hard budget");
 
   // 拒绝不生效：L2 转 rejected 后不再进入
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: L2.objectId, toStatus: "rejected", reason: "w5", actor: "user:a" });
+  await setStateStatus("lesson", L2.objectId, "rejected");
   const afterReject = space.buildScopedStatePacket({ scope: scopeA, ownerKind: "conversation", ownerId: "conv_w1", agentId: w5Agent.agent_id, budgetChars: 100000 });
   assert.ok(!afterReject.entries.some((e) => e.objectId === L2.objectId), "rejected state never takes effect");
 
@@ -2344,29 +2366,21 @@ test("W5: scoped state packet, run-basis evidence, layered run outcomes", async 
 test("W5 rework R1/R2: auditable expired/inactive exclusions and a basis-bound continuation contract", async () => {
   const { db, space } = await fixture;
 
-  const mkLesson = async (title: string, guidance: string, messageId: string) => {
-    const created = space.createStateCandidate({ scope: scopeA, kind: "lesson", title, content: { trigger: "t", guidance }, ownerKind: "conversation", ownerId: "conv_w1", actor: "agent" });
-    space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: created.objectId, expectedVersionId: created.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, messageId, { operation: "state.approve", objectType: "agent_space_lesson", objectId: created.objectId, versionId: created.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-    return created;
-  };
+  const mkLesson = async (title: string, guidance: string) =>
+    seedState({ scope: scopeA, kind: "lesson", title, content: { trigger: "t", guidance }, ownerKind: "conversation", ownerId: "conv_w1" });
   const agent = space.createAgent({ scope: scopeA, name: "W5R12助手", actor: "user:a" });
   space.setAgentStatus(scopeA, agent.agent_id, "active", "user:a");
-  const A = await mkLesson("R1A", "ra", "um_w1_1");
-  const B = await mkLesson("R1B", "rb", "um_w1_2");
-  const C = await mkLesson("R1C", "rc", "um_w1_m");
-  const expired = await mkLesson("R1过期", "re", "um_w1_s1");
+  const A = await mkLesson("R1A", "ra");
+  const B = await mkLesson("R1B", "rb");
+  const C = await mkLesson("R1C", "rc");
+  const expired = await mkLesson("R1过期", "re");
   db.sqlite.prepare("UPDATE agent_space_lessons SET expires_at='2000-01-01T00:00:00.000Z' WHERE lesson_id=?").run(expired.objectId);
-  const disabled = await mkLesson("R1停用", "rd", "um_w1_s2");
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: disabled.objectId, toStatus: "disabled", reason: "r1", actor: "user:a" });
-  const rejected = await mkLesson("R1拒绝", "rr", "um_w1_s3");
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: rejected.objectId, toStatus: "rejected", reason: "r1", actor: "user:a" });
-  const draft = space.createStateCandidate({ scope: scopeA, kind: "lesson", title: "R1草稿", content: { trigger: "t", guidance: "rw" }, ownerKind: "conversation", ownerId: "conv_w1", actor: "agent" });
-  // 跨 scope 状态：不可被本 scope 检索枚举（连排除记录都不出现）
-  db.sqlite.prepare(`INSERT INTO conversation_sessions (conversation_id,user_id,project_id,instance_id,assistant_id,channel,title,last_message_preview,message_count,status,created_at,updated_at) VALUES ('conv_b',?,?,?,'a','w','','',1,'active',?,?)`).run(scopeB.userId, scopeB.projectId, scopeB.instanceId, now, now);
-  db.sqlite.prepare(`INSERT INTO conversation_messages (message_id,conversation_id,user_id,project_id,instance_id,assistant_id,channel,role,content,status,created_at) VALUES ('um_w1_b_r1','conv_b',?,?,?,'a','w','user','ok','sent',?)`).run(scopeB.userId, scopeB.projectId, scopeB.instanceId, now);
-  const crossLesson = space.createStateCandidate({ scope: scopeB, kind: "lesson", title: "跨域", content: { trigger: "t", guidance: "rx" }, ownerKind: "conversation", ownerId: "conv_b", actor: "agent" });
-  const { authorizationId: bAuthz } = space.registerUserAuthorization({ scope: scopeB, subjectUser: scopeB.userId, operation: "state.approve", objectType: "agent_space_lesson", objectId: crossLesson.objectId, versionId: crossLesson.versionId, extraBinding: { kind: "lesson" }, sourceMessageId: "um_w1_b_r1", actor: "rt" });
-  space.approveStateCandidate({ scope: scopeB, kind: "lesson", objectId: crossLesson.objectId, expectedVersionId: crossLesson.versionId, approvedBy: "user:b", approvalRef: `authorization:${bAuthz}`, actor: "user:b" });
+  const disabled = await mkLesson("R1停用", "rd");
+  await setStateStatus("lesson", disabled.objectId, "disabled");
+  const rejected = await mkLesson("R1拒绝", "rr");
+  await setStateStatus("lesson", rejected.objectId, "rejected");
+  const draft = await seedState({ scope: scopeA, kind: "lesson", title: "R1草稿", status: "draft", content: { trigger: "t", guidance: "rw" }, ownerKind: "conversation", ownerId: "conv_w1" });
+  const crossLesson = await seedState({ scope: scopeB, kind: "lesson", title: "跨域", content: { trigger: "t", guidance: "rx" }, ownerKind: "conversation", ownerId: "conv_b" });
 
   // —— R1：expired/rejected/disabled/draft 全部有解释（带状态），不注入 ——
   const packet = space.buildScopedStatePacket({ scope: scopeA, ownerKind: "conversation", ownerId: "conv_w1", agentId: agent.agent_id, budgetChars: 100000 });

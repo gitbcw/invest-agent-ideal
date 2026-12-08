@@ -38,7 +38,6 @@ test("every id in the registry exposure list resolves to a shared spec", async (
     assert.ok(allIds.has(id), `registry exposure lists unknown tool id: ${id}`);
   }
   assert.equal(MASTRA_TOOL_SPECS.length, exposed.length, "no exposed id is silently dropped");
-  assert.equal(exposed.includes("state.candidate.approve"), false);
 });
 
 test("MCP face = shared specs minus the spreadsheet bridge pair", () => {
@@ -49,7 +48,7 @@ test("MCP face = shared specs minus the spreadsheet bridge pair", () => {
   for (const required of ["research.news_search", "file.parse", "assets.list", "automation.list",
     "automation.get", "automation.create", "portfolio.read", "portfolio.apply_changes",
     "onboarding.confirm_portfolio",
-    "watchlist.add", "plans.set", "method_changes.propose", "method_changes.apply",
+    "watchlist.add", "plans.set",
     "preferences.apply", "reviews.save", "artifacts.publish", "watch_rules.create",
     "confirmations.request", "conversation.history"]) {
     assert.ok(mcpFace.some((spec) => spec.id === required), `MCP face lost ${required}`);
@@ -82,19 +81,12 @@ test("write tools are not marked readOnly", () => {
   }
 });
 
-test("method_changes.apply accepts the minimal confirmed-draft invocation", () => {
-  const spec = ALL_SERVICE_TOOL_SPECS.find((item) => item.id === "method_changes.apply");
-  assert.ok(spec);
-  const strategyPatch = spec.inputSchema.strategyPatch as { isOptional?: () => boolean } | undefined;
-  assert.equal(strategyPatch?.isOptional?.(), true, "confirmed draft execution must not force the model to rebuild strategyPatch");
-});
-
 test("Agent-facing service tool descriptions are Chinese for the confirmation and simulation paths", () => {
   const tools = createInProcessToolset({
     specs: MASTRA_TOOL_SPECS,
     context: { userId: "test", instanceId: "test-instance", projectId: "invest-agent", channel: "web" },
   });
-  for (const id of ["confirmations.request", "method_changes.propose", "method_changes.apply"]) {
+  for (const id of ["confirmations.request", "watch_rules.dry_run"]) {
     const description = tools.find((tool) => tool.id === id)?.description ?? "";
     assert.match(description, /[\u4e00-\u9fff]/, `${id} must have a Chinese Agent-facing description`);
     assert.doesNotMatch(description, /^(After|Read|Create|Use|Publish|Read-only)\b/i, `${id} must not start with English prose`);

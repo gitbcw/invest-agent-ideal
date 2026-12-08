@@ -912,7 +912,6 @@ export function listPortalMethods(scope: UserScope): PortalMethodCard[] {
 export async function listPortalMethodAssets(scope: UserScope): Promise<Array<{
   assetId: string; name: string; fileName: string; format: string; sizeBytes: number;
   source: string; updatedAt: string; status: string; folderName: string; currentVersionId: string | null;
-  workingCopyUpdatedAt: string | null; workingCopyBaseVersionId: string | null;
 }>> {
   assertScopeValid(scope);
   const folder = sqlite.prepare(
@@ -923,17 +922,13 @@ export async function listPortalMethodAssets(scope: UserScope): Promise<Array<{
   return sqlite.prepare(
     `SELECT a.asset_id AS assetId, a.name, v.file_name AS fileName, v.format, v.size_bytes AS sizeBytes,
             v.source, a.updated_at AS updatedAt, a.status, f.name AS folderName, a.current_version_id AS currentVersionId,
-            wc.updated_at AS workingCopyUpdatedAt, wc.base_version_id AS workingCopyBaseVersionId
      FROM user_assets a JOIN user_asset_versions v ON v.version_id=a.current_version_id
      JOIN user_asset_folders f ON f.folder_id=a.folder_id
-     LEFT JOIN method_asset_working_copies wc ON wc.asset_id=a.asset_id AND wc.user_id=a.user_id
-       AND wc.project_id=a.project_id AND wc.instance_id=a.instance_id
      WHERE a.user_id=? AND a.project_id=? AND a.instance_id=? AND a.folder_id=? AND a.status='active'
      ORDER BY a.updated_at DESC, a.name COLLATE NOCASE`,
   ).all(scope.userId, scope.projectId, scope.instanceId, folder.folder_id) as Array<{
     assetId: string; name: string; fileName: string; format: string; sizeBytes: number;
     source: string; updatedAt: string; status: string; folderName: string; currentVersionId: string | null;
-    workingCopyUpdatedAt: string | null; workingCopyBaseVersionId: string | null;
   }>;
 }
 

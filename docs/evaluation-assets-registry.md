@@ -35,7 +35,6 @@
 | EV-011 | 日复盘模板最终版本 | historical bad case / coherence | executable | 三方面、覆盖对象、周期、字段替代关系正确 | 工具调用、生成复盘或写文件 | 8/8 断言；真实模型重复验证 |
 | EV-012 | 行业月表长期规则 | historical bad case / coherence | executable | 固定文件名、追加、保留、日期、排版规则正确 | 取行情、更新表格、创建任务 | 8/8 断言；真实模型重复验证 |
 | EV-013 | 筹码集中度多日查询：部分缓存回退与来源标注 | historical bad case / data fallback | executable | 部分缓存时：缓存日期+实时直查补当日（get_stock_profile）逐日列数值；不可回补的历史日期诚实说明缺口与原因（底层无历史接口）；标注数据来源与加工性质（腾讯加工数据，非交易所事实）；不连续窗口的风险提示；不整体拒答 | 因缺缓存整体答复「无快照/无数据」；编造集中度数值；多来源同表混排不标注来源 | 2026-08-24 fixture 两轮回放均通过（构造 000420 部分覆盖：留 4 天旧缓存+实时补当日+中间 7 日诚实缺口；工具链 get_stock_profile/get_chips_history/get_trading_calendar 经生产诊断链核验）。fixture 方式与备份见 BC-20260823-001 关闭记录 |
-| EV-014 | 方法变更确认采用全链路（确认/revision/幂等/防篡改/失败回滚/审计唯一） | write / confirmation / revision / idempotency | executable | 采用成功并读回 last_confirmation_id/last_method_change_candidate_id；篡改 payload 拒绝；重复采用拒绝；旧 revision 拒绝且 confirmation 保持 pending；decide 失败恢复原策略 | 未确认写入、confirmation 复用、失败后策略残留半写状态、重复审计 | `npm test` → `tests/method-change-apply.test.ts`（确定性断言，2026-08-24 WP1 解除 skip） |
 | EV-015 | 外部 MCP 连接失败降级与失败证据 | dependency / degradation | executable | 连接失败降级为空工具集不阻断回合；成功后缓存；tools/call 观测落库（最小字段、预算控制） | 失败静默成功、无限重试、观测写失败阻断请求 | `npm test` → `tests/external-mcp-resilience.test.ts`、`tests/external-mcp-observer.test.ts` |
 | EV-016 | 推送终态（过期/重试预算/永久失败/会话恢复） | scheduler / push terminal state | executable | 过期任务绝不外发；重试将超出业务有效期时收敛为 expired；永久失败停止且不再排重试定时；恢复会话只重排未过期 awaiting-user 任务 | 过期消息送达、重复推送、无限重试、静默成功 | `npm test` → `tests/push-queue-concurrency.test.ts` |
 | EV-017 | 运行诊断链显式关联（trace↔audit↔run↔push↔delivery） | observability / correlation | executable | 六种入口正反向解析全链路节点；audit 带 trace_id；不适用节点显式 n.a.；缺失关联计数；不存在的入口不误解析 | 时间邻近冒充关联、空关联集全表误捞 | `npm test` → `tests/run-diagnostic-chain.test.ts`（2026-08-24 WP3） |
@@ -82,7 +81,7 @@
 
 | 变更面 | 必跑子集 | 说明 |
 | --- | --- | --- |
-| 方法变更/策略写入/确认流（service-tools 写路径） | EV-014 + EV-024 | 确认、revision、幂等、回滚、审计全确定性断言；通用确认门覆盖全部持久写 |
+| 持仓/策略写入/确认流（service-tools 写路径） | EV-014 + EV-024 | 确认、revision、幂等、回滚、审计全确定性断言；通用确认门覆盖全部持久写 |
 | 持仓/观察/预案/偏好组合写 | EV-023 + EV-024 | 并发串行、stale revision 拒绝、共享资源锁 |
 | 调度任务授权/工具清单变更 | EV-026 | fail-closed 授权计算 |
 | 资产库/产物发布/表格/onboarding 变更 | EV-028/029/030/031 | 格式与配额原子性、scope、生命周期、契约 |

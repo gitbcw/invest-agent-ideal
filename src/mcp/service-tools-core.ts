@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { db, sqlite } from "../db/index.js";
-import { alertRules, conversationArtifacts, conversationMessages, mastraProjectProfiles, pendingSandboxConfirmations, sandboxAuditLogs } from "../db/schema.js";
+import { conversationArtifacts, conversationMessages, pendingSandboxConfirmations } from "../db/schema.js";
 import { resolveProjectStorageRoot } from "../services/project-storage-root.js";
 import {
   ConversationArtifactError,
@@ -52,7 +52,6 @@ import { planBackend, portfolioBackend, watchlistBackend } from "../lib/data-bac
 import { getMastraPortfolioRevision, isSameRevisionInstant, readMastraPortfolioProjection, replaceMastraPortfolioProjection } from "../lib/mastra-portfolio-backend.js";
 import { recordSandboxAudit } from "../lib/sandbox-audit.js";
 import { listReportAssetMappings, registerReportAssetMapping } from "../services/report-asset-mappings.js";
-import * as state from "../services/agent-space/state.js";
 import { AgentSpaceError } from "../services/agent-space/core.js";
 import {
   listPortalPrivateSkills,
@@ -75,7 +74,6 @@ import {
   setPrimaryStrategy,
 } from "../services/agent-space/strategy-actions.js";
 import { getVersionRow as getSkillVersionRow } from "../services/agent-space/skills.js";
-import { readMethodWorkingCopy } from "../services/agent-space/method-working-copies.js";
 import { comparableConfirmationBody, consumeSandboxConfirmation, createSandboxConfirmation, recordConfirmationRejection, validateSandboxConfirmation } from "../lib/sandbox-confirmation.js";
 import { validateConfirmationContract } from "../lib/confirmation-contract.js";
 import type { SandboxContext } from "../lib/sandbox-context.js";
@@ -89,17 +87,13 @@ import {
 import { localDateString, saveSkillDailyReview, saveSkillPeriodicReview } from "../handlers/review.js";
 import { researchReadCapability } from "../services/external-evidence-search.js";
 import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById, listWatchRuleCatalog, listWatchRules, updateWatchRule, validateWatchRule, validateWatchRuleUpdate } from "../services/watch-rules.js";
-import { methodChangeBackend } from "../lib/method-change-backend.js";
 import { deleteReviewMemoryRecordsByPrefix, upsertReviewMemoryRecord } from "../lib/review-memory-store.js";
 import { parseAttachmentWithMineru, isMineruAvailable } from "../services/mineru-parse.js";
 import { readAttachmentBytes } from "../services/file-retention.js";
 import {
-  applyConfirmedOnboardingStep,
   applyOnboardingPortfolioConfirmation,
   findOnboardingAssetsMissingCode,
   normalizeOnboardingAssetList,
-  normalizeOnboardingState as normalizeSharedOnboardingState,
-  openMastraOnboardingStore,
 } from "../services/onboarding.js";
 import {
   getOnboardingDraft,
@@ -125,7 +119,7 @@ import {
 import { backtestReportFileName, buildBacktestWorkbook, fetchBacktestSections } from "../services/backtest-report.js";
 import { listOperations, normalizeOperationRecord, operationNotice, recordOperation } from "../services/operation-records.js";
 import { getCurrentTurnId } from "../services/conversation-turns.js";
-import { normalizeReviewContract, normalizeReviewResult, ReviewContractError, ReviewResultError, type ReviewMethodContract } from "../services/review-contract.js";
+import { normalizeReviewContract, normalizeReviewResult, ReviewResultError, type ReviewMethodContract } from "../services/review-contract.js";
 import {
   enableReviewMethodSchedule, freezeReviewMethod, getReviewResult, getReviewSeries, listReviewMethods,
   reviewMethodContract, reviewMethodForTask, reviewPeriodKeyForResult, reviewPeriodKeyForRun, saveReviewResult, type ReviewScope,
@@ -441,8 +435,6 @@ async function dispatchServiceTool(
       return listAssetsTool(input, context);
     case "assets.version.read":
       return readAssetVersionTool(input, context);
-    case "assets.working_copy.read":
-      return readMethodWorkingCopyTool(input, context);
     case "assets.version.commit":
       return submitAssetVersionTool(input, context);
     case "assets.conversation.save":
@@ -519,10 +511,6 @@ async function dispatchServiceTool(
       return addWatchlistMany(input, context);
     case "plans.set":
       return setPlan(input, context);
-    case "method_changes.propose":
-      return proposeMethodChange(input, context);
-    case "method_changes.apply":
-      return applyMethodChange(input, context);
     case "preferences.apply":
       return applyUserPreferences(input, context);
     case "reviews.save":
@@ -607,90 +595,6 @@ async function dispatchServiceTool(
         resultSummary: `removed ${removed.join(",") || "-"}${missing.length ? `; missing ${missing.join(",")}` : ""}`,
       });
       return { ok: true, userId: context.userId, instanceId: context.instanceId, removedIds: removed, missingIds: missing };
-    }
-    case "state.candidate.propose":
-    case "state.candidate.revise": {
-      // owner 由请求上下文强制派生（conversation 优先，其次 task run），模型不可自报。
-      const scope = {
-        userId: context.userId,
-        projectId: context.projectId || DEFAULT_PROJECT_ID,
-        instanceId: context.instanceId,
-      };
-      const owner = context.conversationId
-        ? { ownerKind: "conversation" as const, ownerId: context.conversationId }
-        : context.taskId
-          ? { ownerKind: "task" as const, ownerId: context.taskId }
-          : null;
-      if (!owner) {
-        return {
-          ok: false,
-          error: "STATE_CANDIDATE_NO_OWNER_CONTEXT",
-          message: "候选只能绑定当前对话或任务运行；本调用缺少两者之一，已拒绝（不存在脱离会话/任务的自主反思路径）。",
-        };
-      }
-      const kind = (input?.kind === "workflow" ? "workflow" : "lesson") as "lesson" | "workflow";
-      const title = typeof input?.title === "string" ? input.title.trim() : "";
-      if (!title) return { ok: false, error: "invalid_tool_input", tool: name, message: "title is required" };
-      const content: Record<string, unknown> = {};
-      if (kind === "lesson") {
-        if (typeof input?.trigger !== "string" || !input.trigger.trim() || typeof input?.guidance !== "string" || !input.guidance.trim()) {
-          return { ok: false, error: "invalid_tool_input", tool: name, message: "lesson requires trigger and guidance" };
-        }
-        content.trigger = input.trigger.trim();
-        content.guidance = input.guidance.trim();
-      } else {
-        if (typeof input?.scenario !== "string" || !input.scenario.trim()) {
-          return { ok: false, error: "invalid_tool_input", tool: name, message: "workflow requires scenario" };
-        }
-        content.scenario = input.scenario.trim();
-        if (!Array.isArray(input?.steps) || input.steps.length === 0 || input.steps.some((step) => !step || typeof (step as { action?: unknown }).action !== "string")) {
-          return { ok: false, error: "invalid_tool_input", tool: name, message: "workflow requires steps: [{ action }]" };
-        }
-        content.steps = input.steps;
-      }
-      if (name === "state.candidate.propose") {
-        const created = state.createStateCandidate({
-          scope,
-          kind,
-          title,
-          content,
-          ownerKind: owner.ownerKind,
-          ownerId: owner.ownerId,
-          origin: "agent",
-          actor: `agent:${context.userId}`,
-        });
-        await audit(context, {
-          operation: name,
-          resourceType: "agent_space_state_candidate",
-          resourceId: created.objectId,
-          requestBody: { kind, title, ownerKind: owner.ownerKind },
-          resultSummary: `proposed ${kind} candidate "${title}" (draft; requires user approval)`,
-        });
-        return {
-          ok: true,
-          userId: context.userId,
-          instanceId: context.instanceId,
-          candidate: { objectId: created.objectId, versionId: created.versionId, kind, title, status: "draft" },
-          note: "候选已保存为草稿；用户在 Portal 审阅批准后才可能影响后续行为。请用一句人话向用户说明你提交了什么候选、适用范围与预期改变。",
-        };
-      }
-      const objectId = typeof input?.objectId === "string" ? input.objectId.trim() : "";
-      if (!objectId) return { ok: false, error: "invalid_tool_input", tool: name, message: "objectId is required" };
-      const revised = state.reviseStateCandidate({ scope, kind, objectId, content, actor: `agent:${context.userId}` });
-      await audit(context, {
-        operation: name,
-        resourceType: "agent_space_state_candidate",
-        resourceId: objectId,
-        requestBody: { kind, title },
-        resultSummary: `revised ${kind} candidate "${title}" (new draft version)`,
-      });
-      return {
-        ok: true,
-        userId: context.userId,
-        instanceId: context.instanceId,
-        candidate: { objectId, versionId: revised.versionId, kind, title, status: "draft" },
-        note: "候选已更新为新的草稿版本；仍需用户在 Portal 明确批准。",
-      };
     }
     case "skill.create": {
       // 创建结果是私有 Skill 草案；用户在对话中明确要求「做成技能」时，
@@ -910,37 +814,6 @@ async function serviceWorkspaceBase(context: ServiceToolContext): Promise<string
   });
   await mkdir(root, { recursive: true });
   return realpath(root);
-}
-
-/** Portal「我的方法」编辑器的未发布工作副本读取：exists=false 表示无未发布修改。 */
-async function readMethodWorkingCopyTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const assetId = stringInput(input?.assetId);
-  if (!assetId) throw new UserAssetError("ASSET_NOT_FOUND", "assetId is required");
-  const scope = assetScope(context);
-  const workingCopy = readMethodWorkingCopy(scope, assetId);
-  await audit(context, {
-    operation: "assets.working_copy.read",
-    resourceType: "user_asset",
-    resourceId: assetId,
-    requestBody: { assetId },
-    resultSummary: workingCopy
-      ? `baseVersionId=${workingCopy.baseVersionId}; chars=${workingCopy.draftText?.length ?? 0}; updatedAt=${workingCopy.updatedAt}`
-      : "none",
-  });
-  return {
-    ok: true,
-    userId: context.userId,
-    instanceId: context.instanceId,
-    assetId,
-    exists: workingCopy !== null,
-    workingCopy: workingCopy === null
-      ? null
-      : {
-          baseVersionId: workingCopy.baseVersionId,
-          updatedAt: workingCopy.updatedAt,
-          draftText: workingCopy.draftText,
-        },
-  };
 }
 
 async function readAssetVersionTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
@@ -1866,9 +1739,7 @@ async function readPendingConfirmations(input: Record<string, unknown> | undefin
     if (latest && isExplicitConfirmationText(latest.content?.trim() || "")) {
       const ready = confirmations.find((row) => new Date(row.createdAt).getTime() < new Date(latest.createdAt).getTime());
       if (ready) {
-        actionHint = ready.operation === "method_changes.apply"
-          ? `用户当前消息已确认草案 ${ready.confirmationId}（注册早于该确认）：立即调用 ${ready.operation}，传入 {confirmedByUser:true, confirmationId:"${ready.confirmationId}"}；服务端会从已确认草案恢复 candidateId、strategyPatch 等字段，不要注册新草案，也不要再次要求用户确认。`
-          : `用户当前消息已确认草案 ${ready.confirmationId}（注册早于该确认）：立即调用 ${ready.operation}，传入 {confirmedByUser:true, confirmationId:"${ready.confirmationId}"}；服务端按已确认草案执行，不要注册新草案，也不要再次要求用户确认。`;
+        actionHint = `用户当前消息已确认草案 ${ready.confirmationId}（注册早于该确认）：立即调用 ${ready.operation}，传入 {confirmedByUser:true, confirmationId:"${ready.confirmationId}"}；服务端按已确认草案执行，不要注册新草案，也不要再次要求用户确认。`;
       }
     }
   }
@@ -2176,317 +2047,6 @@ async function setPlan(input: Record<string, unknown> | undefined, context: Serv
     userId: context.userId,
     instanceId: context.instanceId,
     message: `${stockName}(${stockCode}) 预案已${existing ? "更新" : "创建"}`,
-    ...artifactPublicationFields(publication),
-  };
-}
-
-async function proposeMethodChange(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const confirmation = await prepareBoundConfirmation(input, context, "method_changes.propose");
-  const payload = confirmation.payload;
-  const proposedChange = stringInput(payload.proposedChange);
-  const reason = stringInput(payload.reason);
-  if (!proposedChange || !reason) throw new Error("缺少 proposedChange 或 reason");
-  const created = await methodChangeBackend.propose({
-    userId: context.userId,
-    instanceId: context.instanceId,
-    sourceReviewId: stringInput(payload.sourceReviewId),
-    sourceType: stringInput(payload.sourceType) || "review",
-    proposedChange,
-    reason,
-    affectedResource: stringInput(payload.affectedResource) || "methodology_profile",
-  });
-  await confirmation.consume();
-  await audit(context, {
-    operation: "method_changes.propose",
-    resourceType: "method_change_candidate",
-    resourceId: String(created.id),
-    requestBody: input,
-    resultSummary: "proposed method change",
-  });
-  const strategy = await readMastraStrategyProjection(context);
-  return {
-    ok: true,
-    userId: context.userId,
-    instanceId: context.instanceId,
-    candidate: created,
-    strategyRevision: strategy?.last_confirmed_at ?? null,
-  };
-}
-
-type StrategyPatch = {
-  profile?: NonNullable<StrategyYaml["profile"]>;
-  allocation?: Record<string, unknown>;
-  position_roles?: Record<string, unknown>;
-  buy_rules?: unknown[];
-  sell_rules?: unknown[];
-  rebalance_rules?: unknown[];
-  risk_rules?: unknown[];
-  do_not_do_rules?: string[];
-  decision_boundaries?: Record<string, unknown>;
-  notes?: string;
-};
-
-const STRATEGY_PATCH_KEYS = new Set([
-  "profile",
-  "allocation",
-  "positionRoles",
-  "buyRules",
-  "sellRules",
-  "rebalanceRules",
-  "riskRules",
-  "doNotDoRules",
-  "decisionBoundaries",
-  "notes",
-]);
-
-const STRATEGY_PROFILE_INPUT_KEYS: Record<string, string> = {
-  style: "style",
-  selectedStylePack: "selected_style_pack",
-  customStyleEnabled: "custom_style_enabled",
-  riskPreference: "risk_preference",
-  investmentHorizon: "investment_horizon",
-  markets: "markets",
-  userMode: "user_mode",
-  investorSegment: "investor_segment",
-  decisionCadence: "decision_cadence",
-  preferredAssets: "preferred_assets",
-};
-
-function strategyPatchRecord(value: unknown, field: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`strategyPatch.${field} 必须是对象`);
-  }
-  return { ...(value as Record<string, unknown>) };
-}
-
-function strategyPatchArray(value: unknown, field: string): unknown[] {
-  if (!Array.isArray(value)) throw new Error(`strategyPatch.${field} 必须是数组`);
-  return [...value];
-}
-
-function normalizeStrategyPatch(value: unknown): StrategyPatch {
-  const raw = asRecord(value);
-  const unknownKeys = Object.keys(raw).filter((key) => !STRATEGY_PATCH_KEYS.has(key));
-  if (unknownKeys.length > 0) throw new Error(`strategyPatch 包含不支持的字段: ${unknownKeys.join(", ")}`);
-  if (Object.keys(raw).length === 0) throw new Error("strategyPatch 不能为空");
-
-  const patch: StrategyPatch = {};
-  if (raw.profile !== undefined) {
-    const profile = strategyPatchRecord(raw.profile, "profile");
-    const unknownProfileKeys = Object.keys(profile).filter((key) => !STRATEGY_PROFILE_INPUT_KEYS[key]);
-    if (unknownProfileKeys.length > 0) {
-      throw new Error(`strategyPatch.profile 包含不支持的字段: ${unknownProfileKeys.join(", ")}`);
-    }
-    patch.profile = Object.fromEntries(
-      Object.entries(profile).map(([key, item]) => [STRATEGY_PROFILE_INPUT_KEYS[key], item]),
-    ) as NonNullable<StrategyYaml["profile"]>;
-  }
-  if (raw.allocation !== undefined) patch.allocation = strategyPatchRecord(raw.allocation, "allocation");
-  if (raw.positionRoles !== undefined) patch.position_roles = strategyPatchRecord(raw.positionRoles, "positionRoles");
-  if (raw.buyRules !== undefined) patch.buy_rules = strategyPatchArray(raw.buyRules, "buyRules");
-  if (raw.sellRules !== undefined) patch.sell_rules = strategyPatchArray(raw.sellRules, "sellRules");
-  if (raw.rebalanceRules !== undefined) patch.rebalance_rules = strategyPatchArray(raw.rebalanceRules, "rebalanceRules");
-  if (raw.riskRules !== undefined) patch.risk_rules = strategyPatchArray(raw.riskRules, "riskRules");
-  if (raw.doNotDoRules !== undefined) {
-    const rules = strategyPatchArray(raw.doNotDoRules, "doNotDoRules");
-    if (!rules.every((item) => typeof item === "string")) throw new Error("strategyPatch.doNotDoRules 必须是字符串数组");
-    patch.do_not_do_rules = rules as string[];
-  }
-  if (raw.decisionBoundaries !== undefined) {
-    patch.decision_boundaries = strategyPatchRecord(raw.decisionBoundaries, "decisionBoundaries");
-  }
-  if (raw.notes !== undefined) {
-    if (typeof raw.notes !== "string") throw new Error("strategyPatch.notes 必须是字符串");
-    patch.notes = raw.notes;
-  }
-  return patch;
-}
-
-function mergeStrategyPatch(
-  existing: StrategyYaml,
-  patch: StrategyPatch,
-  now: string,
-  confirmationId: string,
-  candidateId: string,
-): StrategyYaml {
-  const next: StrategyYaml = {
-    ...existing,
-    last_confirmed_at: now,
-    last_confirmed_by: "user",
-    last_confirmation_id: confirmationId,
-    last_method_change_candidate_id: candidateId,
-  };
-  if (patch.profile) next.profile = { ...(existing.profile ?? {}), ...patch.profile };
-  if (patch.allocation) next.allocation = { ...(existing.allocation ?? {}), ...patch.allocation };
-  if (patch.position_roles) next.position_roles = { ...(existing.position_roles ?? {}), ...patch.position_roles };
-  if (patch.buy_rules) next.buy_rules = patch.buy_rules;
-  if (patch.sell_rules) next.sell_rules = patch.sell_rules;
-  if (patch.rebalance_rules) next.rebalance_rules = patch.rebalance_rules;
-  if (patch.risk_rules) next.risk_rules = patch.risk_rules;
-  if (patch.do_not_do_rules) next.do_not_do_rules = patch.do_not_do_rules;
-  if (patch.decision_boundaries) {
-    next.decision_boundaries = { ...(existing.decision_boundaries ?? {}), ...patch.decision_boundaries };
-  }
-  if (patch.notes !== undefined) next.notes = patch.notes;
-  return next;
-}
-
-async function readMastraStrategyProjection(context: ServiceToolContext): Promise<StrategyYaml | null> {
-  const rows = await db.select().from(mastraProjectProfiles).where(and(
-    eq(mastraProjectProfiles.userId, context.userId),
-    eq(mastraProjectProfiles.projectId, context.projectId || DEFAULT_PROJECT_ID),
-    eq(mastraProjectProfiles.instanceId, context.instanceId),
-  )).limit(1);
-  if (!rows[0]) return null;
-  try {
-    const value = JSON.parse(rows[0].profileJson) as Record<string, unknown>;
-    const profile = (value.profile && typeof value.profile === "object" ? value.profile : value) as Record<string, unknown>;
-    // Omit absent profile keys instead of emitting `key: undefined` so
-    // round-trip reads stay deep-equal to what callers wrote.
-    const nextProfile: NonNullable<StrategyYaml["profile"]> = { markets: [] };
-    if (typeof profile.style === "string") nextProfile.style = profile.style;
-    const selectedStylePack = profile.selected_style_pack ?? profile.selectedStylePack;
-    if (typeof selectedStylePack === "string") nextProfile.selected_style_pack = selectedStylePack;
-    const riskPreference = profile.risk_preference ?? profile.riskPreference;
-    if (typeof riskPreference === "string") nextProfile.risk_preference = riskPreference;
-    const investmentHorizon = profile.investment_horizon ?? profile.investmentHorizon;
-    if (typeof investmentHorizon === "string") nextProfile.investment_horizon = investmentHorizon;
-    if (Array.isArray(profile.markets)) nextProfile.markets = profile.markets as string[];
-    return {
-      profile: nextProfile,
-      allocation: (value.allocation && typeof value.allocation === "object" ? value.allocation : {}) as Record<string, unknown>,
-      position_roles: (value.position_roles ?? value.positionRoles ?? {}) as Record<string, unknown>,
-      buy_rules: Array.isArray(value.buy_rules ?? value.buyRules) ? (value.buy_rules ?? value.buyRules) as unknown[] : [],
-      sell_rules: Array.isArray(value.sell_rules ?? value.sellRules) ? (value.sell_rules ?? value.sellRules) as unknown[] : [],
-      rebalance_rules: Array.isArray(value.rebalance_rules ?? value.rebalanceRules) ? (value.rebalance_rules ?? value.rebalanceRules) as unknown[] : [],
-      risk_rules: Array.isArray(value.risk_rules ?? value.riskRules) ? (value.risk_rules ?? value.riskRules) as unknown[] : [],
-      do_not_do_rules: Array.isArray(value.do_not_do_rules ?? value.doNotDoRules) ? (value.do_not_do_rules ?? value.doNotDoRules) as string[] : [],
-      decision_boundaries: (value.decision_boundaries ?? value.decisionBoundaries ?? {}) as Record<string, unknown>,
-      notes: typeof value.notes === "string" ? value.notes : undefined,
-      last_confirmed_at: rows[0].sourceRevision ?? undefined,
-      last_confirmed_by: typeof value.last_confirmed_by === "string" ? value.last_confirmed_by : undefined,
-      last_confirmation_id: typeof value.last_confirmation_id === "string" ? value.last_confirmation_id : undefined,
-      last_method_change_candidate_id: typeof value.last_method_change_candidate_id === "string"
-        ? value.last_method_change_candidate_id
-        : undefined,
-    };
-  } catch (error) {
-    throw new Error(`MASTRA_PROJECTION_INVALID: strategy profile payload is invalid: ${(error as Error).message}`);
-  }
-}
-
-async function writeMastraStrategyProjection(context: ServiceToolContext, strategy: StrategyYaml): Promise<void> {
-  const now = new Date().toISOString();
-  const projectId = context.projectId || DEFAULT_PROJECT_ID;
-  const existing = await db.select().from(mastraProjectProfiles).where(and(
-    eq(mastraProjectProfiles.userId, context.userId), eq(mastraProjectProfiles.projectId, projectId), eq(mastraProjectProfiles.instanceId, context.instanceId),
-  )).limit(1);
-  // Merge with the raw existing payload so sibling projection domains stored
-  // in the same row (for example tradingStrategies) survive strategy writes.
-  let base: Record<string, unknown> = {};
-  if (existing[0]) {
-    try {
-      const parsed = JSON.parse(existing[0].profileJson);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) base = parsed;
-    } catch {
-      // Invalid existing payload: replace wholesale instead of failing the write.
-    }
-  }
-  const payload = JSON.stringify({ ...base, ...strategy });
-  const values = {
-    userId: context.userId, projectId, instanceId: context.instanceId, profileJson: payload,
-    sourcePath: "service-owned://strategy", sourceChecksum: `service:${now}`, sourceRevision: strategy.last_confirmed_at ?? now,
-    migrationBatchId: "service-owned", createdAt: existing[0]?.createdAt ?? now, updatedAt: now,
-  };
-  if (existing[0]) await db.update(mastraProjectProfiles).set(values).where(and(
-    eq(mastraProjectProfiles.userId, context.userId), eq(mastraProjectProfiles.projectId, projectId), eq(mastraProjectProfiles.instanceId, context.instanceId),
-  ));
-  else await db.insert(mastraProjectProfiles).values(values);
-}
-
-async function planMethodChangeApplication(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const candidateId = stringInput(input?.candidateId);
-  if (!candidateId) throw new Error("candidateId 是必填项");
-  const candidate = await methodChangeBackend.get(context.userId, context.instanceId, candidateId);
-  if (!candidate) throw new Error("方法变更候选不存在");
-
-  const current = await readMastraStrategyProjection(context);
-  if (!current) throw new Error("当前策略配置不存在，无法采用方法变更");
-  const patch = normalizeStrategyPatch(input?.strategyPatch);
-  const confirmationId = stringInput(input?.confirmationId);
-  if (candidate.status === "confirmed") {
-    if (
-      current.last_method_change_candidate_id === candidateId
-      && current.last_confirmation_id === confirmationId
-    ) {
-      return { candidate, current, patch, changedFields: Object.keys(patch), alreadyApplied: true };
-    }
-    throw new Error(`方法变更候选当前状态为 ${candidate.status}，不能重复采用`);
-  }
-  if (candidate.status !== "proposed") throw new Error(`方法变更候选当前状态为 ${candidate.status}，不能重复采用`);
-  const expectedRevision = input?.expectedLastConfirmedAt;
-  if (expectedRevision !== undefined && (expectedRevision ?? null) !== (current.last_confirmed_at ?? null)) {
-    throw new Error("策略配置已发生变化，请重新读取策略并生成采用草案");
-  }
-  return { candidate, current, patch, changedFields: Object.keys(patch), alreadyApplied: false };
-}
-
-async function applyMethodChange(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const confirmation = await prepareBoundConfirmation(input, context, "method_changes.apply");
-  const plan = await planMethodChangeApplication(confirmation.payload, context);
-  const candidateId = plan.candidate.id;
-  const now = new Date().toISOString();
-  let saved = plan.current;
-  let confirmedCandidate = plan.candidate;
-  if (!plan.alreadyApplied) {
-    const next = mergeStrategyPatch(plan.current, plan.patch, now, confirmation.confirmationId, candidateId);
-    await writeMastraStrategyProjection(context, next);
-    const savedStrategy = await readMastraStrategyProjection(context);
-    if (
-      savedStrategy?.last_confirmed_at !== now
-      || savedStrategy.last_confirmation_id !== confirmation.confirmationId
-      || savedStrategy.last_method_change_candidate_id !== candidateId
-    ) {
-      await writeMastraStrategyProjection(context, plan.current);
-      throw new Error("策略写入后回读校验失败，已恢复原策略");
-    }
-    saved = savedStrategy;
-
-    try {
-      const decidedCandidate = await methodChangeBackend.decide({
-        userId: context.userId,
-        instanceId: context.instanceId,
-        id: candidateId,
-        status: "confirmed",
-        decisionNote: stringInput(input?.decisionNote) || "已采用并写入 config/strategy.yaml",
-      });
-      if (!decidedCandidate) throw new Error("方法变更候选不存在");
-      confirmedCandidate = decidedCandidate;
-    } catch (error) {
-      await writeMastraStrategyProjection(context, plan.current);
-      throw error;
-    }
-  }
-
-  const appliedRevision = saved.last_confirmed_at ?? now;
-  // (E8) workspace change-log append retired; the audit entry below is the durable record.
-  await audit(context, {
-    operation: "method_changes.apply",
-    resourceType: "method_change_candidate",
-    resourceId: candidateId,
-    requestBody: input,
-    resultSummary: `applied method change candidate fields=${plan.changedFields.join(",")}`,
-  });
-  // G17: config file snapshots are not user deliverables; mastra writes via projections.
-  const publication = { artifacts: [], failures: [] };
-  await confirmation.consume();
-  return {
-    ok: true,
-    userId: context.userId,
-    instanceId: context.instanceId,
-    candidate: confirmedCandidate,
-    strategy: saved,
-    changedFields: plan.changedFields,
     ...artifactPublicationFields(publication),
   };
 }
@@ -4062,8 +3622,6 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   "watchlist.add",
   "watchlist.add_many",
   "plans.set",
-  "method_changes.propose",
-  "method_changes.apply",
   "preferences.apply",
   "watch_rules.create",
   "watch_rules.update",
@@ -4290,8 +3848,7 @@ async function requestConfirmation(input: Record<string, unknown> | undefined, c
       return reuseExecutableConfirmation({ operation, payload, input, context, executable, ignoredPayloadError: detail });
     }
     const target = confirmationTarget(operation, canonical, context);
-    const sameConfirmedMethodCandidate = operation === "method_changes.propose";
-    if (sameConfirmedMethodCandidate || stableStringify(comparableConfirmationBody(operation, target.requestBody)) === stableStringify(comparableConfirmationBody(operation, executable.targetRequestBody))) {
+    if (stableStringify(comparableConfirmationBody(operation, target.requestBody)) === stableStringify(comparableConfirmationBody(operation, executable.targetRequestBody))) {
       return reuseExecutableConfirmation({ operation, payload, input, context, executable });
     }
     // 内容不一致：这是新草案，正常注册（走下方通用路径），但 warning 指路
@@ -4322,7 +3879,7 @@ async function reuseExecutableConfirmation(args: {
       ? `reused pending confirmation ${executable.record.id} (user message is already an explicit confirmation; submitted payload ignored: ${ignoredPayloadError})`
       : `reused pending confirmation ${executable.record.id} (user message is already an explicit confirmation)`,
   });
-  const subject = operation === "method_changes.propose" ? "方法候选" : "待执行变更";
+  const subject = "待执行变更";
   return {
     ok: true,
     userId: context.userId,
@@ -4591,15 +4148,6 @@ async function validateConfirmationDraft(
   if (operation === "portfolio.apply_changes") {
     return planPortfolioChanges(payload, context);
   }
-  if (operation === "method_changes.apply") {
-    const plan = await planMethodChangeApplication(payload, context);
-    return {
-      candidateId: plan.candidate.id,
-      candidateStatus: plan.candidate.status,
-      changedFields: plan.changedFields,
-      currentStrategyRevision: plan.current.last_confirmed_at ?? null,
-    };
-  }
   if (operation === "preferences.apply") {
     const store: UserPreferenceStore = new MastraUserPreferenceStore(context.userId, context.instanceId, context.projectId || DEFAULT_PROJECT_ID);
     const plan = await planUserPreferenceChange(store, userPreferenceChangeInput(payload));
@@ -4763,8 +4311,6 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     "watchlist.add": "watchlist",
     "watchlist.add_many": "watchlist",
     "plans.set": "stock_plan",
-    "method_changes.propose": "method_change_candidate",
-    "method_changes.apply": "method_change_candidate",
     "preferences.apply": "user_preferences",
     "watch_rules.create": "watch_rule",
     "watch_rules.update": "watch_rule",
@@ -4789,8 +4335,6 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     ? context.instanceId
       : operation.startsWith("plans.")
         ? stringInput(payload.stockCode ?? payload.code)
-        : operation === "method_changes.apply"
-        ? stringInput(payload.candidateId)
         : operation === "preferences.apply"
           ? context.instanceId
         : operation === "assets.delete"
@@ -4814,9 +4358,7 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
           : operation === "operation.record"
             ? context.instanceId
         : undefined;
-  const requestBody = operation === "method_changes.apply"
-    ? stripMethodChangeConfirmationMetadata(payload)
-    : operation === "preferences.apply"
+  const requestBody = operation === "preferences.apply"
       ? stripPreferencesConfirmationMetadata(payload)
     : operation === "portfolio.apply_changes"
       ? stripPortfolioConfirmationMetadata(payload)
@@ -4833,11 +4375,6 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
 
 function stripPortfolioConfirmationMetadata(payload: Record<string, unknown>) {
   const { summary: _summary, ...boundPayload } = payload;
-  return boundPayload;
-}
-
-function stripMethodChangeConfirmationMetadata(payload: Record<string, unknown>) {
-  const { summary: _summary, decisionNote: _decisionNote, ...boundPayload } = payload;
   return boundPayload;
 }
 

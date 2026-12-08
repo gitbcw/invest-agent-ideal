@@ -740,16 +740,6 @@ export function initDb() {
       idempotency_fingerprint TEXT,
       created_at TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS method_asset_working_copies (
-      asset_id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      instance_id TEXT NOT NULL,
-      category TEXT NOT NULL DEFAULT 'other',
-      draft_text TEXT,
-      base_version_id TEXT,
-      updated_at TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS automation_tasks (
       task_id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,

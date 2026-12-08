@@ -41,18 +41,19 @@ test("contract rejection is ledgered; valid registration writes no ledger rows",
   const { callServiceTool, context, ledger } = await setup("contract");
   await assert.rejects(
     () => callServiceTool("confirmations.request", {
-      operation: "method_changes.propose",
-      payload: { change_type: "replace", title: "畸形草案" },
+      operation: "watchlist.add",
+      payload: { code: "sh600519", note: "畸形草案" },
       summary: "probe",
     }, context),
-    /字段契约/,
+    /watchlist\.add 的字段契约/,
   );
   let rows = await ledger();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].stage, "register");
   assert.equal(rows[0].reasonCode, "contract_invalid");
-  assert.equal(rows[0].operation, "method_changes.propose");
-  assert.match(rows[0].detail, /缺少必填字段 proposedChange/);
+  assert.equal(rows[0].operation, "watchlist.add");
+  assert.match(rows[0].detail, /6 位数字代码/);
+  assert.match(rows[0].detail, /契约外字段：note/);
 
   const ok = await callServiceTool("confirmations.request", {
     operation: "watchlist.add",
@@ -73,18 +74,18 @@ test("a ledger write failure never blocks the original rejection", async () => {
     const { recordConfirmationRejection } = await import("../src/lib/sandbox-confirmation.js");
     await assert.doesNotReject(() => recordConfirmationRejection({
       scope: context,
-      operation: "method_changes.propose",
+      operation: "watchlist.add",
       stage: "register",
       reasonCode: "contract_invalid",
       detail: "账本不可用时的拒绝",
     }));
     await assert.rejects(
       () => callServiceTool("confirmations.request", {
-        operation: "method_changes.propose",
-        payload: { change_type: "replace", title: "畸形草案" },
+        operation: "watchlist.add",
+        payload: { code: "sh600519", note: "畸形草案" },
         summary: "probe",
       }, context),
-      /字段契约/,
+      /watchlist\.add 的字段契约/,
       "账本失败时原始拒绝照常抛出",
     );
   } finally {

@@ -754,66 +754,6 @@ export class WorkspaceStore {
     return readJsonl<T>(path.join(this.root, "memory/source_events.jsonl"));
   }
 
-  async appendMethodChange(record: unknown): Promise<void> {
-    this.ensureReady();
-    await appendJsonl(path.join(this.root, "memory/method_changes.jsonl"), record);
-  }
-
-  /**
-   * 列出所有方法变更候选(去重版本,按 updated_at desc)。
-   * jsonl 是 append-only,每条记录是候选的一个版本快照(candidateId + updatedAt 唯一)。
-   * 调用方读到的应是"每个候选的最新版本",旧版本仅在审计追溯时按 candidateId 全量查。
-   *
-   * 关键顺序:先按 candidateId 去重(取最新版本),再对去重后的最新版本应用 status 过滤。
-   * 如果先过滤再去重,旧版本(如已被 confirmed 取代的 proposed 版本)会被错误返回。
-   */
-  async listMethodChanges<T = unknown>(options: { status?: string; limit?: number } = {}): Promise<T[]> {
-    this.ensureReady();
-    const all = await readJsonl<T>(path.join(this.root, "memory/method_changes.jsonl"));
-    const byCandidate = new Map<string, T>();
-    const tsOf = (rec: unknown): string => {
-      const r = rec as Record<string, unknown>;
-      return typeof r?.updated_at === "string" ? r.updated_at : typeof r?.createdAt === "string" ? r.createdAt : "";
-    };
-    const idOf = (rec: unknown): string => {
-      const r = rec as Record<string, unknown>;
-      return String(r?.candidateId ?? r?.candidate_id ?? r?.id ?? "");
-    };
-    for (const rec of all) {
-      const id = idOf(rec);
-      if (!id) continue;
-      const prev = byCandidate.get(id);
-      if (!prev || tsOf(rec) >= tsOf(prev)) {
-        byCandidate.set(id, rec);
-      }
-    }
-    let list = [...byCandidate.values()];
-    if (options.status) {
-      list = list.filter((rec) => {
-        const r = rec as Record<string, unknown>;
-        return r?.status === options.status;
-      });
-    }
-    list.sort((a, b) => {
-      const ta = tsOf(a);
-      const tb = tsOf(b);
-      return tb.localeCompare(ta);
-    });
-    return options.limit ? list.slice(0, options.limit) : list;
-  }
-
-  /**
-   * 取单个候选的所有版本(按 updated_at asc),供审计追溯使用。
-   */
-  async listMethodChangeVersions<T = unknown>(candidateId: string): Promise<T[]> {
-    this.ensureReady();
-    const all = await readJsonl<T>(path.join(this.root, "memory/method_changes.jsonl"));
-    return all.filter((rec) => {
-      const r = rec as Record<string, unknown>;
-      return String(r?.candidateId ?? r?.candidate_id ?? r?.id ?? "") === candidateId;
-    });
-  }
-
   // ----- memory/review_viewpoints.jsonl (WP4.8) -----
 
   /**

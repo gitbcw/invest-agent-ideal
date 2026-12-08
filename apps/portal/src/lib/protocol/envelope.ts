@@ -205,9 +205,6 @@ export const PORTAL_TYPES = {
   // Workspace methods & skills: keys mirror the TYPES table in src/portal/connector.ts.
   METHOD_LIST: "method.list",
   METHOD_ASSET_LIST: "method.asset.list",
-  METHOD_WORKING_COPY_GET: "method.working_copy.get",
-  METHOD_WORKING_COPY_SAVE: "method.working_copy.save",
-  METHOD_WORKING_COPY_CLEAR: "method.working_copy.clear",
   METHOD_GET: "method.get",
   METHOD_VERSIONS: "method.versions",
   METHOD_DIFF: "method.diff",
@@ -238,9 +235,6 @@ export const PORTAL_TYPES = {
   PREFERENCE_SET: "preference.set",
   ATTENTION_OPEN_CONVERSATION: "attention.open_conversation",
   ATTENTION_RESOLVE: "attention.resolve",
-  STATE_CANDIDATES_LIST: "state.candidates.list",
-  STATE_CANDIDATE_APPROVE: "state.candidate.approve",
-  STATE_CANDIDATE_REJECT: "state.candidate.reject",
   // Review tables (T-823): read model derived from workbook-backed automation
   // tasks. Numbers travel without texts; texts are fetched on drill-down.
   REVIEW_TABLES_LIST: "review.tables.list",

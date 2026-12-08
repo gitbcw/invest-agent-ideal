@@ -75,7 +75,6 @@
 | 日计划 daily_plans | `mastra_review_memory_records`(日计划记录) | 日复盘/预案状态,按 plan_date 唯一 |
 | 投资风格画像 investment_profiles | 无 | 画像已移除;风格与规则由 `config/strategy.yaml` 和用户策略承载 |
 | 方法沉淀 methodology_profiles | 用户方法资产(Agent Space 方法/技能)与 `knowledge/methods/*.md` | 不再有服务侧 profile 表 |
-| 方法修订候选 method_change_candidates | `mastra_review_memory_records` | 方法修订候选 |
 | 复盘观点 review_viewpoints | `mastra_review_memory_records` | 观点记录(read-modify-write,按 sourceDate 整组替换) |
 | 交易动作 trade_actions | `mastra_review_memory_records`(`service_event` 记录,event_type=action_confirmed) | 交易确认事件流 |
 | `indicator_results` | SQLite | 指标计算结果,留在服务层 |
@@ -127,7 +126,6 @@ SQLite 写入冻结,新增 yaml/jsonl 双写,旧表保留只读。
 - ✅ 调度器 alert-check 已收敛到 stage2 watch_rules;scheduled market-watch 已切到 backend/workspace 配置读；自动 pre-market 推送已删除
 - ✅ monitor / alert / review handler 已切到 backend 读
 - ✅ `daily_plans` 读写 → `plans/daily/<date>.yaml` — `dailyPlanBackend`(2026-06-21 WP4.7)
-- ✅ `method_change_candidates` 读写 → `memory/method_changes.jsonl`(版本快照,append-only) — `methodChangeBackend`(2026-06-21 WP4.9)
 - ✅ `review_viewpoints` 读写 → `memory/review_viewpoints.jsonl`(read-modify-write,按 sourceDate 整组替换) — `reviewViewpointBackend`(2026-06-21 WP4.8)
 
 未完成(残留双轨):
@@ -149,7 +147,6 @@ SQLite 写入冻结,新增 yaml/jsonl 双写,旧表保留只读。
 自演进闭环数据迁移,涉及日 → 周 → 月级联。
 
 - 周复盘读 jsonl 回看日观点(viewpoints)
-- 月复盘读 jsonl 回看周归因(method_changes)
 - `alert_signal_states` / `indicator_results` 改为工作空间内运行时缓存
 - `conversation_sessions` / `conversation_messages` 不迁移到 workspace:它们是用户门户、微信、审计和云端镜像对账共用的服务级 canonical conversation log。
 

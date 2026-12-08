@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   methodCreateSchema,
   methodAddVersionSchema,
-  methodWorkingCopySaveSchema,
   skillCreateSchema,
   skillEditSchema,
   skillEnableSchema,
@@ -25,9 +24,6 @@ test("workspace protocol exposes every method/skill connector command", () => {
       PORTAL_TYPES.METHOD_ADOPT,
       PORTAL_TYPES.METHOD_REVOKE,
       PORTAL_TYPES.METHOD_ASSET_LIST,
-      PORTAL_TYPES.METHOD_WORKING_COPY_GET,
-      PORTAL_TYPES.METHOD_WORKING_COPY_SAVE,
-      PORTAL_TYPES.METHOD_WORKING_COPY_CLEAR,
       PORTAL_TYPES.SKILL_LIST_PRIVATE,
       PORTAL_TYPES.SKILL_LIST_INSTALLED,
       PORTAL_TYPES.SKILL_LIST_PROJECT_FILES,
@@ -51,9 +47,6 @@ test("workspace protocol exposes every method/skill connector command", () => {
       "method.adopt",
       "method.revoke",
       "method.asset.list",
-      "method.working_copy.get",
-      "method.working_copy.save",
-      "method.working_copy.clear",
       "skill.list_private",
       "skill.list_installed",
       "skill.list_project_files",
@@ -85,17 +78,9 @@ test("workspace HTTP request schemas reject browser scope fields", () => {
   }
 
   assert.equal(methodAddVersionSchema.safeParse({ text: "# v2", ...scopeFields }).success, false);
-  assert.equal(methodWorkingCopySaveSchema.safeParse({ draftText: "# 草稿", ...scopeFields }).success, false);
   assert.equal(skillEditSchema.safeParse({ text: "# v2", ...scopeFields }).success, false);
   assert.equal(skillEnableSchema.safeParse({ versionId: "version_x", enabled: true, ...scopeFields }).success, false);
   assert.equal(skillInstallSchema.safeParse({ releaseId: "release_x", ...scopeFields }).success, false);
-});
-
-test("working copy schema accepts draft text with optional base version, rejects empty drafts", () => {
-  assert.equal(methodWorkingCopySaveSchema.safeParse({ draftText: "# 未发布修改" }).success, true);
-  assert.equal(methodWorkingCopySaveSchema.safeParse({ draftText: "# 未发布修改", baseVersionId: "version_x" }).success, true);
-  assert.equal(methodWorkingCopySaveSchema.safeParse({ draftText: "" }).success, false, "空工作副本没有意义，清除走 DELETE");
-  assert.equal(methodWorkingCopySaveSchema.safeParse({}).success, false);
 });
 
 test("skill enable schema only accepts enabled=true (first version disables via uninstall)", () => {

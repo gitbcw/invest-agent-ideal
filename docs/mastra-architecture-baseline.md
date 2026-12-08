@@ -61,7 +61,7 @@ db/         schema + drizzle
 | --- | --- | --- |
 | service 表 | 用户/实例/对话/trace/调度/push/自动化/资产/审计/规则 | 与 main 共享 |
 | mastra 投影 3 表 | `mastra_portfolio_states`、`mastra_project_profiles`（含 `tradingStrategies` 兄弟键）、`mastra_runtime_preferences` | 空默认+惰性建行语义（与 workspace 等价）；revision 乐观锁 |
-| ledger | `mastra_review_memory_records`：日计划/周期复盘/方法变更/观点/service 事件 | append-only；行为统计已接入 |
+| ledger | `mastra_review_memory_records`：日计划/周期复盘/观点/service 事件 | append-only；行为统计已接入 |
 | 受控文件根 | `data/mastra-projects/<sha256>`：资产版本字节/附件/staging | registry 主导，禁止回退 legacy 根 |
 | legacy 残留 | 无后端切换分支：`WORKSPACE_BACKEND` 不影响运行时，回滚后端与 `methodology_profiles` 表已拆除；`chat_history` 表保留 | 仅剩命名未收敛（T3 定稿不改名） |
 
@@ -79,7 +79,7 @@ db/         schema + drizzle
 
 | 归属 | 工具 | 判据 |
 | --- | --- | --- |
-| 服务核心·事务/确认（14） | portfolio.apply_changes、watchlist.add、plans.set、method_changes.propose/apply、preferences.apply、watch_rules.create、confirmations.request、onboarding.confirm_portfolio、onboarding.draft.get/upsert_step/request_confirmation、artifacts.publish、reviews.save | 类①；D14 A 批 + C5（reviews.save 为任务完成契约本体） |
+| 服务核心·事务/确认（12） | portfolio.apply_changes、watchlist.add、plans.set、preferences.apply、watch_rules.create、confirmations.request、onboarding.confirm_portfolio、onboarding.draft.get/upsert_step/request_confirmation、artifacts.publish、reviews.save | 类①；D14 A 批 + C5（reviews.save 为任务完成契约本体） |
 | 服务核心·调度绑定（6） | automation.create/get/list/update/activate/pause | 类①；任务系统是调度权威 |
 | 服务核心·数据读取（7） | portfolio.read、watchlist.read、plans.read、conversation.history、confirmations.pending、assets.list、assets.version.read | 类②；资产索引为 service-owned 数据，行情事实本身已由外部 market-data-tool MCP 承接。market_watch.snapshot 原属此组，2026-08-28 摘除（快照表冻结在 2026-07-31，详见 service-tools-mcp.md） |
 | 服务核心·资产写侧（6） | assets.version.commit、assets.conversation.save、assets.attachment.save、assets.rename、assets.archive、assets.delete | 类①；资产生命周期 + 审计 |

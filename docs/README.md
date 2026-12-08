@@ -51,9 +51,7 @@
 | [conversation-coherence-state-design.md](./conversation-coherence-state-design.md) | 会话逻辑连贯性补齐设计（已实现） |
 | [run-diagnostic-view-contract.md](./run-diagnostic-view-contract.md) | 一次运行诊断视图契约：从 traceId 串起对话、工具、审计、调度、产物和投递 |
 | [conversation-history-repair-plan.md](./conversation-history-repair-plan.md) | 对话历史修复计划（T-187 对话记录历史规则核验） |
-| [user-config-mutation-closure-audit.md](./user-config-mutation-closure-audit.md)、[user-config-mutation-closure-implementation-brief.md](./user-config-mutation-closure-implementation-brief.md) | 用户配置变更闭环的审计与补全实施任务书：普通对话能否完成读取、草案、确认、写入、回读与审计 |
 | [workspace-compatibility.md](./workspace-compatibility.md) | 旧 Workspace 兼容预检与受控升级：只读预检、受管资产所有权、备份、迁移与回滚 |
-| [workspace-user-asset-transparency-refactor-plan.md](./workspace-user-asset-transparency-refactor-plan.md) | Workspace 用户资产透明化与确认流收敛的小重构方案（执行契约 v1） |
 
 ### 自动化、调度与投递
 

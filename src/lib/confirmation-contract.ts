@@ -4,7 +4,7 @@
  * 执行期比对、时序校验、显式确认文本判断仍由 sandbox-confirmation 与
  * prepareBoundConfirmation 强制。
  *
- * onboarding.confirm_*、method_changes.apply、preferences.apply 的语义级校验在
+ * onboarding.confirm_*、preferences.apply 的语义级校验在
  * validateConfirmationDraft（含规划与预检），不在此重复。契约外的未知字段一律拒绝，
  * 让草案字段集确定；执行侧的空值裁剪（pruneConfirmationPayload）与别名容错是二道防线。
  */
@@ -30,16 +30,6 @@ const STOCK_CODE_PATTERN = { regex: /^\d{6}$/, message: "必须是 6 位数字�
 const STOCK_CODE_LABEL = "6 位股票代码（纯数字，无 sh/sz 前缀）";
 
 export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<string, ConfirmationFieldSpec>>>> = {
-  "method_changes.propose": {
-    proposedChange: {
-      type: "string", required: true, nonEmpty: true,
-      label: "拟议变更的完整文本（一段自包含的自然语言描述，不要拆成 change_type/new_text 等结构化对象）",
-    },
-    reason: { type: "string", required: true, nonEmpty: true, label: "变更理由" },
-    sourceReviewId: { type: "string", required: false, label: "来源复盘 id（可选）" },
-    sourceType: { type: "string", required: false, label: "来源类型（可选，默认 review）" },
-    affectedResource: { type: "string", required: false, label: "受影响的方法资源（可选，默认 methodology_profile）" },
-  },
   // 顶层字段集与 portfolio.apply_changes 的 inputSchema 业务字段一致；持仓项内部字段
   // 的别名归一与未知字段拒绝在 normalizePortfolioHoldingChange（规划层）完成。
   // "至少有一项变更"仍由规划层判定（本表无法表达 any-of）。

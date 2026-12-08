@@ -14,35 +14,6 @@ import { test } from "node:test";
 test("confirmation contract rejects schema-invented drafts with actionable errors (unit)", async () => {
   const { validateConfirmationContract } = await import("../src/lib/confirmation-contract.js");
 
-  // 9-13 / terra 复现形状：文档编辑式自造 schema，缺 proposedChange/reason 且带契约外字段。
-  const terraShape = validateConfirmationContract("method_changes.propose", {
-    change_type: "replace", old_text: "强势股可追涨", new_text: "涨停次日不追高",
-    target_files: ["methods/strategy-rules.md"], title: "纪律修订",
-  });
-  assert.equal(terraShape.ok, false);
-  if (!terraShape.ok) {
-    assert.match(terraShape.error, /缺少必填字段 proposedChange/);
-    assert.match(terraShape.error, /缺少必填字段 reason/);
-    assert.match(terraShape.error, /存在契约外字段：change_type、old_text、new_text、target_files、title/);
-    assert.match(terraShape.error, /允许的字段：proposedChange、reason/);
-    assert.match(terraShape.error, /重新调用 confirmations\.request/);
-  }
-
-  // glm 复现形状：proposedChange 传成 JSON 对象（对象/字符串漂移）。
-  const objectShape = validateConfirmationContract("method_changes.propose", {
-    proposedChange: { change_type: "replace", new_rule: "涨停次日不追高" },
-    reason: "近期追涨连续止损",
-  });
-  assert.equal(objectShape.ok, false);
-  if (!objectShape.ok) assert.match(objectShape.error, /字段 proposedChange 必须是字符串（当前是 object）/);
-
-  // 合法草案通过。
-  const valid = validateConfirmationContract("method_changes.propose", {
-    proposedChange: "在技术分析方法中以「涨停次日不追高」替换「强势股可追涨」",
-    reason: "近期追涨连续止损",
-  });
-  assert.equal(valid.ok, true);
-
   // watchlist.add：别名 stockCode 可用，code 格式校验与执行处理器同口径。
   assert.equal(validateConfirmationContract("watchlist.add", { stockCode: "600519", name: "贵州茅台" }).ok, true);
   const badCode = validateConfirmationContract("watchlist.add", { code: "sh600519" });
@@ -86,7 +57,8 @@ test("confirmation contract rejects schema-invented drafts with actionable error
   assert.equal(validateConfirmationContract("preferences.apply", { any: "shape" }).ok, true);
 
   // portfolio.apply_changes（2026-10-27 dyk 调仓回归）：顶层契约锁字段集；
-  // 自造结构（changes/cash_delta 等）被拒并列出允许字段；expectedLastConfirmedAt 可为 null。
+  // 自造结构（changes/cash_delta 等）被拒并列出允许字段；expectedLastConfirmedAt 可为 null；
+  // 类型漂移（数组字段传字符串）被拒。
   const invented = validateConfirmationContract("portfolio.apply_changes", {
     changes: [{ symbol: "002648", quantity: 400, price: 25.5 }],
     cash_delta: 10200,
@@ -100,9 +72,12 @@ test("confirmation contract rejects schema-invented drafts with actionable error
     upsertHoldings: [{ code: "002648", name: "卫星化学", shares: 500 }],
     expectedLastConfirmedAt: null,
   }).ok, true);
+  const drift = validateConfirmationContract("portfolio.apply_changes", { upsertHoldings: "002648" });
+  assert.equal(drift.ok, false);
+  if (!drift.ok) assert.match(drift.error, /字段 upsertHoldings 必须是数组（当前是 string）/);
 });
 
-test("confirmations.request entry rejects malformed method_changes.propose drafts and registers valid ones (integration)", async () => {
+test("confirmations.request entry rejects malformed watchlist.add drafts and registers valid ones (integration)", async () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-confirm-contract-"));
   process.env.NODE_ENV = "test";
   process.env.DB_PATH = path.join(tempRoot, "test.db");
@@ -129,20 +104,18 @@ test("confirmations.request entry rejects malformed method_changes.propose draft
       channel: "web", title: "Confirmation contract entry", createdAt: now, updatedAt: now,
     });
 
-    // 9-13 形状的畸形草案在登记入口被拒，且错误可操作（列出契约外字段与允许字段）。
+    // 畸形草案在登记入口被拒，且错误可操作（格式校验 + 契约外字段 + 允许字段）。
     await assert.rejects(
       () => callServiceTool("confirmations.request", {
-        operation: "method_changes.propose",
-        payload: {
-          change_type: "replace_or_add", document: "methods/strategy-rules.md",
-          target_files: ["methods/strategy-rules.md"], title: "纪律修订", update_existing: true,
-        },
-        summary: "方法修改草案",
+        operation: "watchlist.add",
+        payload: { code: "sh600519", name: "贵州茅台", reason: "追涨", note: "契约外字段" },
+        summary: "加自选草案",
       }, context),
       (error: unknown) => {
-        assert.match(String(error), /字段契约/);
-        assert.match(String(error), /缺少必填字段 proposedChange/);
-        assert.match(String(error), /契约外字段/);
+        assert.match(String(error), /watchlist\.add 的字段契约/);
+        assert.match(String(error), /6 位数字代码/);
+        assert.match(String(error), /契约外字段：note/);
+        assert.match(String(error), /允许的字段：/);
         return true;
       },
     );
@@ -152,19 +125,16 @@ test("confirmations.request entry rejects malformed method_changes.propose draft
 
     // 合法草案正常登记（回归：契约不得误伤正常流程）。
     const requested = await callServiceTool("confirmations.request", {
-      operation: "method_changes.propose",
-      payload: {
-        proposedChange: "在技术分析方法中以「涨停次日不追高」替换「强势股可追涨」",
-        reason: "近期追涨连续止损",
-      },
-      summary: "方法修改草案",
+      operation: "watchlist.add",
+      payload: { code: "600519", name: "贵州茅台", reason: "纪律修订示例" },
+      summary: "加自选草案",
     }, context) as { ok: boolean; confirmationId: string };
     assert.equal(requested.ok, true);
     const [pending] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, requested.confirmationId));
     assert.ok(pending, "valid draft must be registered");
     const stored = JSON.parse(pending.requestBody ?? "{}");
-    assert.equal(stored.proposedChange, "在技术分析方法中以「涨停次日不追高」替换「强势股可追涨」");
-    assert.equal(stored.reason, "近期追涨连续止损");
+    assert.equal(stored.code, "600519");
+    assert.equal(stored.reason, "纪律修订示例");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }

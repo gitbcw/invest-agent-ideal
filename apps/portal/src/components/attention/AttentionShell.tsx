@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BellRing, Lightbulb, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { AlertTriangle, BellRing, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useAppNavigate } from "@/lib/app-navigation";
 
@@ -56,8 +56,6 @@ export function AttentionShell() {
   const [deliveryNoticeCount, setDeliveryNoticeCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [candidates, setCandidates] = useState<CandidateView[]>([]);
-  const [candidateBusy, setCandidateBusy] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
 
@@ -86,52 +84,6 @@ export function AttentionShell() {
       setError(e instanceof Error ? e.message : "关闭失败");
     } finally {
       setClosing(null);
-    }
-  };
-
-  interface CandidateView {
-    objectId: string;
-    kind: "lesson" | "workflow";
-    title: string;
-    status: string;
-    surface: "conversation" | "task";
-    versionId: string;
-    content: Record<string, unknown>;
-    previouslyRejected: boolean;
-    updatedAt: string;
-  }
-  const refreshCandidates = useCallback(async () => {
-    try {
-      const response = await fetch("/api/state-candidates");
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { items: CandidateView[] } } | null;
-      if (payload?.ok === true) setCandidates(payload.data?.items ?? []);
-    } catch {
-      /* 候选区加载失败不阻塞失败事项列表 */
-    }
-  }, []);
-  useEffect(() => {
-    void refreshCandidates();
-  }, [refreshCandidates]);
-
-  const actCandidate = async (candidate: CandidateView, action: "approve" | "reject") => {
-    setCandidateBusy(candidate.objectId);
-    try {
-      const response = await fetch("/api/state-candidates", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          action === "approve"
-            ? { action, objectId: candidate.objectId, kind: candidate.kind, versionId: candidate.versionId }
-            : { action, objectId: candidate.objectId, kind: candidate.kind },
-        ),
-      });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: { message: string } } | null;
-      if (!payload || payload.ok !== true) throw new Error(payload?.error?.message || "操作失败");
-      await refreshCandidates();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "操作失败");
-    } finally {
-      setCandidateBusy(null);
     }
   };
 
@@ -252,32 +204,6 @@ export function AttentionShell() {
               ))}
             </div>
           )}
-          {view === "pending" && candidates.length > 0 ? (
-            <section className="mt-2 rounded-lg border border-[#dfe3df] bg-white p-4">
-              <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Lightbulb size={15} className="text-[#52705f]" />待确认改进（{candidates.length}）</h2>
-              <p className="mb-3 text-xs text-[#7a827c]">Agent 在对话或任务运行中提出的改进候选；批准后才可能影响后续行为，默认不发送微信提醒。</p>
-              <div className="flex flex-col gap-3">
-                {candidates.map((candidate) => (
-                  <article key={candidate.objectId} className="rounded border border-[#eceeeb] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="rounded bg-[#eceeeb] px-1.5 py-0.5 text-[10px] text-[#5f6660]">{candidate.kind === "lesson" ? "经验" : "工作流"}</span>
-                        <h3 className="truncate text-sm font-medium">{candidate.title}</h3>
-                        {candidate.previouslyRejected ? <span className="shrink-0 rounded bg-[#f4efe2] px-1.5 py-0.5 text-[10px] text-[#8a6d3b]">此前有同类被拒候选</span> : null}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button type="button" className="btn-primary px-2.5 py-1 text-[11px]" disabled={candidateBusy === candidate.objectId} onClick={() => void actCandidate(candidate, "approve")}>批准生效</button>
-                        <button type="button" className="btn-secondary px-2.5 py-1 text-[11px]" disabled={candidateBusy === candidate.objectId} onClick={() => void actCandidate(candidate, "reject")}>拒绝</button>
-                      </div>
-                    </div>
-                    <p className="mt-1.5 text-xs text-[#5f6660]">{String(candidate.content.trigger || candidate.content.scenario || "")}</p>
-                    {candidate.content.guidance ? <p className="mt-1 text-xs text-[#5f6660]">处置：{String(candidate.content.guidance)}</p> : null}
-                    <p className="mt-1.5 text-[11px] text-[#8a938c]">来源：{candidate.surface === "conversation" ? "对话" : "定时任务"} · {formatTime(candidate.updatedAt)}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
         </main>
       </div>
     </div>

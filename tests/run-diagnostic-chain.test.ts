@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 /**
  * WP3 运行诊断链样例（契约：docs/run-diagnostic-view-contract.md）：
- * 1. Portal 对话链：确认写（method_changes.apply）→ audit 带 trace_id → trace → 会话 → artifact；
+ * 1. Portal 对话链：确认写（watchlist.add）→ audit 带 trace_id → trace → 会话 → artifact；
  * 2. scheduler/push 链：scheduled run ↔ trace(runId) ↔ push(originRunId) ↔ delivery；
  * 全程显式 ID 关联断言 + n.a. 语义 + 缺失关联计数。
  */
@@ -25,7 +25,6 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
     const { db, initDb, sqlite } = await import("../src/db/index.js");
     const { conversationMessages, conversationSessions } = await import("../src/db/schema.js");
     const { ensureWorkspace, resolveWorkspacePath } = await import("../src/lib/workspace.js");
-    const { methodChangeBackend } = await import("../src/lib/method-change-backend.js");
     const { callServiceTool } = await import("../src/mcp/service-tools-core.js");
     const { recordSandboxAudit } = await import("../src/lib/sandbox-audit.js");
     const { buildRunDiagnostic } = await import("../src/services/run-diagnostic.js");
@@ -55,7 +54,7 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
     });
     await db.insert(conversationMessages).values({
       messageId: `${traceId}-user`, conversationId, userId, projectId: "invest-agent", instanceId,
-      assistantId: instanceId, channel: "web", role: "user", content: "确认采用策略变更", createdAt: revision,
+      assistantId: instanceId, channel: "web", role: "user", content: "确认加入自选", createdAt: revision,
     });
 
     const context = {
@@ -66,26 +65,18 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
       traceId,
       workspacePath: resolveWorkspacePath(userId),
     };
-    const candidate = await methodChangeBackend.propose({
-      userId, instanceId, sourceType: "review",
-      proposedChange: "提高现金比例", reason: "诊断链样例", affectedResource: "strategy",
-    });
-    const payload = {
-      candidateId: candidate.id,
-      expectedLastConfirmedAt: revision,
-      strategyPatch: { notes: "diagnostic applied" },
-    };
+    const payload = { code: "600519", name: "贵州茅台", reason: "诊断链样例" };
     const requested = await callServiceTool("confirmations.request", {
-      operation: "method_changes.apply",
+      operation: "watchlist.add",
       payload,
-      summary: "请确认采用策略变更",
+      summary: "请确认加入自选",
     }, context) as { confirmationId: string };
     await db.insert(conversationMessages).values({
       messageId: `${traceId}-confirm`, conversationId, userId, projectId: "invest-agent", instanceId,
       assistantId: instanceId, channel: "web", role: "user", content: "确认",
       createdAt: new Date(Date.now() + 1_000).toISOString(),
     });
-    const applied = await callServiceTool("method_changes.apply", {
+    const applied = await callServiceTool("watchlist.add", {
       confirmedByUser: true,
       confirmationId: requested.confirmationId,
       ...payload,
@@ -94,9 +85,9 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
 
     // 真实穿线断言：apply 的 audit 行带 trace_id（WP3 显式关联）。
     const applyAudit = sqlite.prepare(
-      "SELECT id, trace_id AS traceId FROM sandbox_audit_logs WHERE operation = 'method_changes.apply' AND user_id = ? ORDER BY id DESC LIMIT 1",
+      "SELECT id, trace_id AS traceId FROM sandbox_audit_logs WHERE operation = 'watchlist.add' AND user_id = ? ORDER BY id DESC LIMIT 1",
     ).get(userId) as { id: number; traceId: string | null };
-    assert.ok(applyAudit, "method_changes.apply audit row exists");
+    assert.ok(applyAudit, "confirmed watchlist.add audit row exists");
     assert.equal(applyAudit.traceId, traceId);
 
     // Agent trace + artifact（模拟回合落库与产物交付）。
@@ -133,7 +124,7 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
     assert.equal(portalDiagnostic.nodes.traces.length, 1);
     assert.equal(portalDiagnostic.nodes.conversation.session?.conversationId, conversationId);
     assert.ok(portalDiagnostic.nodes.conversation.messages.length >= 2);
-    assert.ok(portalDiagnostic.nodes.audits.some((row) => row.operation === "method_changes.apply" && row.correlation === "trace"));
+    assert.ok(portalDiagnostic.nodes.audits.some((row) => row.operation === "watchlist.add" && row.correlation === "trace"));
     assert.ok(
       !JSON.stringify(portalDiagnostic.nodes).includes("run-diagnostic-decoy"),
       "a time-adjacent but ID-unrelated chain must not be pulled into the diagnostic",

@@ -43,8 +43,6 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "watchlist.add": "other-write",
   "watchlist.add_many": "other-write",
   "plans.set": "other-write",
-  "method_changes.propose": "other-write",
-  "method_changes.apply": "other-write",
   "preferences.apply": "other-write",
   "watch_rules.create": "other-write",
   "watch_rules.update": "other-write",
@@ -58,7 +56,6 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "spreadsheet.transform": "read",
   // Read-only by effect, but kept out of the scheduled read baseline so
   // unpublished drafts never reach scheduled outputs.
-  "assets.working_copy.read": "other-write",
   "assets.version.commit": "other-write",
   "assets.conversation.save": "other-write",
   "assets.attachment.save": "other-write",
@@ -80,8 +77,6 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "onboarding.draft.upsert_step": "other-write",
   "onboarding.draft.request_confirmation": "other-write",
   // 纠错候选：只能创建/修订草案，用户批准才生效。
-  "state.candidate.propose": "other-write",
-  "state.candidate.revise": "other-write",
   "skill.create": "other-write",
   "skill.list": "read",
   "skill.install": "other-write",
