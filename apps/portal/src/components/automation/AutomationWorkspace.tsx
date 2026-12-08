@@ -153,7 +153,7 @@ export function AutomationWorkspace() {
         ) : null}
         {visitedWorkspaceViews.has("runs") ? (
           <div hidden={view !== "runs"}>
-            <RunListViewFiltered onError={setError} retryKey={retryKey} />
+            <RunListView onError={setError} retryKey={retryKey} />
           </div>
         ) : null}
         {visitedWorkspaceViews.has("templates") ? (
@@ -171,7 +171,7 @@ export function AutomationWorkspace() {
           <TaskDetailView taskId={taskId} onError={setError} />
         ) : null}
         {view === "run" && runId ? (
-          <RunDetailViewAccurate runId={runId} onError={setError} />
+          <RunDetailView runId={runId} onError={setError} />
         ) : null}
         {view === "task" && !taskId ? (
           <NotFoundState onBack={() => router.push("/automations")} />
@@ -1170,7 +1170,7 @@ function RunRow({ run }: { run: AutomationTaskRun }) {
   );
 }
 
-function RunListViewFiltered({
+function RunListView({
   onError,
   retryKey,
 }: {
@@ -2588,7 +2588,7 @@ function TaskDetailView({
   );
 }
 
-function RunDetailViewAccurate({
+function RunDetailView({
   runId,
   onError,
 }: {
