@@ -18,6 +18,7 @@ import {
 } from "./user-storage-quota.js";
 import { normalizeImageBytes } from "./image-normalization.js";
 import { UserAssetError } from "./user-asset-error.js";
+import { isStrictDescendantPath } from "../lib/safe-path.js";
 export { UserAssetError } from "./user-asset-error.js";
 
 export type AssetFormat = "markdown" | "html" | "csv" | "xlsx" | "pdf" | "png" | "jpeg" | "webp" | "svg" | "yaml" | "jsonl" | "docx";
@@ -774,7 +775,7 @@ export async function deleteUserAsset(input: AssetScope & { assetId: string }): 
     const root = await workspaceRoot(scope);
     const targets = versions.map((version) => path.resolve(root, version.storagePath));
     for (const target of targets) {
-      if (!isWithin(root, target)) throw new UserAssetError("ASSET_PATH_UNSAFE", target);
+      if (!isStrictDescendantPath(root, target)) throw new UserAssetError("ASSET_PATH_UNSAFE", target);
     }
     sqlite.transaction(() => {
       sqlite.prepare(
@@ -939,7 +940,7 @@ async function readAndVerify(scope: AssetScope, row: VersionRow): Promise<Buffer
   const entry = await lstat(target).catch(() => null);
   if (!entry || !entry.isFile() || entry.isSymbolicLink()) throw new UserAssetError("ASSET_NOT_FOUND", row.versionId);
   const real = await realpath(target).catch(() => null);
-  if (!real || !isWithin(root, real)) throw new UserAssetError("ASSET_PATH_UNSAFE", row.versionId);
+  if (!real || !isStrictDescendantPath(root, real)) throw new UserAssetError("ASSET_PATH_UNSAFE", row.versionId);
   const bytes = await readFile(real);
   if (bytes.length !== row.sizeBytes || sha256(bytes) !== row.checksum) throw new UserAssetError("ASSET_CHECKSUM_MISMATCH", row.versionId);
   return bytes;
@@ -948,7 +949,7 @@ async function readAndVerify(scope: AssetScope, row: VersionRow): Promise<Buffer
 async function stageAndCommit(scope: AssetScope, storagePath: string, bytes: Buffer): Promise<string> {
   const root = await workspaceRoot(scope);
   const target = path.resolve(root, storagePath);
-  if (!isWithin(root, target)) throw new UserAssetError("ASSET_PATH_UNSAFE", storagePath);
+  if (!isStrictDescendantPath(root, target)) throw new UserAssetError("ASSET_PATH_UNSAFE", storagePath);
   const stagingDir = path.join(root, "assets", ".staging", randomUUID().replaceAll("-", ""));
   const staging = path.join(stagingDir, path.basename(target));
   await ensureSafeDirectory(root, path.dirname(target));
@@ -971,7 +972,7 @@ async function workspaceRoot(scope: AssetScope): Promise<string> {
 }
 
 async function ensureSafeDirectory(root: string, directory: string): Promise<void> {
-  if (!isWithin(root, directory)) throw new UserAssetError("ASSET_PATH_UNSAFE", directory);
+  if (!isStrictDescendantPath(root, directory)) throw new UserAssetError("ASSET_PATH_UNSAFE", directory);
   const relative = path.relative(root, directory);
   let current = root;
   for (const segment of relative.split(path.sep)) {
@@ -989,7 +990,7 @@ async function ensureSafeDirectory(root: string, directory: string): Promise<voi
       entry = await lstat(current).catch(() => null);
     }
     const real = await realpath(current).catch(() => null);
-    if (!entry || !entry.isDirectory() || entry.isSymbolicLink() || !real || !isWithin(root, real)) {
+    if (!entry || !entry.isDirectory() || entry.isSymbolicLink() || !real || !isStrictDescendantPath(root, real)) {
       throw new UserAssetError("ASSET_PATH_UNSAFE", directory);
     }
   }
@@ -998,7 +999,7 @@ async function ensureSafeDirectory(root: string, directory: string): Promise<voi
 async function assertRegular(root: string, target: string): Promise<void> {
   const entry = await lstat(target).catch(() => null);
   const real = await realpath(target).catch(() => null);
-  if (!entry || !entry.isFile() || entry.isSymbolicLink() || !real || !isWithin(root, real)) throw new UserAssetError("ASSET_PATH_UNSAFE", target);
+  if (!entry || !entry.isFile() || entry.isSymbolicLink() || !real || !isStrictDescendantPath(root, real)) throw new UserAssetError("ASSET_PATH_UNSAFE", target);
 }
 
 function insertVersion(input: {
@@ -1112,10 +1113,6 @@ function defaultName(fileName: string): string {
 function assetStoragePath(assetId: string, versionId: string, fileName: string): string {
   if (!/^[A-Za-z0-9_-]{1,300}$/.test(assetId) || !/^[A-Za-z0-9_-]{1,300}$/.test(versionId)) throw new UserAssetError("ASSET_PATH_UNSAFE", "invalid asset identifier");
   return path.posix.join("assets", assetId, "versions", versionId, normalizeFileName(fileName));
-}
-function isWithin(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
-  return relative !== "" && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
 }
 function sha256(bytes: Uint8Array): string { return createHash("sha256").update(bytes).digest("hex"); }
 function nowIso(): string { return new Date().toISOString(); }

@@ -12,6 +12,7 @@ import {
 } from "./conversation-artifacts.js";
 import { withArtifactPathLock } from "./artifact-path-lock.js";
 import { recordFileLifecycleEvent } from "./file-lifecycle-audit.js";
+import { isStrictDescendantPath } from "../lib/safe-path.js";
 
 /**
  * User-initiated artifact deletion. Implements the two-step
@@ -315,7 +316,7 @@ async function moveArtifactToTrash(input: {
     }
     throw new ConversationArtifactError("ARTIFACT_DELETE_CONFLICT", "source and trash bytes are both missing");
   }
-  if (!isWithin(realReportsRoot, realSource)) {
+  if (!isStrictDescendantPath(realReportsRoot, realSource)) {
     throw new ConversationArtifactError("ARTIFACT_INVALID_PATH", input.sourceRelativePath);
   }
   const sourceStat = await lstat(realSource);
@@ -395,7 +396,7 @@ export async function purgeExpiredArtifactTrash(input: {
       if (!input.dryRun) recordPurgeAudit(row, "success", "already_missing");
       continue;
     }
-    if (!isWithin(realTrashRoot, realTarget)) {
+    if (!isStrictDescendantPath(realTrashRoot, realTarget)) {
       summary.errors += 1;
       if (!input.dryRun) recordPurgeAudit(row, "failure", "trash_path_escape");
       continue;
@@ -547,11 +548,6 @@ function categoryForImpactNotes(relativePath: string): string {
   if (normalized.startsWith("reports/metrics/") || normalized === "reports/metrics") return "metrics";
   if (normalized.startsWith("reports/memory/") || normalized === "reports/memory") return "memory";
   return "other";
-}
-
-function isWithin(rootPath: string, targetPath: string) {
-  const relative = path.relative(rootPath, targetPath);
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
 }
 
 /** Test-only: clears pending tokens so tests do not leak across cases. */

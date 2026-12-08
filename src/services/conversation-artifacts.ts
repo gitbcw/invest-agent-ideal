@@ -24,6 +24,7 @@ import {
   userAssetVersionSizeBytes,
   type UserAssetDescriptor,
 } from "./user-assets.js";
+import { isStrictDescendantPath } from "../lib/safe-path.js";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -456,7 +457,7 @@ export async function publishConversationArtifact(input: PublishArtifactInput): 
   } catch {
     throw new ConversationArtifactError("ARTIFACT_NOT_FOUND", relativePath);
   }
-  if (!isWithin(realWorkspacePath, realTargetPath)) {
+  if (!isStrictDescendantPath(realWorkspacePath, realTargetPath)) {
     throw new ConversationArtifactError("ARTIFACT_INVALID_PATH", relativePath);
   }
 
@@ -1145,7 +1146,7 @@ export async function readConversationArtifactPayload(input: {
     } catch {
       throw new ConversationArtifactError("ARTIFACT_NOT_FOUND", relativePath);
     }
-    if (!isWithin(realWorkspacePath, realTargetPath)) {
+    if (!isStrictDescendantPath(realWorkspacePath, realTargetPath)) {
       throw new ConversationArtifactError("ARTIFACT_INVALID_PATH", relativePath);
     }
     const fileStat = await stat(realTargetPath);
@@ -1569,7 +1570,7 @@ async function isLibraryFileValid(
   } catch {
     return false;
   }
-  if (!isWithin(realReportsPath, realTargetPath)) return false;
+  if (!isStrictDescendantPath(realReportsPath, realTargetPath)) return false;
   try {
     const fileStat = await stat(realTargetPath);
     if (!fileStat.isFile()) return false;
@@ -1690,11 +1691,6 @@ function normalizeReportPath(value: string) {
     throw new ConversationArtifactError("ARTIFACT_INVALID_PATH", value || "empty");
   }
   return normalized;
-}
-
-function isWithin(rootPath: string, targetPath: string) {
-  const relative = path.relative(rootPath, targetPath);
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
 }
 
 function sha256Hex(bytes: Buffer): string {

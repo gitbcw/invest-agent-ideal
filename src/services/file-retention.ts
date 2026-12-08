@@ -7,6 +7,7 @@ import { resolveProjectStorageRoot } from "./project-storage-root.js";
 import { logger } from "../lib/logger.js";
 import { ATTACHMENT_RETENTION_DAYS, type StoredAttachment } from "../lib/attachment-store.js";
 import { recordFileLifecycleEvent } from "./file-lifecycle-audit.js";
+import { isStrictDescendantPath } from "../lib/safe-path.js";
 
 /**
  * Portal file-retention service. Owns the authoritative
@@ -202,7 +203,7 @@ export async function readAttachmentBytes(input: {
   } catch {
     throw new AttachmentRetentionError("ATTACHMENT_NOT_FOUND", record.relativePath);
   }
-  if (!isWithin(realRoot, realTarget)) throw new AttachmentRetentionError("ATTACHMENT_NOT_FOUND", record.relativePath);
+  if (!isStrictDescendantPath(realRoot, realTarget)) throw new AttachmentRetentionError("ATTACHMENT_NOT_FOUND", record.relativePath);
   const fileStat = await stat(realTarget);
   if (!fileStat.isFile()) throw new AttachmentRetentionError("ATTACHMENT_NOT_FOUND", record.relativePath);
   const { readFile } = await import("node:fs/promises");
@@ -349,7 +350,7 @@ async function deleteAttachmentBytes(input: {
     // realpath failure means the file is already gone — treat as idempotent success.
     return "missing";
   }
-  if (!isWithin(realRoot, realTarget)) {
+  if (!isStrictDescendantPath(realRoot, realTarget)) {
     logger.warn(`attachment cleanup refused path escape userId=${input.userId} relativePath=${input.relativePath}`);
     return "error";
   }
@@ -445,9 +446,4 @@ async function listWorkspaceRoots(): Promise<string[]> {
     return [];
   }
   return entries.filter((entry) => entry.isDirectory() && !entry.isSymbolicLink()).map((entry) => path.join(config.workspace.root, entry.name));
-}
-
-function isWithin(rootPath: string, targetPath: string) {
-  const relative = path.relative(rootPath, targetPath);
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
 }

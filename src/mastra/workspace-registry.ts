@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { recordFileLifecycleEvent } from "../services/file-lifecycle-audit.js";
 import type { MastraBindings, MastraWorkspaceLike } from "./bindings.js";
+import { isSelfOrDescendantPath } from "../lib/safe-path.js";
 
  interface MastraWorkspaceScope {
   userId: string;
@@ -44,7 +45,7 @@ export class MastraWorkspaceRegistry {
     const scope = normalizeScope(input);
     const projectsRoot = await resolveDirectory(this.projectsRoot, "projects root");
     const projectRoot = await resolveDirectory(input.projectRoot, "project root");
-    if (!isWithin(projectsRoot, projectRoot)) {
+    if (!isSelfOrDescendantPath(projectsRoot, projectRoot)) {
       throw new MastraWorkspaceScopeError("MASTRA_WORKSPACE_ROOT_INVALID", "project root escapes the dedicated projects root");
     }
     this.entries.set(scopeKey(scope), { ...scope, projectRoot: input.projectRoot, realProjectRoot: projectRoot, realProjectsRoot: projectsRoot });
@@ -111,7 +112,7 @@ export class MastraWorkspaceRegistry {
     }
     const projectRoot = await resolveDirectory(entry.projectRoot, "registered project root");
     const projectsRoot = await resolveDirectory(this.projectsRoot, "projects root");
-    if (projectRoot !== entry.realProjectRoot || projectsRoot !== entry.realProjectsRoot || !isWithin(projectsRoot, projectRoot)) {
+    if (projectRoot !== entry.realProjectRoot || projectsRoot !== entry.realProjectsRoot || !isSelfOrDescendantPath(projectsRoot, projectRoot)) {
       throw new MastraWorkspaceScopeError("MASTRA_WORKSPACE_ROOT_INVALID", "registered project root changed or escaped its dedicated root");
     }
     return entry;
@@ -141,7 +142,7 @@ export class MastraWorkspaceRegistry {
       || manifest.projectIdDigest !== scopeDigest(scope)
     ) return undefined;
     const realProjectRoot = await resolveDirectory(projectRoot, "registered project root").catch(() => undefined);
-    if (!realProjectRoot || !isWithin(projectsRoot, realProjectRoot)) return undefined;
+    if (!realProjectRoot || !isSelfOrDescendantPath(projectsRoot, realProjectRoot)) return undefined;
     return { ...scope, projectRoot, realProjectRoot, realProjectsRoot: projectsRoot };
   }
 
@@ -320,11 +321,6 @@ function scopeKey(scope: MastraWorkspaceScope): string {
 
 function scopeDigest(scope: MastraWorkspaceScope): string {
   return createHash("sha256").update(scopeKey(scope)).digest("hex").slice(0, 24);
-}
-
-function isWithin(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-  return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
 }
 
 function relativePathFromToolInput(input: unknown): string | null {

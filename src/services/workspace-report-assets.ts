@@ -2,6 +2,7 @@ import { realpath, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { resolveProjectStorageRoot, ProjectStorageRootError } from "./project-storage-root.js";
+import { isStrictDescendantPath } from "../lib/safe-path.js";
 
 const REPORT_ROOT = "reports";
 const MIME_TYPES: Record<string, string> = {
@@ -60,7 +61,7 @@ export async function readWorkspaceReportAsset(input: {
   } catch {
     throw new WorkspaceReportAssetError("REPORT_ASSET_NOT_FOUND", relativePath);
   }
-  if (!isWithin(realReportsPath, realTargetPath)) {
+  if (!isStrictDescendantPath(realReportsPath, realTargetPath)) {
     throw new WorkspaceReportAssetError("REPORT_ASSET_INVALID_PATH", relativePath);
   }
 
@@ -95,9 +96,4 @@ function normalizeReportPath(value: string) {
     throw new WorkspaceReportAssetError("REPORT_ASSET_INVALID_PATH", value);
   }
   return normalized;
-}
-
-function isWithin(rootPath: string, targetPath: string) {
-  const relative = path.relative(rootPath, targetPath);
-  return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
 }
