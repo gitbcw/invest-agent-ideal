@@ -127,6 +127,7 @@
 | [bad-case-record-template.md](./bad-case-record-template.md) | Bad Case 记录模板：证据、归因、修复、回归和回滚 |
 | [bad-cases/](./bad-cases/) | Bad Case 记录：[BC-20260821-001](./bad-cases/BC-20260821-001-long-conversation-coherence-latency.md)、[BC-20260823-001](./bad-cases/BC-20260823-001-chips-snapshot-premature-gap.md)、[BC-20260824-001](./bad-cases/BC-20260824-001-phantom-attachment-attribution.md)、[BC-20260904-001](./bad-cases/BC-20260904-001-empty-summary-push.md)、[BC-20260913-001](./bad-cases/BC-20260913-001-method-change-empty-response.md) |
 | [quality/business-slimming-2026-12-08.md](./quality/business-slimming-2026-12-08.md) | 业务瘦身清单：失去意义的业务代码、脚本与文档的只读盘点和分档建议 |
+| [quality/code-layers-2026-12-08.md](./quality/code-layers-2026-12-08.md) | 代码分层治理：清孤儿代码、拆大文件、消重复的做法与等价性证据，以及类型检查、验证、散文、人工评审各层的现状 |
 | [quality/comment-audit-2026-12-08.md](./quality/comment-audit-2026-12-08.md) | 注释审计：纠正应落成确定性检查或直接消除代码；含发布后待办 |
 | [quality/test-system-health-review.md](./quality/test-system-health-review.md) | 测试体系健康审计：只保留确定性代码验证的当前基线 |
 | [mg-data-capability-gap-statistics.md](./mg-data-capability-gap-statistics.md) | mg 用户对话提取出的平台数据能力缺口、证据索引和优先级 |
