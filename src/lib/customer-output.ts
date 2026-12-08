@@ -34,14 +34,6 @@ const RUNTIME_DIAGNOSTIC_INLINE_PATTERNS = [
   /Goal (?:cleared|paused|resumed)\.?/gi,
 ];
 
-export function isRuntimeDiagnosticText(text: string) {
-  const lines = String(text || "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.length > 0 && lines.every((line) => RUNTIME_DIAGNOSTIC_LINE_PATTERNS.some((pattern) => pattern.test(line)));
-}
-
 function removeRuntimeDiagnosticLines(text: string) {
   let cleaned = String(text || "")
     .split(/\r?\n/)

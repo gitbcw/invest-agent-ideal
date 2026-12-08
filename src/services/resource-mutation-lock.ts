@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { config } from "../lib/config.js";
 import { logger } from "../lib/logger.js";
 
-export interface ResourceMutationScope {
+ interface ResourceMutationScope {
   userId: string;
   instanceId: string;
 }
@@ -29,7 +29,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_POLL_INTERVAL_MS = 25;
 const INCOMPLETE_OWNER_GRACE_MS = 5_000;
 
-export class ResourceMutationLockTimeoutError extends Error {
+ class ResourceMutationLockTimeoutError extends Error {
   constructor(resourceKey: string, timeoutMs: number) {
     super(`RESOURCE_MUTATION_LOCK_TIMEOUT: ${resourceKey} remained busy for ${timeoutMs}ms`);
     this.name = "ResourceMutationLockTimeoutError";

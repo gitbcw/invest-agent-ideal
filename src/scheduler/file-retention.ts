@@ -83,7 +83,7 @@ export async function runTracePayloadRetention(input: { now?: Date; limit?: numb
   }
 }
 
-export async function runAttachmentCleanup(input: { now?: Date; dryRun?: boolean; limit?: number } = {}): Promise<{
+ async function runAttachmentCleanup(input: { now?: Date; dryRun?: boolean; limit?: number } = {}): Promise<{
   ran: boolean;
   summary: { deletedFiles: number; deletedBytes: number; missing: number; errors: number; scanned: number } | null;
 }> {
@@ -119,7 +119,7 @@ export async function runAttachmentCleanup(input: { now?: Date; dryRun?: boolean
   }
 }
 
-export async function runTrashPurge(input: { now?: Date; dryRun?: boolean; limit?: number } = {}): Promise<{
+ async function runTrashPurge(input: { now?: Date; dryRun?: boolean; limit?: number } = {}): Promise<{
   ran: boolean;
   summary: { scanned: number; purgedFiles: number; purgedBytes: number; missing: number; errors: number } | null;
 }> {

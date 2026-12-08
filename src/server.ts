@@ -11,7 +11,7 @@ import { listSchedulableScopes, registerPush, triggerScheduledMarketWatchNow, tr
 import { weixinMobileManager } from "./channels/weixin-mobile.js";
 import { registerPortalRoutes } from "./routes/portal.js";
 import { assertPlatformPartnerKeySafety, autoStartPlatformWeixinListeners, projectWeixinManagerForInstance, registerPlatformRoutes } from "./routes/platform.js";
-import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
+import { enqueuePushJob, getPushJob, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
 import { sendQqTextMessage } from "./channels/qq-bot.js";
 import { QqBindSessions } from "./channels/qq-bind-session.js";
 import { qqGatewayManager } from "./channels/qq-gateway.js";
@@ -72,7 +72,7 @@ function startPushQueueWorker() {
   tick();
 }
 
-export function stopPushQueueWorker() {
+ function stopPushQueueWorker() {
   if (!pushQueueInterval) return;
   clearInterval(pushQueueInterval);
   pushQueueInterval = null;
@@ -186,7 +186,7 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
   // Channel adapters forward messages to this runtime endpoint.
   app.post<{ Body: AgentMessage }>(
     "/agent/message",
-    async (request, reply): Promise<AgentResponse> => {
+    async (request, _reply): Promise<AgentResponse> => {
       const message = request.body;
       logger.info(`Agent 收到消息 from=${message.from}`);
       return agent.handleMessage(message);

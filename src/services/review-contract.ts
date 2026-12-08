@@ -62,14 +62,14 @@ export interface ReviewMethodContract {
   unknowns: string[];
 }
 
-export const REVIEW_SHAPES: readonly ReviewShape[] = ["table", "entries", "text"];
-export const REVIEW_FREQUENCIES: readonly ReviewMethodContract["schedule"]["frequency"][] = ["trading_days", "daily", "weekly", "monthly"];
-export const REVIEW_ITEM_ID_RE = /^[a-z][a-z0-9_]{0,40}$/;
+ const REVIEW_SHAPES: readonly ReviewShape[] = ["table", "entries", "text"];
+ const REVIEW_FREQUENCIES: readonly ReviewMethodContract["schedule"]["frequency"][] = ["trading_days", "daily", "weekly", "monthly"];
+ const REVIEW_ITEM_ID_RE = /^[a-z][a-z0-9_]{0,40}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export class ReviewContractError extends Error {
+ class ReviewContractError extends Error {
   readonly code = "REVIEW_CONTRACT_INVALID";
   constructor(message: string) {
     super(message);
@@ -236,13 +236,6 @@ export interface ReviewResultEntry {
   date: string | null;
   verifiedAt: string | null;
   note: string | null;
-}
-
-export interface ReviewResultItemInput {
-  itemId: string;
-  rows?: unknown;
-  entries?: unknown;
-  text?: unknown;
 }
 
 export interface ReviewResultItem {

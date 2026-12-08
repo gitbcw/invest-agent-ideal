@@ -48,7 +48,7 @@ export function recordArtifactEvent(input: ArtifactEventInput): void {
   }
 }
 
-export interface ArtifactLibraryListEventInput {
+ interface ArtifactLibraryListEventInput {
   userId: string;
   instanceId?: string;
   itemCount: number;

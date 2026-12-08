@@ -28,10 +28,10 @@ import {
   type UserScope,
 } from "./core.js";
 
-export type SkillVersionStatus = "draft" | "approved" | "superseded";
-export type ReleaseVisibility = "public" | "shared" | "private";
+ type SkillVersionStatus = "draft" | "approved" | "superseded";
+ type ReleaseVisibility = "public" | "shared" | "private";
 
-export interface SkillContentRef {
+ interface SkillContentRef {
   contentRefType: "user_asset_version" | "system_template";
   assetId?: string;
   assetVersionId?: string;
@@ -39,7 +39,7 @@ export interface SkillContentRef {
   contentChecksum: string;
 }
 
-export interface UpsertSkillInput {
+ interface UpsertSkillInput {
   domain: AgentSpaceScopeDomain;
   scope: UserScope | null;
   slug: string;
@@ -52,7 +52,7 @@ export interface UpsertSkillInput {
   actor: string;
 }
 
-export interface AddSkillVersionInput {
+ interface AddSkillVersionInput {
   domain: AgentSpaceScopeDomain;
   scope: UserScope | null;
   skillId: string;
@@ -538,7 +538,7 @@ export function getSkillVersion(domain: AgentSpaceScopeDomain, scope: UserScope 
 
 // ---------- W3：目录、派生与内容读取 ----------
 
-export interface SkillCatalogEntry {
+ interface SkillCatalogEntry {
   releaseId: string;
   skillId: string;
   slug: string;

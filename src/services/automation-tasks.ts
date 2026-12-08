@@ -40,7 +40,7 @@ const LEASE_EXPIRY_RETRY_DELAY_MS = 5 * 60 * 1000;
 export type AutomationTaskStatus = "paused" | "active" | "needs_attention" | "archived" | "deleted";
 export type AutomationTaskRunOrigin = "manual" | "scheduled";
 export type AutomationTaskRunStatus = "running" | "succeeded" | "failed" | "skipped" | "cancelled";
-export type AutomationErrorCategory =
+ type AutomationErrorCategory =
   | "transient"
   | "timeout"
   | "dependency_unavailable"
@@ -50,16 +50,16 @@ export type AutomationErrorCategory =
   | "expired"
   | "cancelled"
   | "unknown";
-export type AutomationTaskVersionPolicy = "latest" | "fixed";
+ type AutomationTaskVersionPolicy = "latest" | "fixed";
 
-export interface AutomationTaskAssetBinding {
+ interface AutomationTaskAssetBinding {
   assetId: string;
   role: "input" | "update_target";
   versionPolicy: AutomationTaskVersionPolicy;
   versionId?: string;
 }
 
-export type AutomationTaskOutputPolicy =
+ type AutomationTaskOutputPolicy =
   | { mode: "none" }
   /** The Agent may update a latest-version input or create one related asset. */
   | { mode: "agent" }
@@ -102,7 +102,7 @@ function normalizeRolloverPolicy(value: unknown): { kind: "monthly"; fileNamePat
 /** validityMinutes：推送的业务时效窗口（分钟）。挂起为 awaiting_user 后，
  * 只有仍在窗口内的 job 才会在用户回来时被 resume 补发；盘中盯盘等强时效
  * 简报必须配短窗口，否则会像 2026-09-03 事故那样把昨日简报次日补发。 */
-export type AutomationTaskDeliveryPolicy =
+ type AutomationTaskDeliveryPolicy =
   | { mode: "none" }
   | { mode: "wechat_summary"; validityMinutes?: number }
   | { mode: "wechat_on_condition"; conditionVersion: 1; validityMinutes?: number };
@@ -125,7 +125,7 @@ export interface AutomationSchedule {
   [key: string]: unknown;
 }
 
-export interface AutomationTaskRevisionRecord extends AutomationScope {
+ interface AutomationTaskRevisionRecord extends AutomationScope {
   revisionId: string;
   taskId: string;
   revision: number;
@@ -163,7 +163,7 @@ export interface AutomationListQuery {
   limit?: number;
 }
 
-export interface AutomationTaskSummary extends AutomationTaskRecord {
+ interface AutomationTaskSummary extends AutomationTaskRecord {
   latestRun?: Pick<AutomationTaskRunRecord, "runId" | "status" | "origin" | "finishedAt" | "resultSummary" | "errorMessage" | "attempt">;
 }
 
@@ -205,7 +205,7 @@ export interface AutomationTaskRunRecord extends AutomationScope {
   updatedAt: string;
 }
 
-export interface AutomationTaskAuditRecord extends AutomationScope {
+ interface AutomationTaskAuditRecord extends AutomationScope {
   auditId: string;
   taskId: string;
   revisionId?: string | null;
@@ -222,7 +222,7 @@ export interface AutomationTaskAuditRecord extends AutomationScope {
  * agent=Agent 工具链，script=运维/迁移脚本，system=服务层自动行为
  * （如月度 rollover 换绑）；无法判定时显式 unknown，不许默认伪装。
  */
-export type AutomationTaskEditSource = "portal" | "agent" | "script" | "system" | "unknown";
+ type AutomationTaskEditSource = "portal" | "agent" | "script" | "system" | "unknown";
 
 function normalizeEditSource(value: unknown): AutomationTaskEditSource {
   return value === "portal" || value === "agent" || value === "script" || value === "system" ? value : "unknown";
@@ -233,7 +233,7 @@ function normalizeEditSourceRef(value: unknown): string | null {
   return value.trim().slice(0, 300);
 }
 
-export interface CreateAutomationTaskInput extends AutomationScope {
+ interface CreateAutomationTaskInput extends AutomationScope {
   taskId?: string;
   name: string;
   description?: string | null;
@@ -249,7 +249,7 @@ export interface CreateAutomationTaskInput extends AutomationScope {
   editSourceRef?: string;
 }
 
-export interface UpdateAutomationTaskInput extends AutomationScope {
+ interface UpdateAutomationTaskInput extends AutomationScope {
   taskId: string;
   expectedRevision?: number;
   /** T-459 编辑来源审计。 */
@@ -264,11 +264,11 @@ export interface UpdateAutomationTaskInput extends AutomationScope {
   delivery?: AutomationTaskDeliveryPolicy | Record<string, unknown>;
 }
 
-export interface AutomationTaskLookup extends AutomationScope {
+ interface AutomationTaskLookup extends AutomationScope {
   taskId: string;
 }
 
-export interface AutomationTaskRunListInput extends AutomationScope {
+ interface AutomationTaskRunListInput extends AutomationScope {
   taskId?: string;
   query?: string;
   statuses?: AutomationTaskRunStatus[];
@@ -281,16 +281,16 @@ export interface AutomationTaskRunListInput extends AutomationScope {
   limit?: number;
 }
 
-export interface AutomationRunSummary extends AutomationTaskRunRecord {
+ interface AutomationRunSummary extends AutomationTaskRunRecord {
   taskName: string;
 }
 
-export interface AutomationBatchActionItem {
+ interface AutomationBatchActionItem {
   taskId: string;
   expectedRevision: number;
 }
 
-export interface AutomationBatchActionInput extends AutomationScope {
+ interface AutomationBatchActionInput extends AutomationScope {
   action: "pause" | "activate" | "delete";
   items: AutomationBatchActionItem[];
   idempotencyKey: string;
@@ -305,11 +305,11 @@ export interface AutomationBatchActionResult {
   correlationId: string;
 }
 
-export interface AutomationTaskRunLookup extends AutomationScope {
+ interface AutomationTaskRunLookup extends AutomationScope {
   runId: string;
 }
 
-export interface ClaimAutomationTaskRunInput extends AutomationScope {
+ interface ClaimAutomationTaskRunInput extends AutomationScope {
   taskId: string;
   revisionId?: string;
   origin?: AutomationTaskRunOrigin;
@@ -319,12 +319,12 @@ export interface ClaimAutomationTaskRunInput extends AutomationScope {
   conversationId?: string | null;
 }
 
-export interface ClaimAutomationTaskRunResult {
+ interface ClaimAutomationTaskRunResult {
   claimed: boolean;
   run: AutomationTaskRunRecord;
 }
 
-export interface ExpireStaleScheduledAutomationTaskRunInput extends AutomationScope {
+ interface ExpireStaleScheduledAutomationTaskRunInput extends AutomationScope {
   taskId: string;
   revisionId?: string;
   idempotencyKey: string;
@@ -333,12 +333,12 @@ export interface ExpireStaleScheduledAutomationTaskRunInput extends AutomationSc
   maxQueueDelayMs: number;
 }
 
-export interface ExpireStaleScheduledAutomationTaskRunResult {
+ interface ExpireStaleScheduledAutomationTaskRunResult {
   expired: boolean;
   run: AutomationTaskRunRecord;
 }
 
-export interface FinishAutomationTaskRunInput extends AutomationScope {
+ interface FinishAutomationTaskRunInput extends AutomationScope {
   runId: string;
   /** Optional fence token. Existing callers may omit it; the active DB lease is still required. */
   leaseToken?: string | null;
@@ -353,18 +353,18 @@ export interface FinishAutomationTaskRunInput extends AutomationScope {
   traceId?: string | null;
 }
 
-export interface AutomationTaskRunLeaseInput extends AutomationScope {
+ interface AutomationTaskRunLeaseInput extends AutomationScope {
   runId: string;
   leaseToken?: string | null;
 }
 
-export interface AutomationTaskRunBindingInput extends AutomationTaskRunLeaseInput {
+ interface AutomationTaskRunBindingInput extends AutomationTaskRunLeaseInput {
   inputs: Array<{ assetId: string; versionId: string; fileName?: string }>;
   outputAssetId?: string | null;
   outputVersionId?: string | null;
 }
 
-export interface AutomationTaskRunDeliveryInput extends AutomationTaskRunLookup {
+ interface AutomationTaskRunDeliveryInput extends AutomationTaskRunLookup {
   status: NonNullable<AutomationTaskRunRecord["deliveryStatus"]>;
   pushJobId?: string | null;
 }
@@ -440,20 +440,6 @@ type DbRevisionRow = {
   inputsJson: string | null;
   outputJson: string | null;
   deliveryJson: string | null;
-  createdAt: string;
-};
-
-type DbBindingRow = {
-  bindingId: string;
-  taskId: string;
-  revisionId: string;
-  assetId: string;
-  userId: string;
-  projectId: string;
-  instanceId: string;
-  role: string;
-  versionPolicy: string;
-  versionId: string | null;
   createdAt: string;
 };
 
@@ -573,7 +559,7 @@ const RUN_SELECT = `
   automation_task_runs.updated_at AS updatedAt
 `;
 
-export function normalizeAutomationScope(input: AutomationScope): AutomationScope {
+ function normalizeAutomationScope(input: AutomationScope): AutomationScope {
   const userId = normalizeScopePart(input?.userId, "userId");
   const instanceId = normalizeScopePart(input?.instanceId, "instanceId");
   const projectId = normalizeScopePart(input?.projectId, "projectId");
@@ -586,7 +572,7 @@ export function normalizeAutomationScope(input: AutomationScope): AutomationScop
  * Task rows still repeat all three scope columns so every resource query can
  * enforce the same boundary without relying on a caller-provided task ID.
  */
-export function assertAutomationScope(input: AutomationScope): AutomationScope {
+ function assertAutomationScope(input: AutomationScope): AutomationScope {
   const scope = normalizeAutomationScope(input);
   const instance = sqlite.prepare(
     `SELECT owner_user_id AS ownerUserId, project_id AS projectId FROM ai_instances WHERE id = ?`,
@@ -1068,7 +1054,7 @@ export async function getAutomationTask(input: AutomationTaskLookup): Promise<Au
   return taskRecordFromRow(row, scope);
 }
 
-export async function requireAutomationTask(input: AutomationTaskLookup): Promise<AutomationTaskRecord> {
+ async function requireAutomationTask(input: AutomationTaskLookup): Promise<AutomationTaskRecord> {
   const scope = assertAutomationScope(input);
   const taskId = normalizeTaskId(input.taskId);
   const row = requireTaskRow(taskId, scope);
@@ -1832,7 +1818,7 @@ function reconcileScheduledAutomationTaskRunInTransaction(row: DbRunRow, now: st
 }
 
 /** Reconcile durable terminal scheduled runs before selecting due work. */
-export async function reconcileScheduledAutomationTaskRuns(at = new Date(), limit = 100): Promise<number> {
+ async function reconcileScheduledAutomationTaskRuns(at = new Date(), limit = 100): Promise<number> {
   const now = at.toISOString();
   const rows = sqlite.prepare(`
     SELECT ${RUN_SELECT}
@@ -2292,15 +2278,6 @@ export async function getAutomationTaskRun(input: AutomationTaskRunLookup): Prom
   return runRecordFromRow(row);
 }
 
-export function bindAutomationTaskRunConversation(input: AutomationTaskRunLookup & { conversationId: string }): AutomationTaskRunRecord {
-  const scope = assertAutomationScope(input);
-  const run = requireRunRow(normalizeOpaqueId(input.runId, "runId"), scope);
-  const conversationId = normalizeOpaqueId(input.conversationId, "conversationId");
-  if (run.conversationId && run.conversationId !== conversationId) throw new AutomationTaskError("AUTOMATION_RUN_IDEMPOTENCY_CONFLICT", run.runId);
-  sqlite.prepare(`UPDATE automation_task_runs SET conversation_id = ?, updated_at = ? WHERE run_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`).run(conversationId, nowIso(), run.runId, scope.userId, scope.projectId, scope.instanceId);
-  return runRecordFromRow(requireRunRow(run.runId, scope));
-}
-
 export async function listAutomationTaskAuditLogs(input: AutomationTaskLookup): Promise<AutomationTaskAuditRecord[]> {
   const scope = assertAutomationScope(input);
   const taskId = normalizeTaskId(input.taskId);
@@ -2315,20 +2292,6 @@ export async function listAutomationTaskAuditLogs(input: AutomationTaskLookup): 
     ORDER BY created_at DESC, audit_id DESC
   `).all(taskId, scope.userId, scope.projectId, scope.instanceId) as Array<DbAuditRow>;
   return rows.map(auditRecordFromRow);
-}
-
-export function recordAutomationTaskAudit(input: {
-  taskId: string;
-  revisionId?: string | null;
-  runId?: string | null;
-  assetId?: string | null;
-  scope: AutomationScope;
-  action: string;
-  status: string;
-  details?: Record<string, unknown>;
-  createdAt?: string;
-}): void {
-  insertAuditRow({ ...input, createdAt: input.createdAt ?? nowIso() });
 }
 
 /** Return the next wall-clock occurrence in the task's declared timezone. */

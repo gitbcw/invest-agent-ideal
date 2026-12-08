@@ -6,7 +6,7 @@ const DEFAULT_LIMIT = 24;
 const DEFAULT_MAX_CHARS_PER_MESSAGE = 2400;
 const DEFAULT_TOTAL_CHARS_BUDGET = 24_000;
 
-export interface LoadConversationHistoryInput {
+ interface LoadConversationHistoryInput {
   conversationId: string;
   /** request_id of the in-flight turn; its already-persisted user row must not
    * re-enter the model context (runMastraTurn appends the current text). */

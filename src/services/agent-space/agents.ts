@@ -26,7 +26,7 @@ import {
 } from "./skills.js";
 import { resolveMethodVersion } from "./methods.js";
 
-export interface CreateAgentInput {
+ interface CreateAgentInput {
   scope: UserScope;
   name: string;
   description?: string;
@@ -481,7 +481,7 @@ export function setInstalledSkillEnabled(input: {
   });
 }
 
-export interface InstalledSkillManifestEntry {
+ interface InstalledSkillManifestEntry {
   skillId: string;
   slug: string;
   name: string;

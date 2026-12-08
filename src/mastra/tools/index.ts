@@ -5,7 +5,7 @@ import { TOOL_SPECS, type ToolSpec } from "./registry.js";
 import { toolDescriptionZh } from "./tool-descriptions-zh.js";
 import { checkToolScope, scopeDeniedResult, type MastraToolContext } from "./scope-guard.js";
 
-export interface InProcessTool {
+ interface InProcessTool {
   id: string;
   description: string;
   inputSchema: z.ZodType<Record<string, unknown>>;

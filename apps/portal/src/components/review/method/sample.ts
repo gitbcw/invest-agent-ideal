@@ -3,7 +3,7 @@
  * 样例只用来回答「用了这个模板，每期会看到什么」：名称与数字都是编的，页面上标明「样例数据」。
  * 生成是契约通用的（表、条目、文本各按形状造数）；每个模板只提供少量种子——对象名和几种措辞。
  */
-import type { ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewMethodGetResult, ReviewPreset, ReviewResultView, ReviewSeries } from "@/lib/protocol";
+import type { ReviewColumnSpec, ReviewItem, ReviewMethodGetResult, ReviewPreset, ReviewResultView, ReviewSeries } from "@/lib/protocol";
 import { statusSummary, toReviewResultItems, type ReviewRawItem } from "@/lib/review-view";
 
 interface SampleSeed {

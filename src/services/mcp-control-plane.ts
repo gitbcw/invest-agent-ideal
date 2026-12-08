@@ -19,7 +19,7 @@ import { logger } from "../lib/logger.js";
 import { getMcpRegistry, type McpServerRegistration } from "../mcp/mcp-registry.js";
 import { isExternalRegistrationActivated } from "../mcp/external-mcp-registrations.js";
 
-export type McpServerOverride = {
+ type McpServerOverride = {
   serverId: string;
   enabled: boolean;
   reason: string | null;

@@ -4,14 +4,7 @@ import { sqlite } from "../../db/index.js";
 
 type StateObjectTable = "agent_space_lessons" | "agent_space_workflows";
 
-import {
-  AgentSpaceError,
-  assertOnlyFields,
-  assertRowScope,
-  assertScopeValid,
-  nowIso,
-  type UserScope,
-} from "./core.js";
+import { AgentSpaceError, assertRowScope, assertScopeValid, nowIso, type UserScope } from "./core.js";
 
 interface ScopeStateInventoryItem {
   objectType: "lesson" | "workflow";
@@ -58,7 +51,7 @@ function listScopeStateInventory(scope: UserScope): ScopeStateInventoryItem[] {
   return items;
 }
 
-export interface StatePacketEntry {
+ interface StatePacketEntry {
   objectType: "lesson" | "workflow";
   objectId: string;
   versionId: string;
@@ -75,7 +68,7 @@ export interface StatePacketExclusion {
   status?: string;
 }
 
-export interface ScopedStatePacket {
+ interface ScopedStatePacket {
   entries: StatePacketEntry[];
   exclusions: StatePacketExclusion[];
   retrieval: {

@@ -70,7 +70,7 @@ function volumeAnalysis(
 
 // ==================== 综合分析 ====================
 
-export interface IndicatorReport {
+ interface IndicatorReport {
   trend: {
     ma5: number;
     ma10: number;
@@ -167,26 +167,6 @@ function generateSummary(
   if (bearish) return "技术面偏空，注意风险控制";
   if (aboveMa20) return "运行在20日均线上方，短期趋势尚可，震荡中偏强";
   return "运行在20日均线下方，短期偏弱，建议谨慎";
-}
-
-/** 格式化指标报告为文本 */
-export function formatIndicatorReport(report: IndicatorReport): string {
-  const lines = [
-    "=== 技术指标分析 ===",
-    "",
-    "【趋势】",
-    `  MA5: ${report.trend.ma5} | MA10: ${report.trend.ma10} | MA20: ${report.trend.ma20}${report.trend.ma60 ? ` | MA60: ${report.trend.ma60}` : ""}`,
-    `  均线: ${report.trend.trendDesc}`,
-    `  MACD: ${report.trend.macdSignal}`,
-    "",
-    "【量能】",
-    `  量比(5日均): ${report.volume.ratioToAvg5} | 量比(20日均): ${report.volume.ratioToAvg20}`,
-    `  状态: ${report.volume.status}`,
-    "",
-    "【综合】",
-    `  ${report.summary}`,
-  ];
-  return lines.join("\n");
 }
 
 // ==================== 独立 L1 算子(供未来 L2/L3a/L3b 引用)====================

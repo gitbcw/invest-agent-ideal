@@ -1,9 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { lstat, readdir, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { sqlite } from "../db/index.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import { resolveProjectStorageRoot } from "./project-storage-root.js";
 import { logger } from "../lib/logger.js";
 import { ATTACHMENT_RETENTION_DAYS, type StoredAttachment } from "../lib/attachment-store.js";
@@ -23,9 +22,9 @@ export const ATTACHMENT_RETENTION_MS = ATTACHMENT_RETENTION_DAYS * DAY_MS;
 /** Batch size cap so one bad file cannot block the whole cleanup run. */
 const CLEANUP_BATCH_LIMIT = Number(process.env.FILE_RETENTION_CLEANUP_BATCH) || 200;
 
-export type AttachmentDeletionReason = "expired" | "user_deleted" | "missing" | "cleanup_error";
+ type AttachmentDeletionReason = "expired" | "user_deleted" | "missing" | "cleanup_error";
 
-export interface RegisteredAttachmentRecord {
+ interface RegisteredAttachmentRecord {
   attachmentId: string;
   userId: string;
   projectId: string;
@@ -125,18 +124,7 @@ export function registerAttachment(input: {
   };
 }
 
-/** Binds an attachment row to the message that ultimately carried it. */
-export function bindAttachmentMessage(input: {
-  attachmentId: string;
-  messageId: string;
-}): void {
-  const now = new Date().toISOString();
-  sqlite
-    .prepare(`UPDATE conversation_attachments SET message_id = ?, updated_at = ? WHERE attachment_id = ?`)
-    .run(input.messageId, now, input.attachmentId);
-}
-
-export interface AttachmentReadResult {
+ interface AttachmentReadResult {
   attachmentId: string;
   userId: string;
   projectId: string;
@@ -235,7 +223,7 @@ export class AttachmentRetentionError extends Error {
   }
 }
 
-export interface CleanupSummary {
+ interface CleanupSummary {
   scanned: number;
   deletedFiles: number;
   deletedBytes: number;
@@ -462,19 +450,4 @@ async function listWorkspaceRoots(): Promise<string[]> {
 function isWithin(rootPath: string, targetPath: string) {
   const relative = path.relative(rootPath, targetPath);
   return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
-}
-
-/**
- * Generates the deterministic key the daily retention cleanup claims under in
- * `scheduled_task_runs` so that two Runtime processes cannot run the same
- * batch concurrently. Kept here so the retention job and its tests agree on
- * the exact shape.
- */
-export function attachmentCleanupTaskKey(input: { dateKey: string; slot?: string }) {
-  return `file-retention:attachments:${input.dateKey}:${input.slot ?? "default"}`;
-}
-
-/** Generates a random opaque token id for delete-confirmation flows. */
-export function newConfirmationTokenId(): string {
-  return `del_${randomUUID()}`;
 }

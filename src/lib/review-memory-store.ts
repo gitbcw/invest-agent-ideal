@@ -13,7 +13,7 @@
  */
 import { sqlite } from "../db/index.js";
 
-export interface ReviewMemoryRecordInput {
+ interface ReviewMemoryRecordInput {
   userId: string;
   projectId: string;
   instanceId: string;

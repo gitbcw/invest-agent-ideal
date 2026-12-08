@@ -57,7 +57,7 @@ export function replaceMastraPortfolioProjection(userId: string, instanceId: str
   return now;
 }
 
-export class MastraProjectionError extends Error {
+ class MastraProjectionError extends Error {
   constructor(readonly code: "MASTRA_PROJECTION_NOT_FOUND" | "MASTRA_PROJECTION_INVALID" | "MASTRA_BACKEND_READ_ONLY" | "MASTRA_REVISION_CONFLICT", message: string) {
     super(message);
     this.name = "MastraProjectionError";
@@ -96,10 +96,6 @@ function text(value: unknown): string | undefined {
 
 function number(value: unknown): number | null | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : value == null ? null : undefined;
-}
-
-function readOnly(): never {
-  throw new MastraProjectionError("MASTRA_BACKEND_READ_ONLY", "MASTRA_BACKEND_READ_ONLY: Mastra projection backend is read-only until service-owned mutation transactions are enabled");
 }
 
 function mutateProjection(scope: Scope, mutate: (projection: Projection) => void, expectedRevision?: string | null): Projection {

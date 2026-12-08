@@ -2,7 +2,7 @@ import { DEFAULT_PROJECT_ID } from "./user-context.js";
 import { sqlite } from "../db/index.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 
-export interface DailyPlanRecord {
+ interface DailyPlanRecord {
   planDate: string;
   generatedAt: string;
   summary?: string | null;
@@ -11,7 +11,7 @@ export interface DailyPlanRecord {
   data: unknown;
 }
 
-export interface DailyPlanBackend {
+ interface DailyPlanBackend {
   /** upsert by (userId, instanceId, planDate)。 */
   upsert(userId: string, instanceId: string, plan: DailyPlanRecord): Promise<void>;
   /** 精确按 planDate 读。 */

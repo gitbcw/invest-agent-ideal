@@ -32,7 +32,7 @@ import { recordFileLifecycleEvent } from "./file-lifecycle-audit.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Hidden recovery window before the trash is physically purged. */
-export const ARTIFACT_TRASH_RETENTION_MS = 30 * DAY_MS;
+ const ARTIFACT_TRASH_RETENTION_MS = 30 * DAY_MS;
 /** Confirmation token lifetime. */
 const DELETE_TOKEN_TTL_MS = 10 * 60 * 1000;
 const TRASH_ROOT = ".trash/artifacts";
@@ -55,7 +55,7 @@ interface PendingDeleteToken {
   deletedVersions: number | null;
 }
 
-export interface ArtifactDeletePrepareResult {
+ interface ArtifactDeletePrepareResult {
   tokenId: string;
   artifactId: string;
   title: string;
@@ -126,7 +126,7 @@ export async function prepareArtifactDeletion(input: {
   };
 }
 
-export interface ArtifactDeleteConfirmResult {
+ interface ArtifactDeleteConfirmResult {
   artifactId: string;
   deletedVersions: number;
   trashRelativePath: string;
@@ -251,7 +251,7 @@ export async function confirmArtifactDeletion(input: {
  * job. Tombstones every visible version that shares the deleted path so an
  * older publish cannot resurface the file in the library list.
  */
-export function tombstoneArtifactPath(input: {
+ function tombstoneArtifactPath(input: {
   userId: string;
   instanceId: string;
   relativePath: string;

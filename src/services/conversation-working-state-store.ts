@@ -23,7 +23,7 @@ export function normalizeConversationWorkingStateScope(scope: ConversationWorkin
   return { userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId };
 }
 
-export interface ConversationWorkingStateCheckpoint {
+ interface ConversationWorkingStateCheckpoint {
   state?: ConversationWorkingStateV1;
   status: "ready" | "missing" | "invalid" | "scope_mismatch";
   messageId?: string;

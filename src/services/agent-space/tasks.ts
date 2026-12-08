@@ -16,9 +16,9 @@ import {
 } from "./core.js";
 import { resolveMethodVersion } from "./methods.js";
 
-export type DependencyKind = "skill" | "method" | "asset_input" | "asset_output" | "agent_state";
+ type DependencyKind = "skill" | "method" | "asset_input" | "asset_output" | "agent_state";
 
-export interface UpsertDependencyInput {
+ interface UpsertDependencyInput {
   scope: UserScope;
   taskId: string;
   agentId?: string;
@@ -192,7 +192,7 @@ export function listTaskDependencies(scope: UserScope, taskId: string): Dependen
 
 // ---------- W5：运行结果分层记录（执行/产物/投递/阅读） ----------
 
-export type RunOutcomeKind =
+ type RunOutcomeKind =
   | "execution_succeeded"
   | "execution_failed"
   | "artifact_claimed"
@@ -219,7 +219,7 @@ const RUN_OUTCOME_KINDS: readonly RunOutcomeKind[] = [
  * 审计 detail 保留验证来源（runStatus、pushJobId+originRunId、assetId）。
  */
 
-export interface RunOutcomeRecord {
+ interface RunOutcomeRecord {
   outcomeId: string;
   runId: string;
   kind: RunOutcomeKind;

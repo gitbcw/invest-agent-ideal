@@ -14,7 +14,7 @@ import {
 } from "./automation-tasks.js";
 import { runGenericAutomationTaskNow } from "./generic-automation-runner.js";
 
-export type AutomationRunResult = {
+ type AutomationRunResult = {
   run: AutomationTaskRunRecord;
   task: AutomationTaskRecord;
 };

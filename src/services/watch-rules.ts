@@ -1,6 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { sqlite } from "../db/index.js";
 import { alertRules } from "../db/schema.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { getRulePrices, type RulePriceFact } from "./rule-price-facts.js";
@@ -16,15 +15,15 @@ export type WatchRuleType =
   | "rsi_threshold"
   | "boll_break"
   | "wr_threshold";
-export type WatchRulePriority = "P0" | "P1" | "P2";
-export type WatchRuleStatus = "active" | "beta" | "deprecated";
-export type WatchRuleTargetScope = "holding" | "watchlist" | "plan" | "manual";
+ type WatchRulePriority = "P0" | "P1" | "P2";
+ type WatchRuleStatus = "active" | "beta" | "deprecated";
+ type WatchRuleTargetScope = "holding" | "watchlist" | "plan" | "manual";
 
 type ParamsSchemaField =
   | { type: "enum"; required: boolean; options: string[]; default?: string }
   | { type: "number"; required: boolean; default?: number; min?: number; max?: number };
 
-export interface WatchRuleCatalogItem {
+ interface WatchRuleCatalogItem {
   key: WatchRuleType;
   label: string;
   status: WatchRuleStatus;
@@ -66,7 +65,7 @@ export interface WatchRuleRecord {
   updatedAt: string;
 }
 
-export interface CreateWatchRuleInput {
+ interface CreateWatchRuleInput {
   userId?: string;
   instanceId?: string;
   stockCode: string;
@@ -83,7 +82,7 @@ export interface CreateWatchRuleInput {
   source?: Record<string, unknown>;
 }
 
-export interface UpdateWatchRuleInput {
+ interface UpdateWatchRuleInput {
   stockName?: string;
   targetScope?: WatchRuleTargetScope;
   params?: Record<string, unknown>;
@@ -96,7 +95,7 @@ export interface UpdateWatchRuleInput {
   source?: Record<string, unknown>;
 }
 
-export interface ValidateWatchRuleInput {
+ interface ValidateWatchRuleInput {
   stockCode?: string;
   stockName?: string;
   ruleType?: string;
@@ -112,7 +111,7 @@ export interface ValidateWatchRuleInput {
   instanceId?: string;
 }
 
-export interface WatchRuleValidationResult {
+ interface WatchRuleValidationResult {
   ok: boolean;
   errors: string[];
   normalized?: {
@@ -132,7 +131,7 @@ export interface WatchRuleValidationResult {
   };
 }
 
-export interface DryRunWatchRuleResult {
+ interface DryRunWatchRuleResult {
   ok: boolean;
   triggered: boolean;
   rule: WatchRuleRecord;
@@ -330,7 +329,7 @@ export function listWatchRuleCatalog(): WatchRuleCatalogItem[] {
   }));
 }
 
-export function getWatchRuleCatalogItem(ruleType: string): WatchRuleCatalogItem | null {
+ function getWatchRuleCatalogItem(ruleType: string): WatchRuleCatalogItem | null {
   return WATCH_RULE_CATALOG.find((item) => item.key === ruleType) ?? null;
 }
 
@@ -389,20 +388,7 @@ export async function createWatchRule(input: CreateWatchRuleInput): Promise<Watc
   return deserializeWatchRule(inserted[0]);
 }
 
-/** Insert a previously validated rule into the caller's SQLite transaction. */
-export function insertValidatedWatchRule(input: CreateWatchRuleInput, normalized: NonNullable<WatchRuleValidationResult["normalized"]>, now = new Date().toISOString()): void {
-  sqlite.prepare(
-    "INSERT INTO alert_rules (user_id,instance_id,stock_code,stock_name,indicator_key,condition,params,schedule,dedupe_policy,severity,relation_to_plan,enabled,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-  ).run(
-    normalized.userId, normalized.instanceId, normalized.stockCode, normalized.stockName,
-    RULE_TYPE_TO_INDICATOR_KEY[normalized.ruleType], ruleTypeCondition(normalized.ruleType),
-    JSON.stringify({ ...normalized.params, ruleType: normalized.ruleType, targetScope: normalized.targetScope, notification: normalized.notification, source: input.source ?? { kind: "service_api" } }),
-    scheduleForRule(), JSON.stringify(normalized.cooldown), severityFromPriority(normalized.notification.priority),
-    WATCH_RULE_RELATION, normalized.enabled ? 1 : 0, now, now,
-  );
-}
-
-export interface WatchRuleUpdateValidation {
+ interface WatchRuleUpdateValidation {
   ok: boolean;
   errors: string[];
   /** 规则存在时始终返回，供调用方展示现状。 */

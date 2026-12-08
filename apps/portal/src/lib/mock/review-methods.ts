@@ -1,9 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { statusSummary, toReviewResultItems } from "../review-view";
 
-import type {
-  ReviewMethodContract, ReviewPreset, ReviewMethodGetResult, ReviewMethodSummary, ReviewResultItem, ReviewResultView, ReviewSeries,
-} from "@/lib/protocol";
+import type { ReviewMethodContract, ReviewPreset, ReviewMethodGetResult, ReviewMethodSummary, ReviewResultView, ReviewSeries } from "@/lib/protocol";
 
 /**
  * 复盘方法的 mock 数据（T-837）。默认是一份内置的确定性样例；

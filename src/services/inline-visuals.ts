@@ -15,7 +15,7 @@ export interface InlineSvgVisual {
   svg: string;
 }
 
-export interface InlineVisualExtraction {
+ interface InlineVisualExtraction {
   text: string;
   visuals: InlineSvgVisual[];
 }

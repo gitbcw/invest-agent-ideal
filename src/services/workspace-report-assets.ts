@@ -14,7 +14,7 @@ const MIME_TYPES: Record<string, string> = {
 };
 const MAX_REPORT_ASSET_BYTES = 15 * 1024 * 1024;
 
-export type WorkspaceReportAsset = {
+ type WorkspaceReportAsset = {
   fileName: string;
   mimeType: string;
   sizeBytes: number;

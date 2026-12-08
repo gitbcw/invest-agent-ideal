@@ -110,7 +110,7 @@ export function isAshareTradingTime(date = new Date()): boolean {
   return (timeNum >= 930 && timeNum <= 1130) || (timeNum >= 1300 && timeNum <= 1500);
 }
 
-export type AshareMarketSession =
+ type AshareMarketSession =
   | "closed"
   | "pre_market"
   | "morning"
@@ -118,7 +118,7 @@ export type AshareMarketSession =
   | "afternoon"
   | "post_market";
 
-export interface AshareCalendarReport {
+ interface AshareCalendarReport {
   market: "CN_A_SHARE";
   dateKey: string;
   timezone: "Asia/Shanghai";
@@ -134,7 +134,7 @@ export interface AshareCalendarReport {
   };
 }
 
-export function ashareMarketSession(date = new Date()): AshareMarketSession {
+ function ashareMarketSession(date = new Date()): AshareMarketSession {
   const bj = beijingNow(date);
   const timeNum = bj.getHours() * 100 + bj.getMinutes();
   if (!isAshareTradingDay(date)) return "closed";
@@ -145,7 +145,7 @@ export function ashareMarketSession(date = new Date()): AshareMarketSession {
   return "post_market";
 }
 
-export function previousAshareTradingDay(date = new Date()): string | null {
+ function previousAshareTradingDay(date = new Date()): string | null {
   return findAshareTradingDay(date, -1);
 }
 

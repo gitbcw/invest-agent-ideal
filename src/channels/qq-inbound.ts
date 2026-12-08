@@ -46,7 +46,7 @@ export function setQqInboundAgentForTests(next: RuntimeAgent): void {
   agent = next;
 }
 
-export function qqConversationId(instanceId: string): string {
+ function qqConversationId(instanceId: string): string {
   return `qq-${instanceId}`;
 }
 

@@ -4,7 +4,7 @@ import { createSandboxToken, sandboxContextFromUserContext, type SandboxContext 
 import type { UserContext } from "../lib/user-context.js";
 import { buildMobilePrompt, compactDailyReviewContext, type CompactDailyReviewContext } from "./mobile-prompt.js";
 
-export interface BuiltPromptContext {
+ interface BuiltPromptContext {
   promptText: string;
   sandboxContext: SandboxContext;
   sandboxToken: string;

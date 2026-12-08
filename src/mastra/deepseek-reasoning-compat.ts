@@ -94,7 +94,7 @@ interface DeepseekWireBody {
  * HTTP 出站前的最后一道兼容门。携带 tools 时覆盖所有 assistant；无 tools 时
  * 仅维持带 tool_calls 的历史兼容。已有 reasoning_content 与非 DeepSeek 请求不改写。
  */
-export function ensureDeepseekReasoningContentOnWire(body: unknown): DeepseekWireBody | undefined {
+ function ensureDeepseekReasoningContentOnWire(body: unknown): DeepseekWireBody | undefined {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return undefined;
   const request = body as DeepseekWireBody;
   if (typeof request.model !== "string" || !request.model.toLowerCase().includes("deepseek")) return undefined;

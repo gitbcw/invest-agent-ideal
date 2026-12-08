@@ -25,7 +25,7 @@ import { BacktestError } from "./backtest-errors.js";
 
 export { BacktestError, isBacktestError } from "./backtest-errors.js";
 export { QSSE_SCHEMA_VERSION as BACKTEST_PROTOCOL_SCHEMA_VERSION };
-export const BACKTEST_ENGINE = QSSE_ENGINE_ID;
+ const BACKTEST_ENGINE = QSSE_ENGINE_ID;
 
 export interface BacktestScope {
   userId: string;
@@ -60,7 +60,7 @@ export interface BacktestProtocolRecord {
 }
 
 /** 冻结后的协议：canonical = { ...协议, definition }，出站时拆成 QSSE 的 protocol 与 definition。 */
-export interface CanonicalProtocol extends QsseProtocol {
+ interface CanonicalProtocol extends QsseProtocol {
   definition: QsseDefinition;
 }
 
@@ -95,7 +95,7 @@ const RUNTIME_FIELDS = [
   "client_request_id", "replay_of_run_id", "provenance", "confirmationId", "confirmedByUser",
 ];
 
-export interface NormalizedProtocolDraft {
+ interface NormalizedProtocolDraft {
   protocol: QsseProtocol;
   definition: QsseDefinition;
   canonical: CanonicalProtocol;
@@ -103,7 +103,7 @@ export interface NormalizedProtocolDraft {
 }
 
 /** 规范化模型给出的协议草案；策略版本身份由服务端填入，模型给的必须一致。 */
-export function normalizeProtocolDraft(input: unknown, version: { strategyId: string; versionId: string }): NormalizedProtocolDraft {
+ function normalizeProtocolDraft(input: unknown, version: { strategyId: string; versionId: string }): NormalizedProtocolDraft {
   if (!isRecord(input)) {
     throw new BacktestError("BACKTEST_PROTOCOL_REQUIRED", "protocol must be an object compiled from the selected strategy version");
   }

@@ -1,16 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpCircle, Check, FlaskConical, Loader2, MessageCircle, Package, Pencil, Plus, Power, PowerOff, RefreshCw, Trash2, X } from "lucide-react";
-import type { CatalogSkillCardView, InstalledSkillCardView, SkillDetailView } from "@/lib/workspace-api";
-import { WorkspaceRequestError, editSkill, enableSkill, getSkill, installSkill, listInstalledSkills, listSkillCatalog, setSkillStatus, uninstallSkill } from "./api";
+import { ArrowUpCircle, FlaskConical, Loader2, MessageCircle, Package, Plus, Power, PowerOff, RefreshCw, Trash2, X } from "lucide-react";
+import type { CatalogSkillCardView, InstalledSkillCardView } from "@/lib/workspace-api";
+import { WorkspaceRequestError, installSkill, listInstalledSkills, listSkillCatalog, setSkillStatus, uninstallSkill } from "./api";
 import { useAppNavigate } from "@/lib/app-navigation";
 import { semanticContextChatUrl } from "@/lib/semantic-context";
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  return value.replace("T", " ").slice(0, 16);
-}
 
 const PRESET_SKILL_NAMES: Record<string, string> = {
   "strategy-simulation": "量化策略模拟",
@@ -128,11 +123,6 @@ export function SkillsPanel() {
       setCatalogLoading(false);
     }
   }, []);
-
-  const openCatalog = () => {
-    setCatalogOpen(true);
-    void loadCatalog();
-  };
 
   const actOnSkill = async (skill: InstalledSkillCardView, action: () => Promise<unknown>, doneMessage: string) => {
     setBusySkillId(skill.skillId);
@@ -486,194 +476,6 @@ function SkillInfoDialog({
               </>
             ) : null}
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SkillDetail({ skillId, onBack, onNotice }: { skillId: string; onBack: () => void; onNotice: (message: string) => void }) {
-  const [detail, setDetail] = useState<SkillDetailView | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [editText, setEditText] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getSkill(skillId);
-      setDetail(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "加载失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [skillId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (loading && !detail) return <div className="flex items-center gap-2 px-2 py-8 text-sm text-[#7a827c]"><Loader2 size={16} className="animate-spin" />加载技能说明…</div>;
-  if (!detail) return <div className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error || "技能不存在"}</div>;
-  const { skill, versions, installations, taskUsage, relatedMethodIds, content } = detail;
-
-  const act = async (key: string, action: () => Promise<unknown>, doneMessage: string) => {
-    setBusy(key);
-    setError(null);
-    try {
-      await action();
-      onNotice(doneMessage);
-      await load();
-    } catch (e) {
-      setError(e instanceof WorkspaceRequestError ? `${e.message}（${e.code}）` : "操作失败");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <button type="button" className="btn-secondary px-2 py-1.5 text-xs" onClick={onBack}><ArrowLeft size={15} />返回</button>
-          <h2 className="truncate text-base font-semibold">{displaySkillName(skill)}</h2>
-          {skill.installation ? <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-800">已启用</span> : <span className="rounded bg-[#eceae4] px-1.5 py-0.5 text-[11px] text-[#7a827c]">未启用</span>}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => { setEditing(true); setEditText(content?.text ?? ""); }}><Pencil size={15} />调整技能说明</button>
-          {skill.pendingDraft ? (
-            <button
-              type="button"
-              className="btn-secondary px-2.5 py-1.5 text-xs"
-              disabled={busy === "enable"}
-              onClick={() => void act("enable", () => enableSkill(skill.skillId, skill.pendingDraft!.versionId), `已启用 v${skill.pendingDraft!.versionNumber}`)}
-            >
-              {busy === "enable" ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}确认并启用新说明
-            </button>
-          ) : null}
-          {skill.installation ? (
-            <button
-              type="button"
-              className="btn-secondary px-2.5 py-1.5 text-xs text-red-700"
-              disabled={busy === "uninstall" || skill.taskBindingCount > 0}
-              title={skill.taskBindingCount > 0 ? `有 ${skill.taskBindingCount} 个任务引用此技能；请先调整任务依赖` : "删除当前助手的技能"}
-              onClick={() => void act("uninstall", () => uninstallSkill(skill.skillId), "已删除；助手运行将不再使用该技能")}
-            >
-              {busy === "uninstall" ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}删除
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-primary px-2.5 py-1.5 text-xs"
-              disabled={busy === "install"}
-              onClick={() => void act("install", () => installSkill(skill.skillId, skill.availableUpgrade ? { releaseId: skill.availableUpgrade.releaseId ?? undefined, versionId: skill.availableUpgrade.versionId } : {}), "已启用当前版本")}
-            >
-              {busy === "install" ? <Loader2 size={15} className="animate-spin" /> : null}启用
-            </button>
-          )}
-        </div>
-      </div>
-      {error ? (
-        <div className="flex items-center justify-between border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="关闭错误"><X size={15} /></button>
-        </div>
-      ) : null}
-
-      <section className="rounded-xl border border-[#d9e5db] bg-[#f7fbf7] p-5">
-        <h3 className="text-sm font-semibold text-[#304936]">这个技能能帮你做什么</h3>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#3c443e]">{skill.description || "当前还没有补充说明。你可以在对话中告诉助手希望长期采用的做法，再由助手整理成技能草案。"}</p>
-        <div className="mt-4 grid gap-3 border-t border-[#dce7dd] pt-4 sm:grid-cols-3">
-          <div><p className="text-[11px] font-medium text-[#718078]">什么时候使用</p><p className="mt-1 text-xs leading-5 text-[#59655c]">助手会根据你的问题和任务场景自动判断。</p></div>
-          <div><p className="text-[11px] font-medium text-[#718078]">当前状态</p><p className="mt-1 text-xs leading-5 text-[#59655c]">{skill.installation ? (skill.status === "disabled" ? "已禁用，不参与当前运行" : "已启用，可在适用场景中使用") : "未安装，不参与当前运行"}</p></div>
-          <div><p className="text-[11px] font-medium text-[#718078]">运行影响</p><p className="mt-1 text-xs leading-5 text-[#59655c]">技能只提供处理规则；具体资料和结果仍由任务与会话决定。</p></div>
-        </div>
-      </section>
-
-      {editing ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-[#dfe3df] bg-white p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">调整技能说明</h3>
-            <span className="text-[11px] text-amber-700">保存后先进入待确认状态；确认启用后才会影响助手。</span>
-          </div>
-          <textarea className="input min-h-[300px] font-mono text-xs" value={editText} onChange={(e) => setEditText(e.target.value)} />
-          <div className="flex justify-end gap-2">
-            <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setEditing(false)}>取消</button>
-            <button
-              type="button"
-              className="btn-primary px-3 py-1.5 text-xs"
-              disabled={busy === "save" || !editText.trim()}
-              onClick={() => void act("save", async () => editSkill(skill.skillId, { text: editText }), "新草稿版本已保存").then(() => setEditing(false))}
-            >
-              {busy === "save" ? <Loader2 size={15} className="animate-spin" /> : null}保存待确认说明
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="rounded-lg border border-[#dfe3df] bg-white p-4">
-        <h3 className="mb-2 text-sm font-semibold">变更记录（{versions.length}）</h3>
-        <div className="flex flex-col divide-y divide-[#eceeeb]">
-          {versions.length === 0 ? <p className="py-3 text-xs text-[#7a827c]">暂无版本。</p> : null}
-          {versions.map((version) => {
-            const isCurrent = version.versionId === skill.currentVersionId;
-            return (
-              <div key={version.versionId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">第 {version.versionNumber} 次调整</span>
-                  <span className={version.status === "approved" ? "rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800" : version.status === "draft" ? "rounded bg-amber-100 px-1.5 py-0.5 text-amber-800" : "rounded bg-[#eceae4] px-1.5 py-0.5 text-[#7a827c]"}>
-                    {version.status === "approved" ? (isCurrent ? "当前生效" : "已确认") : version.status === "draft" ? "待确认" : "已被替代"}
-                  </span>
-                  <span className="text-[#7a827c]">{formatDate(version.createdAt)}</span>
-                </div>
-                {version.status === "draft" ? (
-                  <button type="button" className="btn-secondary px-2 py-1 text-[11px]" disabled={busy === `enable:${version.versionId}`} onClick={() => void act(`enable:${version.versionId}`, () => enableSkill(skill.skillId, version.versionId), `已启用 v${version.versionNumber}`)}>
-                    <Check size={13} />启用
-                  </button>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-[#dfe3df] bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">使用范围（{installations.length}）</h3>
-          {installations.length === 0 ? <p className="text-xs text-[#7a827c]">未安装。</p> : (
-            <ul className="flex flex-col gap-1 text-xs">
-              {installations.map((installation) => (
-                <li key={installation.installationId} className="flex justify-between gap-2">
-                  <span className="truncate">{installation.agentName}</span>
-                    <span className="shrink-0 text-[#7a827c]">当前使用</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="rounded-lg border border-[#dfe3df] bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">适用任务（{taskUsage.length}）</h3>
-          {taskUsage.length === 0 ? <p className="text-xs text-[#7a827c]">暂无任务依赖。</p> : (
-            <ul className="flex flex-col gap-1 text-xs">
-              {taskUsage.map((usage) => (
-                <li key={usage.taskId}><a className="truncate text-[#52705f] hover:underline" href={`/automations/${encodeURIComponent(usage.taskId)}`}>{usage.taskName || usage.taskId}</a></li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="rounded-lg border border-[#dfe3df] bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">关联方法（{relatedMethodIds.length}）</h3>
-          {relatedMethodIds.length === 0 ? <p className="text-xs text-[#7a827c]">暂无关联方法。</p> : (
-            <ul className="flex flex-col gap-1 text-xs">
-              {relatedMethodIds.map((method) => (
-                <li key={method.methodId}><span className="truncate">{method.name}</span></li>
-              ))}
-            </ul>
-          )}
         </div>
       </div>
     </div>

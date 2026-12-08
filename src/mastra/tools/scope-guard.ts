@@ -11,12 +11,12 @@ export type MastraToolContext = ServiceToolContext & {
   mcpAllowedTools?: string[];
 };
 
-export interface ScopeGuardDecision {
+ interface ScopeGuardDecision {
   allowed: boolean;
   reason?: string;
 }
 
-export function resolveAllowedTools(context: MastraToolContext): Set<string> | undefined {
+ function resolveAllowedTools(context: MastraToolContext): Set<string> | undefined {
   if (context.taskType && isScheduledTaskType(context.taskType)) {
     return new Set(resolveScheduledServiceGrant(context.taskType));
   }
@@ -26,7 +26,7 @@ export function resolveAllowedTools(context: MastraToolContext): Set<string> | u
   return undefined;
 }
 
-export function isCompleteToolContext(context: unknown): context is MastraToolContext {
+ function isCompleteToolContext(context: unknown): context is MastraToolContext {
   if (!context || typeof context !== "object") return false;
   const candidate = context as Partial<MastraToolContext>;
   return typeof candidate.userId === "string" && candidate.userId.trim().length > 0

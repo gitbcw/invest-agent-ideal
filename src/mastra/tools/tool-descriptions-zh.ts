@@ -1,5 +1,5 @@
 /** Agent-facing Chinese descriptions. Protocol ids and field names stay unchanged. */
-export const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
+ const TOOL_DESCRIPTIONS_ZH: Record<string, string> = {
   "file.parse": "将用户上传的 PDF、Word、PPT、Excel、CSV 或图片解析为 Markdown。使用附件上下文中的 attachment_id；不可用时说明解析服务缺失。",
   "research.news_search": "按关键词搜索公开财经新闻。返回发布方、时间、链接、抓取时间、证据等级和警告；新闻只能作为辅助证据，不能补造行情或财务事实。",
   "research.web_search": "搜索公开网页以发现证据来源。优先打开相关结果核验；动态行情、财务数字和公司披露仍需结构化或页面级证据。",

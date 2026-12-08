@@ -5,16 +5,13 @@ import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { planBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
-import { WorkspaceStore, type RiskLevel } from "../lib/workspace-store.js";
-import { MastraUserPreferenceStore } from "../services/user-preferences.js";
-import { DEFAULT_PROJECT_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
-import { beijingNow, isBeijingTradingDay } from "../lib/schedules-loader.js";
+import { type RiskLevel } from "../lib/workspace-store.js";
 import { beijingDateKey } from "../lib/market-calendar.js";
 import { isActiveWatchRule, listWatchRules, dryRunWatchRule, type WatchRuleRecord } from "../services/watch-rules.js";
 import { getRulePrices } from "../services/rule-price-facts.js";
 
 /** 巡检结果 */
-export interface AlertItem {
+ interface AlertItem {
   stockCode: string;
   stockName: string;
   type: "price" | "volume" | "indicator";
@@ -471,127 +468,18 @@ function usesStateDedupe(item: AlertItem) {
 }
 
 /** 默认冷却 120 分钟；规则显式 cooldown 优先。 */
-export function normalizeAlertDedupe(value: Record<string, unknown>): AlertItem["dedupe"] {
+ function normalizeAlertDedupe(value: Record<string, unknown>): AlertItem["dedupe"] {
   const minutes = Number(value.minutes ?? value.cooldownMinutes ?? 120);
   return {
     mode: value.mode === "state" ? "state" : "cooldown",
     minutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 120,
   };
 }
-
-// ============ 信号优先级解析(WP3a 2026-06-21) ============
-//
-// 设计要点:
-//   - signalKey 形如 "<code>:<suffix>" 或 "<code>:<suffix>:<param>",优先级由 suffix 决定
-//   - suffix 可能是单段(stop-loss)、双段(price:up)、或带参数前缀(target-price:12.5)
-//   - 查表顺序:精确 suffix → 前缀(去掉末段冒号后) → 默认值
-//   - 价格异动达到 escalation 阈值时,suffix 自动加 ":extreme"
-
-const HARDWIRED_PRIORITY_MAP: Record<string, RiskLevel> = {
-  "stop-loss": "P0",
-  "break-support": "P0",
-  "breakout-with-volume": "P0",
-  "target-price": "P0",
-  "support-price": "P0",
-  "price:up:extreme": "P0",
-  "price:down:extreme": "P0",
-  "near-support": "P1",
-  "near-resistance": "P1",
-  "near-target": "P1",
-  "capital-flow-main": "P1",
-  "capital-flow-super-large": "P1",
-  "vol-price-div": "P1",
-  "price:up": "P1",
-  "price:down": "P1",
-  "ma-breakout-above": "P1",
-  "ma-breakout-below": "P1",
-  "macd-golden-cross": "P1",
-  "macd-death-cross": "P1",
-  "kdj-oversold": "P2",
-  "kdj-overbought": "P2",
-  "watch-rule:macd-cross": "P1",
-  "watch-rule:kdj-cross": "P2",
-  "watch-rule:rsi-threshold": "P2",
-  "watch-rule:boll-break": "P1",
-  "watch-rule:wr-threshold": "P2",
-  "watch-rule:volume-ratio": "P1",
-  "composite": "P1",
-  "script": "P2",
-};
-
-const HARDWIRED_ESCALATION_THRESHOLD = 5;
 const PRIORITY_TO_SEVERITY: Record<RiskLevel, "high" | "medium" | "low"> = {
   P0: "high",
   P1: "medium",
   P2: "low",
 };
-
-interface PriorityConfig {
-  overrides: Record<string, RiskLevel>;
-  defaultPriority: RiskLevel;
-  escalationThreshold: number;
-}
-
-// 信号优先级是 service-owned 产品常量（D19，2026-08-14）：原 workspace
-// risk_taxonomy.yaml 读取路径在 mastra 模式下恒走硬编码默认值，属死路径，
-// 已删除；调整优先级映射时直接修改本文件常量。
-const SERVICE_PRIORITY_CONFIG: PriorityConfig = {
-  overrides: HARDWIRED_PRIORITY_MAP,
-  defaultPriority: "P2",
-  escalationThreshold: HARDWIRED_ESCALATION_THRESHOLD,
-};
-
-let cachedPriorityConfig: PriorityConfig | null = null;
-
-async function loadPriorityConfig(): Promise<PriorityConfig> {
-  cachedPriorityConfig ??= SERVICE_PRIORITY_CONFIG;
-  return cachedPriorityConfig;
-}
-
-/**
- * 从 signalKey 解析出用于查表的 suffix。
- * 例如 "600519:price:up" → "price:up","600519:target-price:12.5" → "target-price:12.5"。
- */
-function suffixFromSignalKey(signalKey: string): string {
-  const idx = signalKey.indexOf(":");
-  return idx >= 0 ? signalKey.slice(idx + 1) : signalKey;
-}
-
-/**
- * 查 overrides 表,支持精确匹配 + 前缀匹配(去掉末段冒号后)。
- */
-function lookupPriority(
-  suffix: string,
-  cfg: PriorityConfig
-): RiskLevel {
-  if (cfg.overrides[suffix]) return cfg.overrides[suffix];
-  const lastColon = suffix.lastIndexOf(":");
-  if (lastColon > 0) {
-    const prefix = suffix.slice(0, lastColon);
-    if (cfg.overrides[prefix]) return cfg.overrides[prefix];
-  }
-  return cfg.defaultPriority;
-}
-
-/**
- * 同步计算一条信号的 priority。调用方需先 await loadPriorityConfig() 拿到 cfg。
- * absChangePercent 仅对 price:up / price:down 有效,达到阈值时升级到 :extreme。
- */
-function resolvePrioritySync(
-  signalKey: string,
-  cfg: PriorityConfig,
-  absChangePercent?: number
-): RiskLevel {
-  let suffix = suffixFromSignalKey(signalKey);
-  if (
-    absChangePercent !== undefined &&
-    (suffix === "price:up" || suffix === "price:down") &&
-    absChangePercent >= cfg.escalationThreshold
-  ) {
-    suffix = `${suffix}:extreme`;
-  }
-  return lookupPriority(suffix, cfg);
-}
 
 /** priority 反推 severity,兼容数据库列。 */
 function severityFromPriority(p: RiskLevel): "high" | "medium" | "low" {

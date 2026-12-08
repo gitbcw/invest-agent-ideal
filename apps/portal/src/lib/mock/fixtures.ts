@@ -11,7 +11,6 @@ import type {
 
 const NOW = Date.now();
 const day = 86_400_000;
-const isoNow = new Date(NOW).toISOString();
 const isoMinus = (deltaMs: number) => new Date(NOW - deltaMs).toISOString();
 
 function mkMessage(input: {

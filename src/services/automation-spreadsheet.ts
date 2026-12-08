@@ -2,14 +2,14 @@ import ExcelJS from "exceljs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export type AutomationSpreadsheetExtension = ".csv" | ".xlsx";
+ type AutomationSpreadsheetExtension = ".csv" | ".xlsx";
 
 /**
  * Small, deterministic workbook facts injected into a generic automation
  * prompt.  Do not include arbitrary rows here: the model only needs the
  * schema and the current dedupe marker to produce an appendRows envelope.
  */
-export interface AutomationSpreadsheetSheetSummary {
+ interface AutomationSpreadsheetSheetSummary {
   name: string;
   headerRow: number;
   headers: unknown[];
@@ -23,7 +23,7 @@ export interface AutomationSpreadsheetInspection {
   sheets: AutomationSpreadsheetSheetSummary[];
 }
 
-export class AutomationSpreadsheetValidationError extends Error {
+ class AutomationSpreadsheetValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AutomationSpreadsheetValidationError";
@@ -34,7 +34,7 @@ export class AutomationSpreadsheetValidationError extends Error {
  * Structured sheet changes accepted by both the staged ACP helper script and
  * the in-process spreadsheet.transform service tool. Data only — never code.
  */
-export interface AutomationSheetChanges {
+ interface AutomationSheetChanges {
   createSheets?: Array<{ name?: string }>;
   renameSheets?: Array<{ sheet?: string; name?: string }>;
   setCells?: Array<{
@@ -59,7 +59,7 @@ function argbColor(value: unknown): { argb: string } {
 /** Compact expected-shape cheat sheet embedded in validation errors so the
  * calling agent can self-correct in one retry instead of guessing (the
  * 2026-08-19 mg industry-review loss came from blind parameter guessing). */
-export const SHEET_OPERATION_SHAPES: Record<string, string> = {
+ const SHEET_OPERATION_SHAPES: Record<string, string> = {
   createSheets: '{name:"新工作表名"}',
   renameSheets: '{sheet:"旧工作表名", name:"新工作表名"}',
   setCells: '{sheet:"工作表名", row:2, column:3, value:"单元格值"}（row/column 是从 1 开始的整数）',
@@ -225,7 +225,7 @@ export async function transformXlsxBytes(bytes: Uint8Array, changes: AutomationS
   return output;
 }
 
-export type AppendRowsOutcome =
+ type AppendRowsOutcome =
   | { kind: "appended"; bytes: Buffer; sheetName: string; appendedRows: number }
   | { kind: "skipped"; sheetName: string; matchedRow: number };
 

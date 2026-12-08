@@ -5,17 +5,17 @@ import path from "node:path";
 import { recordFileLifecycleEvent } from "../services/file-lifecycle-audit.js";
 import type { MastraBindings, MastraWorkspaceLike } from "./bindings.js";
 
-export interface MastraWorkspaceScope {
+ interface MastraWorkspaceScope {
   userId: string;
   projectId: string;
   instanceId: string;
 }
 
-export interface RegisteredMastraProject extends MastraWorkspaceScope {
+ interface RegisteredMastraProject extends MastraWorkspaceScope {
   projectRoot: string;
 }
 
-export interface MastraProjectManifest extends MastraWorkspaceScope {
+ interface MastraProjectManifest extends MastraWorkspaceScope {
   schemaVersion: 1;
   projectIdDigest: string;
   createdAt: string;

@@ -1,6 +1,6 @@
 /** Shared execution timing and error semantics for foreground and background work. */
 
-export type TaskErrorCategory =
+ type TaskErrorCategory =
   | "transient"
   | "timeout"
   | "dependency_unavailable"
@@ -19,14 +19,10 @@ export interface TaskErrorInfo {
   internalReason: string;
 }
 
-export interface TaskTiming {
+ interface TaskTiming {
   acceptedAt: string;
   responseDeadlineAt: string;
   executionDeadlineAt: string;
-}
-
-export function retryableExecutionResponse(response: { data?: Record<string, unknown> } | null | undefined): boolean {
-  return response?.data?.executionStatus === "failed" && response.data.executionRetryable === true;
 }
 
 export function executionResponseError(response: { data?: Record<string, unknown> } | null | undefined): TaskErrorInfo | null {
@@ -51,7 +47,7 @@ export function executionResponseError(response: { data?: Record<string, unknown
 }
 
 const DEFAULT_RESPONSE_BUDGET_MS = 15_000;
-export const DEFAULT_EXECUTION_BUDGET_MS = 20 * 60_000;
+ const DEFAULT_EXECUTION_BUDGET_MS = 20 * 60_000;
 
 export async function executeWithRetryPolicy<T>(
   operation: () => Promise<T>,

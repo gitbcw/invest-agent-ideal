@@ -19,10 +19,10 @@ import { config } from "../lib/config.js";
 import { logger } from "../lib/logger.js";
 import { beijingDateKey } from "../lib/market-calendar.js";
 
-export type RuntimeDataProvider = "eastmoney" | "web";
+ type RuntimeDataProvider = "eastmoney" | "web";
 export type MarketDataProvider = RuntimeDataProvider;
-export type MarketDataConfidence = "high" | "medium" | "low";
-export type EvidenceLevel = "primary_fact" | "secondary_evidence" | "signal" | "operational";
+ type MarketDataConfidence = "high" | "medium" | "low";
+ type EvidenceLevel = "primary_fact" | "secondary_evidence" | "signal" | "operational";
 
 export type ProviderName =
   | "eastmoney_finance_search"
@@ -31,7 +31,7 @@ export type ProviderName =
   | "doubao_web_search"
   | "public_web_page";
 
-export interface ProviderMeta {
+ interface ProviderMeta {
   /** 细粒度 provider 标识,程序内部使用 */
   name: ProviderName;
   /** 粗粒度 provider 标签(给用户/AI 看的 sourceMeta.provider 用) */
@@ -97,13 +97,9 @@ export function getProvider(name: ProviderName): ProviderMeta {
   return meta;
 }
 
-export function listProviders(): ProviderMeta[] {
-  return Object.values(PROVIDERS);
-}
-
 // ============ EndpointStat:进程内调用统计(状态变化驱动落盘) ============
 
-export interface EndpointStat {
+ interface EndpointStat {
   provider: ProviderName;
   runtimeProvider: RuntimeDataProvider;
   endpoint: string;
@@ -160,44 +156,11 @@ export function percentile(values: number[], p: number): number | null {
   return sorted[idx];
 }
 
-/** 同步快照所有 endpoint 的运行状态,给 marketHealth 用。 */
-export function snapshotEndpointStats(): EndpointStat[] {
-  return listProviders().map((meta) => getOrCreateStat(meta));
-}
-
-export async function recordSourceDegraded(
-  provider: ProviderName,
-  userId: string | null,
-  message: string,
-  detail: Record<string, unknown> = {},
-): Promise<void> {
-  const meta = getProvider(provider);
-  const stat = getOrCreateStat(meta);
-  const now = new Date().toISOString();
-  stat.totalCalls += 1;
-  stat.lastStatus = "degraded";
-  stat.lastError = message;
-  await appendTelemetry({
-    id: randomUUID(),
-    type: "source_telemetry_event",
-    provider: meta.name,
-    runtimeProvider: meta.runtimeProvider,
-    endpoint: meta.endpoint,
-    ok: true,
-    latencyMs: 0,
-    error: JSON.stringify({ message, ...detail }).slice(0, 1000),
-    consecutiveFailures: stat.consecutiveFailures,
-    reason: "degraded",
-    userId,
-    created_at: now,
-  });
-}
-
 // ============ Telemetry jsonl 落盘 ============
 
-export type SourceTelemetryReason = "ok" | "failed" | "recovered" | "degraded";
+ type SourceTelemetryReason = "ok" | "failed" | "recovered" | "degraded";
 
-export interface SourceTelemetryRecord {
+ interface SourceTelemetryRecord {
   id: string;
   type: "source_telemetry_event";
   provider: ProviderName;
@@ -256,7 +219,7 @@ export async function readTelemetryByDate(dateKey: string): Promise<SourceTeleme
 // ============ withSourceEvent:埋点 wrapper ============
 
 /** 告警触发阈值:连续失败达到该值时,append 一条 P1 到 workspace alerts 卡片。 */
-export interface AlertSink {
+ interface AlertSink {
   appendAlert(userId: string, event: {
     severity: "P1" | "P2" | "P3";
     provider: ProviderName;

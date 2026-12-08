@@ -5,6 +5,8 @@
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true,
     "esModuleInterop": true,
     "module": "ESNext",
@@ -16,8 +18,6 @@
     "verbatimModuleSyntax": false,
     "forceConsistentCasingInFileNames": true,
     "plugins": [{ "name": "next" }],
-    "ignoreDeprecations": "5.0",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }

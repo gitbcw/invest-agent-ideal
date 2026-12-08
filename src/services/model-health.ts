@@ -11,7 +11,7 @@ import { logger } from "../lib/logger.js";
  * - 思考深度路由与裁判固定用 glm-5.3-flash，该模型停用期间路由不调用裁判。
  */
 
-export interface AutoChainEntry {
+ interface AutoChainEntry {
   model: string;
 }
 
@@ -194,7 +194,7 @@ export function recordModelFeedback(model: string | undefined, input: { ok: bool
   persistSnapshot();
 }
 
-export interface ModelHealthView {
+ interface ModelHealthView {
   model: string;
   healthy: boolean;
   inChain: boolean;
@@ -250,12 +250,12 @@ function p50(events: FeedbackEvent[]): number | null {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-export interface AutoRouteResult {
+ interface AutoRouteResult {
   model: string;
   skipped: Array<{ model: string; reason: ModelHealthView["reason"] | "gpt-probe-required" }>;
 }
 
-export interface GptProbeEligibility {
+ interface GptProbeEligibility {
   eligible: boolean;
   latestProbeAt: number | null;
   latestProbeLatencyMs: number | null;

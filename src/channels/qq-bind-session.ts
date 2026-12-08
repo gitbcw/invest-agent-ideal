@@ -4,14 +4,14 @@ import { logger } from "../lib/logger.js";
 import { clearQqBinding, loadQqBinding, saveQqBinding, type QqBindingScope } from "./qq-binding-store.js";
 import { startQqConnect, type QqConnectCallbacks, type QqConnectOptions } from "./qq-connect.js";
 
-export type QqBindStage = "waiting_scan" | "connected" | "error";
+ type QqBindStage = "waiting_scan" | "connected" | "error";
 
 /**
  * 与 /api/wechat/binding 同一状态形状（bound/stage/message/qrcodeDataUrl）。
  * Portal 面板只在 stage === "waiting_scan" 且有二维码时轮询，所以「刷新中」等
  * 中间态只改 message，不改 stage。
  */
-export interface QqBindState {
+ interface QqBindState {
   bound: boolean;
   stage: QqBindStage | null;
   message: string | null;

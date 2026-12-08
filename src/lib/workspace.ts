@@ -7,13 +7,13 @@ import { logger } from "./logger.js";
 
 const TENANT_FILE = "config/tenant.yaml";
 
-export interface WorkspaceIdentity {
+ interface WorkspaceIdentity {
   tenantId?: string;
   userId: string;
   projectId?: string;
 }
 
-export interface EnsureWorkspaceResult {
+ interface EnsureWorkspaceResult {
   path: string;
   created: boolean;
 }
@@ -23,21 +23,11 @@ export function resolveWorkspacePath(userId: string): string {
   return path.join(config.workspace.root, safe);
 }
 
-/**
- * 只读检查 workspace 是否已就绪(AGENTS.md 存在)。
- * 不创建目录、不复制模板、不写任何文件。
- * 用于 GET 类摘要端点,避免读路径触发 ensureWorkspace 副作用。
- */
-export function workspaceExists(userId: string): boolean {
-  const targetPath = resolveWorkspacePath(userId);
-  return existsSync(path.join(targetPath, "AGENTS.md"));
-}
-
 function legacyWorkspacePath(userId: string): string {
   return path.join(process.cwd(), "workspaces", sanitizeUserId(userId));
 }
 
-export function workspaceTemplatePath(): string {
+ function workspaceTemplatePath(): string {
   return config.workspace.templatePath;
 }
 

@@ -18,11 +18,11 @@ export type ReportAssetMapping = { mappingId: string; reportId: string; title: s
  * bytes. `readPath` is a workspace-relative path and must never be serialized
  * to the Portal client (the client opens entries by `mappingId` only).
  */
-export type ReportAssetMappingRecord = ReportAssetMapping & { readPath: string | null };
+ type ReportAssetMappingRecord = ReportAssetMapping & { readPath: string | null };
 
 type ReportMappingInput = AssetScope & Omit<ReportAssetMapping, "mappingId" | "createdAt"> & { readPath?: string | null };
 
-export function ensureReportAssetMappingTable(): void {
+ function ensureReportAssetMappingTable(): void {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS report_asset_mappings (
     mapping_id TEXT PRIMARY KEY, report_id TEXT NOT NULL, user_id TEXT NOT NULL,
     project_id TEXT NOT NULL, instance_id TEXT NOT NULL, title TEXT NOT NULL,

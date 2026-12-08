@@ -12,9 +12,9 @@ import type { MastraAgentLike } from "./types.js";
 /** T-402 旧工具结果剔除：保留最近 N 个工具步，更早的 tool_use/tool_result 从
  * 模型输入移除（memory/审计不受影响——本架构无 Mastra Memory，历史由调用方
  * 每轮重传）。0 关闭。依据：42 步研究轮的结果滚入是 input 二次方增长主因。 */
-export const DEFAULT_TOOL_HISTORY_STEPS = 6;
+ const DEFAULT_TOOL_HISTORY_STEPS = 6;
 
-export function toolHistorySteps(env: NodeJS.ProcessEnv = process.env): number {
+ function toolHistorySteps(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number.parseInt(env.TOOL_HISTORY_STEPS ?? "", 10);
   return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_TOOL_HISTORY_STEPS;
 }
@@ -95,18 +95,6 @@ export async function createMastraAgent(options: MastraAgentFactoryOptions = {})
   }
   return new bindings.Agent(agentOptions);
 }
-
-/** Create a reusable factory with fixed defaults but no long-lived Agent. */
-export function createMastraAgentFactory(defaults: MastraAgentFactoryOptions = {}): MastraAgentFactory {
-  return (overrides = {}) => createMastraAgent({ ...defaults, ...overrides });
-}
-
-/** Alias used by callers that prefer a shorter factory name. */
-export const mastraAgentFactory = createMastraAgentFactory();
-
-/** Explicit default factory for dependency injection in the turn adapter. */
-export const defaultMastraAgentFactory: MastraAgentFactory = (options = {}) =>
-  createMastraAgent(options);
 
 /** Keep the default loader visible for source-level ESM isolation checks. */
 export { getMastraBindings };

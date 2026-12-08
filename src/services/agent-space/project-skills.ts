@@ -7,7 +7,7 @@ import { assertScopeValid, type UserScope } from "./core.js";
 const SKILL_SLUG = /^[a-z0-9][a-z0-9-_.]{1,120}$/;
 const MAX_SKILL_BYTES = 128 * 1024;
 
-export interface ProjectSkillPreview {
+ interface ProjectSkillPreview {
   slug: string;
   name: string;
   description: string;

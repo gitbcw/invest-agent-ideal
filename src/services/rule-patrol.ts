@@ -10,7 +10,7 @@ import type { AutomationScope } from "./automation-tasks.js";
  * dedicated connector commands for the Portal patrol page.
  */
 
-export interface RulePatrolRunView {
+ interface RulePatrolRunView {
   runId: string;
   status: "running" | "succeeded" | "failed" | "skipped";
   scheduledFor: string;
@@ -23,7 +23,7 @@ export interface RulePatrolRunView {
   createdAt: string;
 }
 
-export interface RulePatrolStatus {
+ interface RulePatrolStatus {
   rulesTotal: number;
   rulesEnabled: number;
   latestRun: RulePatrolRunView | null;
@@ -101,7 +101,7 @@ export function listRulePatrolRuns(scope: AutomationScope, limit = 20): RulePatr
   return rows.map(rowToRunView);
 }
 
-export interface RulePatrolRunNowResult {
+ interface RulePatrolRunNowResult {
   ranAt: string;
   /** Alerts hit by this manual patrol; manual patrols never push. */
   items: Array<{ stockCode: string; stockName: string; message: string; severity: string }>;

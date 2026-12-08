@@ -571,7 +571,6 @@ function normalizeAutomationBatchActionPayload(payload: any) {
   };
 }
 
-
 function isStrictBase64(value: unknown): value is string {
   if (typeof value !== "string" || !value || value.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
   const firstPadding = value.indexOf("=");
@@ -1612,7 +1611,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
     }
     case TYPES.SKILL_COMPARE_VERSIONS: {
       const s = automationScope(scope);
-      const skillId = workspaceString(message.payload, "skillId", { required: true, max: 100 })!;
       const fromVersionId = workspaceString(message.payload, "fromVersionId", { required: true, max: 100 })!;
       const toVersionId = workspaceString(message.payload, "toVersionId", { required: true, max: 100 })!;
       return finish(await agentSpaceCall(message, () => comparePortalSkillVersions(s, fromVersionId, toVersionId)));

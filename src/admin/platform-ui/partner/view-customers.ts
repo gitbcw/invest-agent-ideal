@@ -1,16 +1,4 @@
-// Partner 视图：客户与助手。
-// 数据源：GET /api/platform/partner/customers + /customers/:key/operations
-// 列表 limit=50 游标分页；顶部汇总卡只在前端已拉取的客户上计数，不代表全量。
 
-export const CUSTOMERS_HTML = `
-<section class="view" id="view-customers">
-  <div id="customersSummary"></div>
-  <div class="panel">
-    <div class="panel-head"><h2>客户与助手</h2><span class="sub">只显示运营状态，不含投资明细</span></div>
-    <div class="panel-body" id="partner-customers"><div class="loading">正在读取客户状态...</div></div>
-  </div>
-  <div id="customerDetail" class="detail"></div>
-</section>`;
 
 export const CUSTOMERS_JS = `
 const loadCustomers=async(cursor=null,append=false)=>{

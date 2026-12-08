@@ -3,9 +3,9 @@ import { sqlite } from "../db/index.js";
 /**
  * TRACE 载荷的 90 天滚动清理：只删 automation_tool_payloads（观测数据），不触碰 run/trace 主体记录。
  */
-export const TRACE_PAYLOAD_RETENTION_DAYS_DEFAULT = 90;
+ const TRACE_PAYLOAD_RETENTION_DAYS_DEFAULT = 90;
 
-export function resolveTracePayloadRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
+ function resolveTracePayloadRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number.parseInt(env.TRACE_PAYLOAD_RETENTION_DAYS || "", 10);
   return Number.isInteger(raw) && raw >= 1 ? Math.min(raw, 3650) : TRACE_PAYLOAD_RETENTION_DAYS_DEFAULT;
 }

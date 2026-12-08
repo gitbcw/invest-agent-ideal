@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { channelIdentities, pushJobs, weixinDeliveryAttempts } from "../db/schema.js";
 
-export type WeixinDeliveryReason =
+ type WeixinDeliveryReason =
   | "sent"
   | "no_connected_account"
   | "no_recent_conversation"

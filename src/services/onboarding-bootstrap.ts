@@ -12,9 +12,9 @@ import { createMethod, addMethodVersion, approveMethodVersion } from "./agent-sp
 import { bindMethod } from "./agent-space/agents.js";
 import { commitWorkspaceContent, registerPortalActionAuthorization } from "./agent-space/portal-actions.js";
 
-export type OnboardingStyle = "trend" | "value" | "balanced";
+ type OnboardingStyle = "trend" | "value" | "balanced";
 
-export const ONBOARDING_STYLE_STRATEGIES: Record<OnboardingStyle, { name: string; text: string }> = {
+ const ONBOARDING_STYLE_STRATEGIES: Record<OnboardingStyle, { name: string; text: string }> = {
   trend: {
     name: "趋势跟踪策略（起点）",
     text: [
@@ -82,14 +82,14 @@ function space_approve(scope: { userId: string; projectId: string; instanceId: s
   approveMethodVersion({ scope, methodId, versionId, approvedBy: actor, approvalRef, adopt: true, actor });
 }
 
-export interface BootstrapInvestorProfileInput {
+ interface BootstrapInvestorProfileInput {
   scope: { userId: string; projectId: string; instanceId: string };
   style?: OnboardingStyle | "skip";
   customText?: string;
   actor?: string;
 }
 
-export interface BootstrapInvestorProfileResult {
+ interface BootstrapInvestorProfileResult {
   strategy: { methodId: string; name: string; becamePrimary: boolean } | null;
 }
 

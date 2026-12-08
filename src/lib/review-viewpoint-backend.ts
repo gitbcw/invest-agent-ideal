@@ -10,9 +10,9 @@
 import { sqlite } from "../db/index.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 
-export type ViewpointStatus = "open" | "validated" | "invalidated" | "pending";
+ type ViewpointStatus = "open" | "validated" | "invalidated" | "pending";
 
-export interface ReviewViewpointRecord {
+ interface ReviewViewpointRecord {
   /** 记录 id,mastra 路径为 record_id。 */
   id: string;
   userId: string;
@@ -40,7 +40,7 @@ export interface ReviewViewpointRecord {
 }
 
 /** 业务字段(无 id / 状态字段),供 replaceByDate 接收。 */
-export interface ViewpointDraft {
+ interface ViewpointDraft {
   viewpointId: string;
   view: string;
   reason: string;
@@ -53,7 +53,7 @@ export interface ViewpointDraft {
   confidence?: "unknown" | "low" | "medium" | "high";
 }
 
-export interface ReplaceByDateInput {
+ interface ReplaceByDateInput {
   userId: string;
   instanceId: string;
   sourceDate: string;
@@ -61,7 +61,7 @@ export interface ReplaceByDateInput {
   viewpoints: ViewpointDraft[];
 }
 
-export interface ResolveInput {
+ interface ResolveInput {
   userId: string;
   instanceId: string;
   viewpointId: string;
@@ -71,7 +71,7 @@ export interface ResolveInput {
   resolution?: string | null;
 }
 
-export interface ListOptions {
+ interface ListOptions {
   status?: ViewpointStatus;
   sourceDateFrom?: string;
   sourceDateTo?: string;
@@ -79,7 +79,7 @@ export interface ListOptions {
   limit?: number;
 }
 
-export interface ReviewViewpointBackend {
+ interface ReviewViewpointBackend {
   /** 按 sourceDate 整组替换:删除该 sourceDate 全部记录,再插入 viewpoints。空数组相当于清空当天。 */
   replaceByDate(input: ReplaceByDateInput): Promise<ReviewViewpointRecord[]>;
   /** 按 viewpointId 更新状态。sourceDate 可选精确匹配。 */
@@ -88,7 +88,7 @@ export interface ReviewViewpointBackend {
   list(userId: string, instanceId: string, options: ListOptions): Promise<ReviewViewpointRecord[]>;
 }
 
-export const mastraReviewViewpointBackend: ReviewViewpointBackend = {
+ const mastraReviewViewpointBackend: ReviewViewpointBackend = {
   async replaceByDate(input) {
     const now = new Date().toISOString();
     const projectId = process.env.MASTRA_PROJECT_ID?.trim() || "invest-agent";

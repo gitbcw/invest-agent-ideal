@@ -7,7 +7,7 @@ interface ChangePasswordCardProps {
   mustChange: boolean;
 }
 
-export function ChangePasswordCard({ mustChange }: ChangePasswordCardProps) {
+export function ChangePasswordCard({ mustChange: _mustChange }: ChangePasswordCardProps) {
   const router = useRouter();
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNew] = useState("");

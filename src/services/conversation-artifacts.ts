@@ -27,21 +27,6 @@ import {
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-export const ARTIFACT_PREVIEWABLE_MIME_TYPES = [
-  "image/svg+xml",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "application/pdf",
-  "text/plain",
-  "text/markdown",
-  "text/html",
-  "application/yaml",
-  "application/json",
-  "text/csv",
-  XLSX_MIME,
-] as const;
-
 const EXT_MIME_MAP: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -127,7 +112,7 @@ export const DURABLE_LIBRARY_MAX_BYTES = 1 * 1024 * 1024; // 1,048,576
  * TTL applied to transient AI-generated artifacts (oversized or non-curated).
  * Same 7-day window as user uploads; re-reading does not extend it.
  */
-export const TRANSIENT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+ const TRANSIENT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Curated library directories that backfill scans for existing workspace
@@ -183,7 +168,7 @@ export type ArtifactRetentionClass = "durable_library" | "transient_generated" |
 export type ArtifactVisibility = "library" | "conversation_only" | "hidden";
 export type ArtifactOrigin = "assistant" | "system" | "workspace_backfill" | "legacy";
 
-export interface ArtifactRetentionClassification {
+ interface ArtifactRetentionClassification {
   origin: ArtifactOrigin;
   retentionClass: ArtifactRetentionClass;
   visibility: ArtifactVisibility;
@@ -323,7 +308,7 @@ export class ConversationArtifactError extends Error {
 }
 
 /** Stable service error used when a scheduled review cannot publish its bytes. */
-export class ReviewArtifactPublishError extends Error {
+ class ReviewArtifactPublishError extends Error {
   readonly code = "REVIEW_ARTIFACT_PUBLISH_FAILED" as const;
 
   constructor(cause: unknown) {
@@ -333,7 +318,7 @@ export class ReviewArtifactPublishError extends Error {
   }
 }
 
-export interface PublishArtifactInput {
+ interface PublishArtifactInput {
   userId: string;
   instanceId: string;
   relativePath: string;
@@ -735,7 +720,7 @@ export async function publishConversationArtifact(input: PublishArtifactInput): 
   return record;
 }
 
-export interface PublishServiceOwnedReviewArtifactInput {
+ interface PublishServiceOwnedReviewArtifactInput {
   userId: string;
   instanceId: string;
   projectId: string;
@@ -749,12 +734,12 @@ export interface PublishServiceOwnedReviewArtifactInput {
   title?: string;
 }
 
-export interface PublishServiceOwnedReviewArtifactResult {
+ interface PublishServiceOwnedReviewArtifactResult {
   artifact: ConversationArtifactRecord;
   htmlArtifact?: ConversationArtifactRecord;
 }
 
-export interface ReviewArtifactPublicationLookup {
+ interface ReviewArtifactPublicationLookup {
   userId: string;
   instanceId: string;
   kind: "daily" | "weekly" | "monthly";
@@ -1070,7 +1055,7 @@ export async function publishServiceOwnedReviewArtifact(
   }
 }
 
-export interface ReadArtifactPayload {
+ interface ReadArtifactPayload {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
@@ -1295,7 +1280,7 @@ export type ArtifactLibraryCategory =
   | "memory"
   | "other";
 
-export interface ArtifactLibraryListResult {
+ interface ArtifactLibraryListResult {
   items: ArtifactLibraryItem[];
   nextCursor?: string;
 }

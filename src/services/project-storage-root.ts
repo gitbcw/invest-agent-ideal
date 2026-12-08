@@ -1,4 +1,3 @@
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 
 export class ProjectStorageRootError extends Error {

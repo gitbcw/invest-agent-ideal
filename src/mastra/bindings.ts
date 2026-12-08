@@ -8,17 +8,17 @@
 
 import type { MastraAgentLike } from "./types.js";
 
-export type MastraAgentConstructor = new (options: Record<string, unknown>) => MastraAgentLike;
-export type MastraCreateTool = (options: Record<string, unknown>) => unknown;
-export type MastraWorkspaceConstructor = new (options: Record<string, unknown>) => MastraWorkspaceLike;
-export type MastraLocalFilesystemConstructor = new (options: Record<string, unknown>) => unknown;
-export type MastraRequestContextConstructor = new () => MastraRequestContextLike;
+ type MastraAgentConstructor = new (options: Record<string, unknown>) => MastraAgentLike;
+ type MastraCreateTool = (options: Record<string, unknown>) => unknown;
+ type MastraWorkspaceConstructor = new (options: Record<string, unknown>) => MastraWorkspaceLike;
+ type MastraLocalFilesystemConstructor = new (options: Record<string, unknown>) => unknown;
+ type MastraRequestContextConstructor = new () => MastraRequestContextLike;
 
 export interface MastraWorkspaceLike {
   destroy?: () => Promise<void> | void;
 }
 
-export interface MastraRequestContextLike {
+ interface MastraRequestContextLike {
   set(key: string, value: unknown): void;
   get?(key: string): unknown;
 }
@@ -86,11 +86,6 @@ export async function resolveMastraBindings(provider?: MastraBindingsProvider): 
   if (provider === undefined) return getMastraBindings();
   if (typeof provider === "function") return provider();
   return provider;
-}
-
-/** Test-only cache reset; no production caller uses it. */
-export function resetMastraBindingsForTest(): void {
-  defaultBindingsPromise = undefined;
 }
 
 /** Build a real RequestContext at the ESM boundary, never a plain browser payload. */

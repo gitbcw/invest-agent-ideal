@@ -10,7 +10,7 @@ import { listAttentionItems, type AttentionItemView } from "./attention-items.js
 
 type Scope = { userId: string; projectId: string; instanceId: string };
 
-export interface AutomationTaskDetail {
+ interface AutomationTaskDetail {
   goal: { name: string; description: string | null; frequency: string | null; deliveryMode: string | null };
   dependencies: Array<{
     kind: string;

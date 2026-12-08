@@ -3,8 +3,6 @@ import { db } from "../db/index.js";
 import { sqlite } from "../db/index.js";
 import { externalMcpToolCalls } from "../db/schema.js";
 import { buildExternalRegistrations, isExternalRegistrationActivated } from "../mcp/external-mcp-registrations.js";
-import { resolveExternalHttpServer } from "../mcp/mcp-registry.js";
-
 export type ExternalMcpObserverScope = {
   userId: string;
   projectId: string;
@@ -14,19 +12,19 @@ export type ExternalMcpObserverScope = {
   runId?: string;
 };
 
-export type ExternalMcpToolCallBudget = {
+ type ExternalMcpToolCallBudget = {
   /** Maximum external `tools/call` requests for one ACP turn. */
   maxCalls: number;
   /** Maximum requests with the same server, tool, and canonical arguments. */
   maxIdenticalCalls: number;
 };
 
-export type ExternalMcpToolCallBudgetState = {
+ type ExternalMcpToolCallBudgetState = {
   totalCalls: number;
   identicalCallCounts: Map<string, number>;
 };
 
-export type ExternalMcpToolCallBudgetDecision =
+ type ExternalMcpToolCallBudgetDecision =
   | { allowed: true; totalCalls: number; identicalCalls: number }
   | {
       allowed: false;
@@ -114,13 +112,6 @@ function canonicalizeJson(value: unknown): unknown {
   return value === undefined ? null : value;
 }
 
-export function resolveObservedExternalMcp(serverId: string, env: NodeJS.ProcessEnv = process.env) {
-  const registration = buildExternalRegistrations().find((item) => item.id === serverId);
-  if (!registration || !isExternalRegistrationActivated(registration, env)) return null;
-  const resolved = resolveExternalHttpServer(registration, env);
-  return resolved ? { registration, resolved } : null;
-}
-
 export function observedToolCallFromBody(body: unknown) {
   if (!body || typeof body !== "object") return null;
   const rpc = body as { method?: unknown; id?: unknown; params?: { name?: unknown; arguments?: unknown } };
@@ -162,22 +153,13 @@ export async function recordObservedExternalToolCall(input: {
   });
 }
 
-export function serializedSize(value: unknown): number | undefined {
-  try {
-    const serialized = typeof value === "string" ? value : JSON.stringify(value);
-    return typeof serialized === "string" ? serialized.length : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 // ─── T-243 聚合读取 ────────────────────────────────────────────────
 //
 // observer 一直在写 external_mcp_tool_calls,但此前 src 内零读取 (只写不读)。
 // 下面是面向 Platform UI 的聚合 read API,把采集到的数据接通成可见。
 // 按 server_id + tool_name 分组,给出调用量 / 成功率 / p95 延迟 / 最近错误。
 
-export type ExternalMcpToolStat = {
+ type ExternalMcpToolStat = {
   serverId: string;
   toolName: string;
   totalCalls: number;
@@ -194,7 +176,7 @@ export type ExternalMcpToolStat = {
   latencyP95Ms: number | null;
 };
 
-export type ExternalMcpToolStatSummary = {
+ type ExternalMcpToolStatSummary = {
   updatedAt: string;
   /** 窗口天数 (默认 7)。 */
   days: number;

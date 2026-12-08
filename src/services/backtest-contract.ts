@@ -15,12 +15,12 @@ import { BacktestError } from "./backtest-errors.js";
 
 export const QSSE_SCHEMA_VERSION = "qsse.strategy_backtest.v1" as const;
 export const QSSE_ENGINE_ID = "qsse-qlib" as const;
-export const QSSE_DEGRADATION_CODES = ["qfq_accounting", "approximate_limit", "missing_benchmark"] as const;
-export type QsseDegradationCode = (typeof QSSE_DEGRADATION_CODES)[number];
-export const QSSE_FREQUENCIES = ["day", "week", "month", "year"] as const;
-export type QsseFrequency = (typeof QSSE_FREQUENCIES)[number];
+ const QSSE_DEGRADATION_CODES = ["qfq_accounting", "approximate_limit", "missing_benchmark"] as const;
+ type QsseDegradationCode = (typeof QSSE_DEGRADATION_CODES)[number];
+ const QSSE_FREQUENCIES = ["day", "week", "month", "year"] as const;
+ type QsseFrequency = (typeof QSSE_FREQUENCIES)[number];
 export const QSSE_RUN_TERMINAL_STATUSES = ["succeeded", "degraded", "blocked", "failed"] as const;
-export const QSSE_RUN_STATUSES = ["queued", "preflighting", "running", ...QSSE_RUN_TERMINAL_STATUSES] as const;
+ type QsseRunStatus = "queued" | "preflighting" | "running" | (typeof QSSE_RUN_TERMINAL_STATUSES)[number];
 export const QSSE_RUN_ID_PATTERN = /^sbr_[a-f0-9]{24}$/;
 export const QSSE_SECTION_NAMES = [
   "summary", "orders", "fills", "positions", "nav", "closed_trades", "open_trades",
@@ -38,7 +38,7 @@ export const QSSE_BACKTEST_TOOLS = {
 /** 这四个 QSSE 工具只允许服务层调用：模型直连会绕过 scope、确认与 provenance。 */
 export const QSSE_SERVICE_ONLY_TOOLS: readonly string[] = Object.values(QSSE_BACKTEST_TOOLS);
 
-export interface QsseSelection {
+ interface QsseSelection {
   mode: "top_n" | "target_weight";
   top_n?: number;
   order?: "desc" | "asc";
@@ -47,14 +47,14 @@ export interface QsseSelection {
   frequency?: QsseFrequency;
 }
 
-export interface QsseSignalRule {
+ interface QsseSignalRule {
   rule_key: string;
   expression: string;
   frequency?: QsseFrequency;
   required?: boolean;
 }
 
-export interface QsseExecution {
+ interface QsseExecution {
   signal_time?: "close";
   deal_time?: "next_close";
   trade_unit?: number;
@@ -98,7 +98,7 @@ export interface QsseJudgment {
   unknowns: Array<{ key: string; description: string; blocking: boolean }>;
 }
 
-export interface QssePreflightIssue {
+ interface QssePreflightIssue {
   code: string;
   severity: "blocking" | "degrading" | "info";
   detail: string;
@@ -106,7 +106,7 @@ export interface QssePreflightIssue {
 }
 
 /** QSSE 准入结果，外加一项便捷视图：需要用户明确同意的近似说明。 */
-export interface QssePreflightView {
+ interface QssePreflightView {
   status: "ready" | "degraded" | "blocked";
   issues: QssePreflightIssue[];
   degradations_required: string[];
@@ -119,7 +119,7 @@ export interface QssePreflightView {
 
 export interface QsseRunView {
   run_id: string;
-  status: (typeof QSSE_RUN_STATUSES)[number];
+  status: QsseRunStatus;
   replay_of_run_id?: string | null;
   snapshot_id?: string | null;
   protocol_hash?: string | null;
@@ -132,14 +132,8 @@ export interface QsseRunView {
   finished_at?: string;
 }
 
-export interface QsseRunSubmitResult {
-  ok: true;
-  run: QsseRunView;
-  duplicate: boolean;
-}
-
 /** 运行级账户参数：有默认值，改了只产生新运行。 */
-export interface QsseAccountParams {
+ interface QsseAccountParams {
   initial_cash?: number;
   open_cost?: number;
   close_cost?: number;
@@ -231,7 +225,7 @@ export function validDate(value: unknown, where: string): string {
 }
 
 /** QSSE 侧的执行默认值；冻结协议时写全，确认摘要里列的就是这些。 */
-export const QSSE_EXECUTION_DEFAULTS = { trade_unit: 100, limit_threshold: 0.1, volume_limit: 0.25 } as const;
+ const QSSE_EXECUTION_DEFAULTS = { trade_unit: 100, limit_threshold: 0.1, volume_limit: 0.25 } as const;
 
 /**
  * 规范化协议草案。冻结的协议把执行语义写全（含默认值）：用户确认的摘要列的就是整手、

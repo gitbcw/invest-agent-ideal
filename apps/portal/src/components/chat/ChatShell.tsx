@@ -721,7 +721,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setAttachmentLightbox({ attachmentId, title });
   }, []);
 
-
   const handleSend = useCallback(
     async (text: string, attachments: ComposerAttachment[] = [], contextRefs: ConversationContextRef[] = []): Promise<ComposerSendResult> => {
       if (guidedStart) {
@@ -1121,25 +1120,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       setFatalError((err as Error).message);
     }
   }, [refreshConversations]);
-
-  const handlePinConversation = useCallback(async (conversation: ConversationListItem) => {
-    try {
-      await updateConversation(conversation.conversationId, { pinned: !conversation.pinnedAt });
-      await refreshConversations();
-    } catch (err) {
-      setFatalError((err as Error).message);
-    }
-  }, [refreshConversations]);
-
-  const handleArchiveConversation = useCallback(async (conversation: ConversationListItem) => {
-    try {
-      await updateConversation(conversation.conversationId, { archived: true });
-      if (activeId === conversation.conversationId) handleNewConversation();
-      await refreshConversations();
-    } catch (err) {
-      setFatalError((err as Error).message);
-    }
-  }, [activeId, handleNewConversation, refreshConversations]);
 
   const handleDeleteConversation = useCallback(async (conversation: ConversationListItem) => {
     const confirmed = window.confirm(`确认删除“${conversation.title || "新的对话"}”？删除后将不会在门户中显示。`);

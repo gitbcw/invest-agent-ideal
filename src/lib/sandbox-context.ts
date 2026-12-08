@@ -5,8 +5,8 @@ import path from "node:path";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, type UserContext } from "./user-context.js";
 import { DEFAULT_SANDBOX_PERMISSIONS } from "../platform/project-registry.js";
 
-export type SandboxRole = "admin" | "user" | "system" | "test";
-export type SandboxChannel = "dashboard" | "weixin-mobile" | "scheduler" | "api";
+ type SandboxRole = "admin" | "user" | "system" | "test";
+ type SandboxChannel = "dashboard" | "weixin-mobile" | "scheduler" | "api";
 export type SandboxPermission =
   | "read:self"
   | "write:self"
@@ -170,29 +170,4 @@ export function sandboxContextFromUserContext(
     channelAccountId: userContext.channelAccountId,
     permissions: permissions || [...defaultPermissions],
   };
-}
-
-export function bearerTokenFromHeaders(headers: unknown) {
-  const record = headers && typeof headers === "object" ? headers as Record<string, string | string[] | undefined> : {};
-  const raw = record.authorization || record.Authorization;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  const match = value?.match(/^Bearer\s+(.+)$/i);
-  return match?.[1];
-}
-
-export function sandboxContextFromRequest(
-  request: { headers?: unknown },
-  required: SandboxPermission[] = []
-): SandboxContext {
-  const token = bearerTokenFromHeaders(request.headers);
-  if (!token) {
-    throw new Error("SANDBOX_TOKEN_REQUIRED");
-  }
-  const context = verifySandboxToken(token);
-  for (const permission of required) {
-    if (!context.permissions.includes(permission)) {
-      throw new Error("SANDBOX_PERMISSION_DENIED");
-    }
-  }
-  return context;
 }

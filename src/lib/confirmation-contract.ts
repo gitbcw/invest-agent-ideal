@@ -9,9 +9,9 @@
  * 让草案字段集确定；执行侧的空值裁剪（pruneConfirmationPayload）与别名容错是二道防线。
  */
 
-export type ConfirmationFieldType = "string" | "number" | "boolean" | "array" | "object";
+ type ConfirmationFieldType = "string" | "number" | "boolean" | "array" | "object";
 
-export interface ConfirmationFieldSpec {
+ interface ConfirmationFieldSpec {
   type: ConfirmationFieldType;
   required: boolean;
   /** 错误文案中的字段用途说明。 */
@@ -29,7 +29,7 @@ export interface ConfirmationFieldSpec {
 const STOCK_CODE_PATTERN = { regex: /^\d{6}$/, message: "必须是 6 位数字代码（如 600519），不带 sh/sz 前缀" };
 const STOCK_CODE_LABEL = "6 位股票代码（纯数字，无 sh/sz 前缀）";
 
-export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<string, ConfirmationFieldSpec>>>> = {
+ const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<string, ConfirmationFieldSpec>>>> = {
   // 顶层字段集与 portfolio.apply_changes 的 inputSchema 业务字段一致；持仓项内部字段
   // 的别名归一与未知字段拒绝在 normalizePortfolioHoldingChange（规划层）完成。
   // "至少有一项变更"仍由规划层判定（本表无法表达 any-of）。
@@ -152,7 +152,7 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
   },
 };
 
-export type ConfirmationContractResult = { ok: true } | { ok: false; error: string };
+ type ConfirmationContractResult = { ok: true } | { ok: false; error: string };
 
 const TYPE_NAMES: Record<ConfirmationFieldType, string> = {
   string: "字符串",

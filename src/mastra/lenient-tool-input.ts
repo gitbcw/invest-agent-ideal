@@ -125,7 +125,7 @@ function coerceByZodType(value: unknown, schema: AnyZodSchema): unknown {
 }
 
 /** 按声明 shape 逐字段矫正（嵌套 object 递归一层处理其 shape）。 */
-export function coerceArgsForZodShape(input: unknown, shape: z.ZodRawShape, depth = 0): unknown {
+ function coerceArgsForZodShape(input: unknown, shape: z.ZodRawShape, depth = 0): unknown {
   if (!input || typeof input !== "object" || Array.isArray(input) || depth > 3) return input;
   const out: Record<string, unknown> = { ...(input as Record<string, unknown>) };
   let changed = false;

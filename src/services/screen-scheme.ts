@@ -19,7 +19,7 @@ import { readMethodVersionContent } from "./agent-space/methods.js";
 
 export const SCREEN_TASK_NAME_PREFIX = "选股";
 
-export type ScheduledExternalSessionKind = "scheduled-read" | "scheduled-screen";
+ type ScheduledExternalSessionKind = "scheduled-read" | "scheduled-screen";
 
 export function isScreenTaskName(name: string | null | undefined): boolean {
   return typeof name === "string" && name.trim().startsWith(SCREEN_TASK_NAME_PREFIX);
@@ -43,7 +43,7 @@ export function scheduledExternalSessionKindForTask(input: { taskId?: string | n
 /** 选股参数首行标记，与 Portal 的 apps/portal/src/lib/screen-scheme.ts 保持一致。 */
 export const SCREEN_PARAMS_MARKER = "【选股参数】";
 
-export interface ScreenSchemeHint {
+ interface ScreenSchemeHint {
   scope: string;
   /** 方案指定的策略 id；缺省或为主策略时为空串。 */
   strategyId: string;

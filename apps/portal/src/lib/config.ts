@@ -39,14 +39,6 @@ loadDotEnvIfPresent();
 const DEV_JWT_SECRET = "dev-secret-change-me-please-32-chars-min";
 const DEV_CONNECTOR_TOKEN = "dev-connector-token";
 
-function requiredEnv(key: string, fallback?: string): string {
-  const value = process.env[key] ?? fallback;
-  if (value === undefined || value === "") {
-    throw new Error(`Missing required env: ${key}`);
-  }
-  return value;
-}
-
 function isProductionEnv(): boolean {
   return process.env.NODE_ENV === "production" && process.env.PORTAL_DEV !== "1";
 }

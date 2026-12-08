@@ -85,7 +85,7 @@ function buildSummary(): Record<string, unknown> {
 }
 
 /** BACKTEST_REPORT_GET 的夹具：40 日净值 + 6 个完整交易周期 + 终态摘要。 */
-export function buildMockBacktestReport(artifactId: string): BacktestReportViewResult {
+export function buildMockBacktestReport(_artifactId: string): BacktestReportViewResult {
   return {
     run: {
       runId: MOCK_BACKTEST_RUN_ID,

@@ -6,7 +6,7 @@ import type { UserContext } from "./user-context.js";
 import { DEFAULT_PROJECT_ID } from "./user-context.js";
 import { ensureDefaultProjectForUser, getProjectRuntimeContext } from "../platform/project-registry.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
-import { ensureWorkspace, resolveWorkspacePath } from "./workspace.js";
+import { resolveWorkspacePath } from "./workspace.js";
 
 function suffix(value: string) {
   const normalized = value.trim();
@@ -158,18 +158,6 @@ export async function resolveOrCreateChannelUser(params: {
       : resolveWorkspacePath(userId),
     welcomedAt: null,
   };
-}
-
-export async function markChannelIdentityWelcomed(
-  userId: string,
-  channel: string,
-  externalUserId: string
-): Promise<void> {
-  const now = new Date().toISOString();
-  await db
-    .update(channelIdentities)
-    .set({ welcomedAt: now, updatedAt: now })
-    .where(and(eq(channelIdentities.userId, userId), eq(channelIdentities.channel, channel), eq(channelIdentities.externalUserId, externalUserId)));
 }
 
 async function ensureDefaultInstanceForChannelIdentity(

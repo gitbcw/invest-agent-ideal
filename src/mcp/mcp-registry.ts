@@ -32,13 +32,13 @@ import {
  * envRefs 声明要注入子进程环境的引用名 (envRefs ⊇ requiredEnvRefs 通常成立,
  * 但并非强制:启动专用值可不进 child env)。
  */
-export type McpHttpHeaderRef = {
+ type McpHttpHeaderRef = {
   name: string;
   envRef: string;
   prefix?: string;
 };
 
-export type McpTransport =
+ type McpTransport =
   | {
       kind: "stdio";
       command: string;
@@ -54,9 +54,9 @@ export type McpTransport =
       requiredEnvRefs?: string[];
     };
 
-export type McpTrustClass = "service-scoped" | "external-readonly";
-export type McpOwner = "invest-agent" | "external";
-export type McpSessionKind = "interactive" | "scheduled-read" | "scheduled-screen" | "evaluation";
+ type McpTrustClass = "service-scoped" | "external-readonly";
+ type McpOwner = "invest-agent" | "external";
+ type McpSessionKind = "interactive" | "scheduled-read" | "scheduled-screen" | "evaluation";
 
 /** 声明式激活规则；未声明 activateIf 的外部 server 不激活。 */
 export type McpActivationRule = { kind: "env-any-of"; refs: string[] };
@@ -160,7 +160,7 @@ function interpolateEnv(value: string, env: NodeJS.ProcessEnv): string {
 
 // ─── 校验 ──────────────────────────────────────────────────────────
 
-export class McpRegistryError extends Error {
+ class McpRegistryError extends Error {
   constructor(message: string, readonly code: string) {
     super(message);
     this.name = "McpRegistryError";
@@ -364,7 +364,7 @@ export function resetMcpRegistryForTest(): void {
   globalRegistry = undefined;
 }
 
-export type ResolvedExternalHttpServer = {
+ type ResolvedExternalHttpServer = {
   url: string;
   headers: Array<{ name: string; value: string }>;
 };

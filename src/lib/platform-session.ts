@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-export const PLATFORM_SESSION_COOKIE = "invest_agent_platform_session";
+ const PLATFORM_SESSION_COOKIE = "invest_agent_platform_session";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const sessions = new Map<string, number>();
 

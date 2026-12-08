@@ -19,7 +19,7 @@ import { beijingDateKey, beijingNow, isAshareTradingDay } from "./market-calenda
 
 export { beijingDateKey, beijingNow };
 
-export interface ScheduleEntry {
+ interface ScheduleEntry {
   enabled: boolean;
   auto_run?: boolean;
   default_time?: string;
@@ -66,7 +66,7 @@ const DOW_ABBR: Record<string, number> = {
   sat: 6,
 };
 
-export function emptySchedules(): SchedulesYaml {
+ function emptySchedules(): SchedulesYaml {
   return {};
 }
 

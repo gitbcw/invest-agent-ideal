@@ -15,7 +15,7 @@ const STORE_RAW_REPLY = process.env.AGENT_TRACE_STORE_RAW_REPLY === "true";
 
 type TraceStatus = "success" | "timeout" | "error";
 
-export interface AgentTokenUsage {
+ interface AgentTokenUsage {
   inputTokens?: number;
   outputTokens?: number;
   thoughtTokens?: number;
@@ -30,7 +30,7 @@ export interface AgentTokenUsage {
   raw?: unknown;
 }
 
-export interface AgentTraceInput {
+ interface AgentTraceInput {
   traceId?: string;
   runId?: string;
   taskId?: string;

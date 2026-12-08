@@ -1,12 +1,4 @@
-// Partner 视图：经营总览。
-// 数据源：GET /api/platform/partner/overview
-// 异常区按 affectedCustomers 排序；只含运营状态，不含投资明细。
 
-// 视图 DOM 骨架（服务端拼装，客户端填充 #partner-overview）。
-export const OVERVIEW_HTML = `
-<section class="view active" id="view-overview">
-  <div id="partner-overview"><div class="loading">正在读取运营数据...</div></div>
-</section>`;
 
 // 客户端渲染逻辑字符串，注入页面后由 partner-app 的 loadView('overview') 调用。
 export const OVERVIEW_JS = `

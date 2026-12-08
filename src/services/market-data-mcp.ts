@@ -8,26 +8,26 @@
  * usable=false 等表现形式,绝不抛进巡检主循环。
  */
 
-export type MarketDataMcpErrorCode =
+ type MarketDataMcpErrorCode =
   | "MARKET_DATA_MCP_NOT_CONFIGURED"
   | "MARKET_DATA_MCP_UNAVAILABLE"
   | "MARKET_DATA_MCP_TOOL_ERROR"
   | "MARKET_DATA_MCP_BAD_PAYLOAD";
 
-export class MarketDataMcpError extends Error {
+ class MarketDataMcpError extends Error {
   constructor(readonly code: MarketDataMcpErrorCode, message: string) {
     super(`${code}: ${message}`);
     this.name = "MarketDataMcpError";
   }
 }
 
-export interface McpTableResult {
+ interface McpTableResult {
   columns: string[];
   rows: unknown[][];
   meta: Record<string, unknown>;
 }
 
-export interface McpRealtimeQuote {
+ interface McpRealtimeQuote {
   code: string;
   name: string | null;
   price: number | null;
@@ -38,7 +38,7 @@ export interface McpRealtimeQuote {
   prevClose: number | null;
 }
 
-export interface McpDailyKline {
+ interface McpDailyKline {
   date: string;
   open: number;
   close: number;

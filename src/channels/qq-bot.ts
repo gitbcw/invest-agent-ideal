@@ -11,7 +11,7 @@ export type QqDeliveryResult =
   | { ok: true; reason: "sent"; sentChunks: number }
   | { ok: false; reason: "qq_not_configured" | "qq_api_error"; errorMessage: string; sentChunks: number };
 
-export interface QqBotConfig {
+ interface QqBotConfig {
   appId: string;
   appSecret: string;
   userOpenid: string;

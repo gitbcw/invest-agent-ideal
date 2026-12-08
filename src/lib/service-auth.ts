@@ -62,7 +62,7 @@ export function hasServiceApiAuthorization(headers: Record<string, string | stri
   return hasServiceApiToken(token);
 }
 
-export function hasServiceApiToken(token: string | undefined) {
+ function hasServiceApiToken(token: string | undefined) {
   if (!token || !serviceApiToken) return false;
   const provided = Buffer.from(token);
   const expected = Buffer.from(serviceApiToken);

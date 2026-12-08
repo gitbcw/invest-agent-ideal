@@ -120,10 +120,10 @@ try {
   portalDirectAgentTimeoutMs = safeDirectTimeoutMs;
   validatePortalRuntimeTimeouts(portalDirectAgentTimeoutMs, PORTAL_EXECUTION_BUDGET_MS);
 }
-export const PORTAL_DIRECT_AGENT_TIMEOUT_MS = portalDirectAgentTimeoutMs;
+ const PORTAL_DIRECT_AGENT_TIMEOUT_MS = portalDirectAgentTimeoutMs;
 const AGENT_EVALUATION_CASE_TIMEOUT_MS = Number(process.env.AGENT_EVAL_CASE_TIMEOUT_MS) || 0;
 
-export function validatePortalRuntimeTimeouts(directAgentTimeoutMs: number, executionBudgetMs: number): void {
+ function validatePortalRuntimeTimeouts(directAgentTimeoutMs: number, executionBudgetMs: number): void {
   if (!Number.isInteger(directAgentTimeoutMs) || directAgentTimeoutMs <= 0) {
     throw new Error(`PORTAL_DIRECT_AGENT_TIMEOUT_MS must be a positive integer: ${directAgentTimeoutMs}`);
   }

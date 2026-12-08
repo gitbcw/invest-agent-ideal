@@ -11,12 +11,12 @@ import {
 } from "../db/schema.js";
 import { hasServiceApiAuthorization } from "./service-auth.js";
 import { hasPlatformSession } from "./platform-session.js";
-import { hashPlatformPassword, verifyPlatformPassword } from "./platform-password.js";
+import { verifyPlatformPassword } from "./platform-password.js";
 
-export const PLATFORM_AUTH_COOKIE = "invest_agent_platform_auth";
-export const PLATFORM_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+ const PLATFORM_AUTH_COOKIE = "invest_agent_platform_auth";
+ const PLATFORM_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
-export type PlatformRole = "owner" | "partner";
+ type PlatformRole = "owner" | "partner";
 export type PlatformPermission =
   | "overview.read"
   | "customers.read"

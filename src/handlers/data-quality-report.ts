@@ -17,9 +17,9 @@ import {
   type MarketDataProvider,
 } from "../services/source-telemetry.js";
 
-export type DataQualitySeverity = "P1" | "P2" | "P3";
+ type DataQualitySeverity = "P1" | "P2" | "P3";
 
-export interface DataQualityAlertEvent {
+ interface DataQualityAlertEvent {
   severity: DataQualitySeverity;
   provider: ProviderName;
   runtimeProvider: MarketDataProvider;

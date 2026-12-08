@@ -35,15 +35,6 @@ export function defaultInstanceIdForUser(userId: string) {
   return `${DEFAULT_PROJECT_ID}-${userId}`.replace(/[^a-zA-Z0-9_-]/g, "-").toLowerCase();
 }
 
-export function defaultUserContext(patch: Partial<UserContext> = {}): UserContext {
-  return {
-    userId: DEFAULT_USER_ID,
-    projectId: DEFAULT_PROJECT_ID,
-    instanceId: DEFAULT_INSTANCE_ID,
-    ...patch,
-  };
-}
-
 export function userIdFromRequest(request: { query?: unknown; body?: unknown; headers?: unknown }) {
   const headers = request.headers && typeof request.headers === "object" ? request.headers as Record<string, string | string[] | undefined> : undefined;
   const header = headers?.["x-invest-user-id"];

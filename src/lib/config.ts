@@ -12,7 +12,7 @@ export type RuntimeBackend = "mastra";
 
 // Development machines can retain historic cloud Portal values in .env. Keep
 // local Portal testing explicitly local unless production config is in use.
-export const portalLocalOnly =
+ const portalLocalOnly =
   process.env.PORTAL_LOCAL_ONLY === "true" && process.env.NODE_ENV !== "production";
 
 export const config = {

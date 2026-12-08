@@ -1,15 +1,4 @@
-// Partner 视图：产品质量。
-// 数据源：GET /api/platform/partner/quality
-// 顶部汇总卡的计数取自 items[] 的 count 字段。
 
-export const QUALITY_HTML = `
-<section class="view" id="view-quality">
-  <div id="qualitySummary"></div>
-  <div class="panel">
-    <div class="panel-head"><h2>产品质量</h2><span class="sub">近 7 日聚合</span></div>
-    <div class="panel-body" id="partner-quality"><div class="loading">正在读取质量指标...</div></div>
-  </div>
-</section>`;
 
 export const QUALITY_JS = `
 const loadQuality=async()=>{

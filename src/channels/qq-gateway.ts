@@ -33,7 +33,7 @@ type WebSocketCtor = new (url: string) => AnyWebSocket;
 
 const globalWebSocketCtor = (globalThis as unknown as { WebSocket?: WebSocketCtor }).WebSocket;
 
-export interface QqGatewayDependencies {
+ interface QqGatewayDependencies {
   webSocketImpl?: WebSocketCtor;
   fetchImpl?: typeof fetch;
   /** 替换入站处理（默认 handleQqInboundMessage）。 */

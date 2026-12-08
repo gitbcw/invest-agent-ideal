@@ -19,7 +19,7 @@ export interface AgentMessage {
 }
 
 /** Runtime content */
-export interface AgentContent {
+ interface AgentContent {
   /** 内容类型 */
   type: "text" | "image" | "file";
   /** 文本内容 */

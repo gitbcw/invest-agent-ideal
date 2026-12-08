@@ -126,19 +126,19 @@ export type NotificationYaml = Record<string, unknown>;
 
 export type RiskLevel = "P0" | "P1" | "P2";
 
-export interface RiskLevelDef {
+ interface RiskLevelDef {
   meaning?: string;
   interrupt_allowed?: boolean;
   severity_alias?: "high" | "medium" | "low";
 }
 
-export interface SignalPriorityConfig {
+ interface SignalPriorityConfig {
   default?: RiskLevel;
   overrides?: Record<string, RiskLevel>;
   price_escalation_threshold_percent?: number;
 }
 
-export interface RiskTaxonomyYaml {
+ interface RiskTaxonomyYaml {
   risk_levels?: Record<RiskLevel, RiskLevelDef>;
   risk_categories?: Record<string, string[]>;
   classification_required_fields?: string[];
@@ -149,7 +149,7 @@ export interface RiskTaxonomyYaml {
  * 日级预案/复盘产物。WP4.7 切换:SQLite daily_plans 表 → workspace yaml。
  * 每个 date 一份,语义是"状态"(非事件流),upsert by plan_date。
  */
-export interface DailyPlanYaml {
+ interface DailyPlanYaml {
   plan_date: string;
   generated_at: string;
   summary?: string;
@@ -177,9 +177,9 @@ export interface TradingStrategy {
   updated_at?: string;
 }
 
-export type InvestmentModelStatus = "active" | "draft" | "experimental" | "deprecated";
+ type InvestmentModelStatus = "active" | "draft" | "experimental" | "deprecated";
 
-export interface InvestmentModelRuleSet {
+ interface InvestmentModelRuleSet {
   rules?: string[];
   validation_questions?: string[];
   notes?: string;
@@ -191,7 +191,7 @@ export interface InvestmentModelRuleSet {
  * 投资模型是用户投资体系的主对象,承接从选股到交易、复盘、退出的完整闭环。
  * 交易策略是模型内部的执行模块,通过 trading_strategy_refs 引用。
  */
-export interface InvestmentModel {
+ interface InvestmentModel {
   key: string;
   name: string;
   status?: InvestmentModelStatus;
@@ -215,12 +215,12 @@ export interface InvestmentModel {
   updated_at?: string;
 }
 
-export interface InvestmentModelsYaml {
+ interface InvestmentModelsYaml {
   default_model_key?: string;
   models?: InvestmentModel[];
 }
 
-export type OnboardingStepKey =
+ type OnboardingStepKey =
   | "welcome"
   | "portfolio"
   | "style"
@@ -229,7 +229,7 @@ export type OnboardingStepKey =
   | "notification"
   | "watch_rules";
 
-export interface OnboardingStepState {
+ interface OnboardingStepState {
   done?: boolean;
   completed_at?: string | null;
 }
@@ -802,8 +802,4 @@ export class WorkspaceStore {
   path(): string {
     return this.root;
   }
-}
-
-export function getWorkspaceStore(userId: string): WorkspaceStore {
-  return new WorkspaceStore(userId);
 }

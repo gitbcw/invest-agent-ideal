@@ -2,7 +2,7 @@ import { beijingDateKey, nextAshareTradingDay } from "../lib/market-calendar.js"
 
 export type ScheduledMessageKind = "daily_review" | "weekly_review" | "monthly_review" | "market_watch" | "rule_alert";
 
-export interface ScheduledMessagePolicy {
+ interface ScheduledMessagePolicy {
   id: string;
   generationMaxAttempts: number;
   deliveryMaxAttempts: number;
@@ -47,7 +47,7 @@ const POLICIES: Record<ScheduledMessageKind, ScheduledMessagePolicy> = {
   },
 };
 
-export function getScheduledMessagePolicy(kind: ScheduledMessageKind): ScheduledMessagePolicy {
+ function getScheduledMessagePolicy(kind: ScheduledMessageKind): ScheduledMessagePolicy {
   return POLICIES[kind];
 }
 

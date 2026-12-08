@@ -9,7 +9,7 @@ export interface WeixinLoginSession {
   refreshCount: number;
 }
 
-export type WeixinLoginQrResult =
+ type WeixinLoginQrResult =
   | {
       status: "wait";
     }

@@ -9,12 +9,11 @@
  * preference-driven scheduler keeps working during the migration window.
  */
 import { sqlite } from "../db/index.js";
-import { DEFAULT_PROJECT_ID } from "../lib/user-context.js";
 import { activateAutomationTask, createAutomationTask } from "./automation-tasks.js";
 import { getScheduledTaskType } from "./scheduled-task-types.js";
 import type { AutomationScope } from "./automation-tasks.js";
 
-export interface PresetTaskTemplate {
+ interface PresetTaskTemplate {
   taskType: string;
   name: string;
   schedule: {
@@ -27,7 +26,7 @@ export interface PresetTaskTemplate {
   };
 }
 
-export interface PresetDefinition {
+ interface PresetDefinition {
   id: string;
   version: string;
   kind: "usage-mode" | "strategy" | "rhythm" | "content";
@@ -45,7 +44,7 @@ export interface PresetDefinition {
 
 const BEIJING = "Asia/Shanghai";
 
-export const PRESETS: Record<string, PresetDefinition> = {
+ const PRESETS: Record<string, PresetDefinition> = {
   "low-disturbance-review": {
     id: "low-disturbance-review",
     version: "1",
@@ -160,7 +159,7 @@ export async function applyStrategyPack(scope: AutomationScope, presetId: string
   return { presetId: preset.id, presetVersion: preset.version, applied };
 }
 
-export interface PresetApplyResult {
+ interface PresetApplyResult {
   presetId: string;
   presetVersion: string;
   created: Array<{ taskId: string; taskType: string }>;

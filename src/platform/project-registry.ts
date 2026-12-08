@@ -24,9 +24,9 @@ import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 import type { SandboxPermission } from "../lib/sandbox-context.js";
 
-export const INVEST_AGENT_DEFAULT_SKILL_BUNDLE_ID = "invest-agent-default";
+ const INVEST_AGENT_DEFAULT_SKILL_BUNDLE_ID = "invest-agent-default";
 
-export const ALLOWED_SANDBOX_TOOLS = [
+ const ALLOWED_SANDBOX_TOOLS = [
   "invest.snapshot.read",
   "invest.portfolio.read",
   "invest.portfolio.write",
@@ -56,7 +56,7 @@ export const DEFAULT_SANDBOX_PERMISSIONS: SandboxPermission[] = [
   "push:self",
 ];
 
-export const DEFAULT_RESOURCE_TYPES = [
+ const DEFAULT_RESOURCE_TYPES = [
   "portfolio",
   "watchlist",
   "stock_plan",
@@ -228,15 +228,6 @@ export async function createInvestAgentInstance(input: {
     });
     throw error;
   }
-}
-
-export async function syncInstanceBackend(instanceId: string, backend: "mastra") {
-  const now = new Date().toISOString();
-  await db
-    .update(aiInstances)
-    .set({ backend, updatedAt: now })
-    .where(eq(aiInstances.id, instanceId));
-  return getProjectRuntimeContext(instanceId);
 }
 
 async function rollbackCreatedInvestAgentInstance(input: {

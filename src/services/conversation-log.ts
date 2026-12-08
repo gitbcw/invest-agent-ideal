@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { sqlite } from "../db/index.js";
 import { createRuntimeAgent, type RuntimeAgent } from "../runtime/agent.js";
 import type { AgentMessage, AgentResponse } from "../runtime/protocol.js";
-import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID, defaultInstanceIdForUser, type UserContext } from "../lib/user-context.js";
+import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
 import { ensureDefaultAiInstanceForUser } from "../lib/user-identity.js";
-import { ensureWorkspace, resolveWorkspacePath } from "../lib/workspace.js";
 import { resolveProjectStorageRoot } from "./project-storage-root.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 import { logger } from "../lib/logger.js";
@@ -30,7 +29,7 @@ import {
 
 export type ConversationChannel = "web" | "weixin-mobile" | "qq";
 export type ConversationRole = "user" | "assistant" | "system";
-export type ConversationStatus = "pending" | "sent" | "failed" | "superseded";
+ type ConversationStatus = "pending" | "sent" | "failed" | "superseded";
 
 export interface ConversationScope {
   userId: string;
@@ -49,7 +48,7 @@ export interface ConversationSummary {
   updatedAt: string;
 }
 
-export interface ConversationMessageRecord {
+ interface ConversationMessageRecord {
   messageId: string;
   conversationId: string;
   userId: string;
@@ -105,7 +104,6 @@ type AutomationConversationBinding = {
   taskId: string;
   runId: string;
 };
-
 
 /**
  * Mastra currently allows only one active turn per conversation. Keep the
@@ -211,7 +209,7 @@ export function setConversationMessageFeedback(input: Partial<ConversationScope>
   return getConversationMessage(messageId)!;
 }
 
-export function normalizeConversationScope(input: Partial<ConversationScope> = {}): ConversationScope {
+ function normalizeConversationScope(input: Partial<ConversationScope> = {}): ConversationScope {
   const userId = input.userId?.trim() || DEFAULT_USER_ID;
   const instanceId = input.instanceId?.trim() || defaultInstanceIdForUser(userId);
   return {
@@ -222,7 +220,7 @@ export function normalizeConversationScope(input: Partial<ConversationScope> = {
   };
 }
 
-export async function ensureConversationRuntime(scope: ConversationScope) {
+ async function ensureConversationRuntime(scope: ConversationScope) {
   await ensureDefaultAiInstanceForUser(scope.userId, "mastra");
   await mastraWorkspaceRegistry.bootstrap({ userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId });
 }

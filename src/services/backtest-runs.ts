@@ -35,7 +35,7 @@ import {
 import type { BacktestQsseClient, QsseBacktestBaseRequest, QsseBacktestRunRequest } from "./backtest-qsse-client.js";
 import { notifyBacktestRunTerminalQuietly } from "./backtest-notify.js";
 
-export const BACKTEST_TERMINAL_STATUSES = new Set([...QSSE_RUN_TERMINAL_STATUSES, "interrupted"]);
+ const BACKTEST_TERMINAL_STATUSES = new Set([...QSSE_RUN_TERMINAL_STATUSES, "interrupted"]);
 /** 有可发布的量化结果的运行。 */
 export const BACKTEST_RESULT_STATUSES = new Set(["succeeded", "degraded"]);
 const DEFAULT_TRADING_DAYS = 60;
@@ -59,7 +59,7 @@ const RUN_COLUMNS = `
   created_at AS createdAt,updated_at AS updatedAt,started_at AS startedAt,finished_at AS finishedAt,published_at AS publishedAt
 `;
 
-export interface BacktestRunRecord {
+ interface BacktestRunRecord {
   runId: string;
   userId: string;
   projectId: string;
@@ -106,7 +106,7 @@ export interface BacktestRunInput {
 }
 
 /** 落库的运行请求：区间、基准、数据策略、账户参数——结果里可见，改了只产生新运行。 */
-export interface BacktestRunRequest {
+ interface BacktestRunRequest {
   start_date?: string;
   end_date?: string;
   trading_days?: number;
@@ -185,7 +185,7 @@ function codeList(value: unknown, where: string): string[] {
 }
 
 /** 一条冻结判断：qsse 是出站的契约对象，metadata 是 Invest 私有说明（不出站）。 */
-export interface NormalizedJudgment {
+ interface NormalizedJudgment {
   qsse: QsseJudgment;
   metadata: Record<string, unknown>;
 }
@@ -428,7 +428,7 @@ function insertJudgments(run: BacktestRunRecord, judgments: NormalizedJudgment[]
 
 // ===== 读取 =====
 
-export function findRunByIdempotencyKey(context: BacktestScope, key: string): BacktestRunRecord | undefined {
+ function findRunByIdempotencyKey(context: BacktestScope, key: string): BacktestRunRecord | undefined {
   return sqlite.prepare(`SELECT ${RUN_COLUMNS} FROM backtest_runs WHERE idempotency_key=? AND user_id=? AND project_id=? AND instance_id=?`)
     .get(key, context.userId, context.projectId, context.instanceId) as BacktestRunRecord | undefined;
 }
@@ -501,7 +501,7 @@ export function listUnfinishedBacktestRuns(): BacktestRunRecord[] {
     .all() as BacktestRunRecord[];
 }
 
-export function listBacktestJudgments(context: BacktestScope, runId: string): NormalizedJudgment[] {
+ function listBacktestJudgments(context: BacktestScope, runId: string): NormalizedJudgment[] {
   getBacktestRun(context, runId);
   const rows = sqlite.prepare(`
     SELECT judgment_id AS judgmentId,rule_key AS ruleKey,decision_date AS decisionDate,as_of AS asOf,
@@ -539,7 +539,7 @@ export interface BacktestRunResult {
   replay_check?: unknown;
 }
 
-export function cachedResult(row: BacktestRunRecord): BacktestRunResult | null {
+ function cachedResult(row: BacktestRunRecord): BacktestRunResult | null {
   return row.resultJson ? (JSON.parse(row.resultJson) as BacktestRunResult) : null;
 }
 

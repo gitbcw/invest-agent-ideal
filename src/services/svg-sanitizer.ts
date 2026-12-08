@@ -39,7 +39,7 @@ const FORBIDDEN_TAGS = [
 const FORBIDDEN_ATTR_PREFIXES = ["on", "data:", "xlink:href"];
 const FORBIDDEN_ATTRS = ["href", "xlink:href", "style", "src", "formaction", "action"];
 
-export interface SvgScanResult {
+ interface SvgScanResult {
   safe: boolean;
   reason?: string;
 }

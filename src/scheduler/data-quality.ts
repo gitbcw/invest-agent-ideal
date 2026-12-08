@@ -14,12 +14,6 @@ import { claimScheduledTaskRun, finishScheduledTaskRun } from "../services/sched
 import { beijingDateKey, beijingNow } from "../lib/schedules-loader.js";
 import { generateDailyDataQualityReport } from "../handlers/data-quality-report.js";
 
-export interface DataQualityScope {
-  userId: string;
-  instanceId: string;
-  projectId?: string;
-}
-
 const TRIGGER_HOUR = 15;
 const TRIGGER_MINUTE = 30;
 

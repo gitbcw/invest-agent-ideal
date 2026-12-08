@@ -107,5 +107,3 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
 export const TOOL_SPECS: readonly ToolSpec[] = ALL_SERVICE_TOOL_SPECS.filter((spec) =>
   MASTRA_EXPOSED_TOOL_IDS.has(spec.id)
 );
-
-export const TOOL_IDS: readonly string[] = TOOL_SPECS.map((spec) => spec.id);

@@ -7,7 +7,7 @@ import { maybeOffloadToolResult } from "./tool-result-offload.js";
 import { toolResultBudgetChars } from "./tool-result-budget.js";
 import { withLenientInputValidation } from "./lenient-tool-input.js";
 
-export interface ResolvedExternalMcp {
+ interface ResolvedExternalMcp {
   id: string;
   url: string;
   headers: Record<string, string>;
@@ -179,7 +179,7 @@ export function __resetExternalMcpConnectionsForTest(): void {
   inflight.clear();
 }
 
-export interface ExternalToolCallObserverScope {
+ interface ExternalToolCallObserverScope {
   userId: string;
   projectId: string;
   instanceId: string;

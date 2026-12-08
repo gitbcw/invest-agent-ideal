@@ -8,17 +8,17 @@ import { canonicalJson } from "./backtest-protocols.js";
 import { BacktestError } from "./backtest-errors.js";
 import { isRecord } from "./backtest-contract.js";
 
-export const OPERATION_EVENT_TYPE = "operation_record";
-export const OPERATION_ENVIRONMENTS = ["live", "paper", "backtest"] as const;
-export type OperationEnvironment = (typeof OPERATION_ENVIRONMENTS)[number];
-export const OPERATION_ACTIONS = ["buy", "sell", "adjust"] as const;
-export type OperationAction = (typeof OPERATION_ACTIONS)[number];
+ const OPERATION_EVENT_TYPE = "operation_record";
+ const OPERATION_ENVIRONMENTS = ["live", "paper", "backtest"] as const;
+ type OperationEnvironment = (typeof OPERATION_ENVIRONMENTS)[number];
+ const OPERATION_ACTIONS = ["buy", "sell", "adjust"] as const;
+ type OperationAction = (typeof OPERATION_ACTIONS)[number];
 
 const SYMBOL_RE = /^\d{6}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 const OPERATION_KEYS = new Set(["environment", "occurredAt", "symbol", "symbolName", "action", "quantity", "price", "notes"]);
 
-export interface OperationRecordInput {
+ interface OperationRecordInput {
   environment: OperationEnvironment;
   /** 成交发生时刻：带时区的 ISO 时刻。 */
   occurredAt: string;
@@ -33,7 +33,7 @@ export interface OperationRecordInput {
 }
 
 /** 落库的记录正文；verification 固定为 self_reported（未经券商核验）。 */
-export interface OperationRecord {
+ interface OperationRecord {
   factId: string;
   environment: OperationEnvironment;
   occurredAt: string;
@@ -47,7 +47,7 @@ export interface OperationRecord {
   createdAt: string;
 }
 
-export interface OperationScope {
+ interface OperationScope {
   userId: string;
   projectId: string;
   instanceId: string;
@@ -155,7 +155,7 @@ function rowToRecord(row: { fact_id: string; summary_json: string; created_at: s
   };
 }
 
-export interface OperationQuery {
+ interface OperationQuery {
   environment?: OperationEnvironment;
   symbol?: string;
   /** YYYY-MM-DD，按 occurred_at 的日期闭区间筛选。 */
@@ -164,7 +164,7 @@ export interface OperationQuery {
   limit?: number;
 }
 
-export interface OperationSummary {
+ interface OperationSummary {
   count: number;
   quantity: number;
   amount: number;

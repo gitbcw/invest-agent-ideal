@@ -3,9 +3,9 @@ import { sqlite } from "../db/index.js";
 import type { AssetScope } from "./user-assets.js";
 import { UserAssetError } from "./user-asset-error.js";
 
-export const USER_STORAGE_LIMIT_BYTES = 200 * 1024 * 1024;
+ const USER_STORAGE_LIMIT_BYTES = 200 * 1024 * 1024;
 export const USER_ASSET_MAX_BYTES = 10 * 1024 * 1024;
-export const USER_UPLOAD_REQUEST_MAX_BYTES = 20 * 1024 * 1024;
+ const USER_UPLOAD_REQUEST_MAX_BYTES = 20 * 1024 * 1024;
 
 /**
  * How long a storage reservation stays "active" before it is considered a
@@ -13,7 +13,7 @@ export const USER_UPLOAD_REQUEST_MAX_BYTES = 20 * 1024 * 1024;
  * serializes writes, so this only needs to comfortably outlast a single
  * stage+commit; it is the recovery bound after a process death.
  */
-export const STORAGE_RESERVATION_LEASE_MS = 5 * 60 * 1000;
+ const STORAGE_RESERVATION_LEASE_MS = 5 * 60 * 1000;
 
 export type StorageUsage = {
   usedBytes: number;
@@ -37,7 +37,7 @@ export function requireStorageScope(scope: AssetScope): void {
   }
 }
 
-export function ensureStorageQuotaTable(): void {
+ function ensureStorageQuotaTable(): void {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS user_storage_quotas (
     user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
     used_bytes INTEGER NOT NULL DEFAULT 0, reserved_bytes INTEGER NOT NULL DEFAULT 0,

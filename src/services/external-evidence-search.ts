@@ -35,7 +35,7 @@ export function resetDoubaoQpsWindowForTests(): void {
   doubaoRecentSendTimes = [];
 }
 
-export interface PublicNewsEvidenceItem {
+ interface PublicNewsEvidenceItem {
   title: string;
   snippet: string;
   publishedAt: string;
@@ -56,12 +56,12 @@ export interface PublicNewsEvidenceResult {
 }
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-export type ResolveHost = (hostname: string) => Promise<Array<{ address: string }>>;
+ type ResolveHost = (hostname: string) => Promise<Array<{ address: string }>>;
 export interface ResearchWebSearchDependencies { fetchImpl?: FetchLike; now?: Date; searxngUrl?: string; env?: NodeJS.ProcessEnv; }
 export interface ResearchWebReadDependencies { fetchImpl?: FetchLike; now?: Date; resolveHost?: ResolveHost; }
 export interface ResearchNewsDependencies { fetchImpl?: FetchLike; now?: Date; }
 
-export interface PublicWebSearchItem {
+ interface PublicWebSearchItem {
   title: string;
   snippet: string;
   url: string;
@@ -476,7 +476,6 @@ async function fetchSogouResults(input: {
   limit: number;
   fetchImpl: FetchLike;
 }): Promise<PublicWebSearchItem[]> {
-
 
   const url = new URL(SOGOU_SEARCH_ENDPOINT);
   url.searchParams.set("query", input.query);

@@ -12,10 +12,10 @@ import {
   type MastraTurnResult,
 } from "./types.js";
 
-export const DEFAULT_MASTRA_TURN_TIMEOUT_MS = 1_800_000;
-export const DEFAULT_MASTRA_MAX_STEPS = 20;
+ const DEFAULT_MASTRA_TURN_TIMEOUT_MS = 1_800_000;
+ const DEFAULT_MASTRA_MAX_STEPS = 20;
 
-export type MastraTurnErrorCode =
+ type MastraTurnErrorCode =
   | "MASTRA_TURN_BUSY"
   | "MASTRA_TURN_TIMEOUT"
   | "MASTRA_FIRST_TOKEN_TIMEOUT"
@@ -101,7 +101,7 @@ export class MastraEmptyResponseError extends MastraTurnError {
   }
 }
 
-export interface MastraTurnParams {
+ interface MastraTurnParams {
   conversationId: string;
   text: string;
   messageId?: string;
@@ -137,7 +137,7 @@ export interface MastraTurnParams {
   onProgress?: import("../runtime/protocol.js").AgentTurnProgressCallback;
 }
 
-export interface MastraTurnDependencies {
+ interface MastraTurnDependencies {
   agent?: MastraAgentLike;
   agentFactory?: MastraAgentFactory;
   /** Alias retained for simple test fakes. */
@@ -247,9 +247,6 @@ export function mapMastraUsage(value: unknown, promptText = "", replyText = ""):
     source: "actual",
   };
 }
-
-/** Compatibility alias for the application-level mapper name. */
-export const mapUsage = mapMastraUsage;
 
 function safeSerializedSize(value: unknown): number | undefined {
   try {
@@ -427,9 +424,6 @@ export function collectMastraToolPayloads(
   return [...byId.values()];
 }
 
-/** Compatibility alias for the application-level mapper name. */
-export const mapToolCalls = mapMastraToolCalls;
-
 /** tool-error 流块里的 error 可能是 Error 实例；转成字符串后才可安全进入 JSON 取证。 */
 function toolErrorText(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message}`;
@@ -602,7 +596,7 @@ interface BudgetForceFinalGuard {
   abort: () => void;
 }
 
-async function resolveOutput(outputValue: unknown, promptText: string, startedAt: string, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void, budgetGuard?: BudgetForceFinalGuard): Promise<{
+async function resolveOutput(outputValue: unknown, _promptText: string, _startedAt: string, onFirstText?: () => void, onChunk?: import("../runtime/protocol.js").AgentTurnProgressCallback, toolCallsSink?: unknown[], onText?: (text: string) => void, budgetGuard?: BudgetForceFinalGuard): Promise<{
   text: string;
   usage?: unknown;
   toolCalls?: unknown;

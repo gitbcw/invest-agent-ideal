@@ -31,17 +31,7 @@ import {
   type UserScope,
 } from "./core.js";
 import type { AdoptionConstraint } from "./methods.js";
-import {
-  addMethodVersion,
-  approveMethodVersion,
-  createMethod,
-  diffMethodVersions,
-  getMethod,
-  getMethodVersion,
-  readMethodVersionContent,
-  readoptMethodVersion,
-  retireMethod,
-} from "./methods.js";
+import { addMethodVersion, approveMethodVersion, createMethod, diffMethodVersions, getMethod, readMethodVersionContent, readoptMethodVersion, retireMethod } from "./methods.js";
 import {
   addSkillVersion,
   approveSkillVersion,
@@ -57,7 +47,7 @@ import { getAgent, installSkill, removeInstalledSkill, setInstalledSkillEnabled 
 // Portal 授权可信入口
 // ---------------------------------------------------------------------------
 
-export interface PortalAuthorizationInput {
+ interface PortalAuthorizationInput {
   scope: UserScope;
   operation: string;
   objectType: string;
@@ -149,7 +139,7 @@ export function registerPortalActionAuthorization(input: PortalAuthorizationInpu
 // Agent 解析
 // ---------------------------------------------------------------------------
 
-export interface PortalAgentSummary {
+ interface PortalAgentSummary {
   agentId: string;
   name: string;
   status: string;
@@ -189,7 +179,7 @@ export function resolvePortalAgent(scope: UserScope, agentId?: string): PortalAg
 // 内容上传（方法/Skill 编辑正文 → user_assets 版本链）
 // ---------------------------------------------------------------------------
 
-export interface CommitWorkspaceContentInput {
+ interface CommitWorkspaceContentInput {
   scope: UserScope;
   /** 已有内容资产则追加版本；否则新建资产。 */
   assetId?: string;
@@ -239,7 +229,7 @@ export async function commitWorkspaceContent(
 // 方法域显式动作
 // ---------------------------------------------------------------------------
 
-export interface PortalActionContext {
+ interface PortalActionContext {
   scope: UserScope;
   actor: string;
   /** GUI 幂等键（同键重放返回首次结果，经 R9② 凭证回放）。 */
@@ -358,7 +348,7 @@ function latestSkillAssetId(scope: UserScope, skillId: string): string | null {
   return row?.asset_id ?? null;
 }
 
-export interface PortalCreateMethodInput {
+ interface PortalCreateMethodInput {
   scope: UserScope;
   name: string;
   description?: string;
@@ -402,7 +392,7 @@ export async function portalCreateMethod(input: PortalCreateMethodInput) {
   return { method: getMethod(input.scope, method.method_id), version, content };
 }
 
-export interface PortalAddMethodVersionInput {
+ interface PortalAddMethodVersionInput {
   scope: UserScope;
   methodId: string;
   text: string;
@@ -476,7 +466,7 @@ export function portalApproveSkillVersion(
   return tx();
 }
 
-export interface PortalInstallSkillInput {
+ interface PortalInstallSkillInput {
   ctx: PortalActionContext;
   agentId: string;
   skillId: string;
@@ -565,7 +555,7 @@ export function portalSetInstalledSkillEnabled(
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-_.]{1,120}$/;
 
-export interface PortalCreateSkillInput {
+ interface PortalCreateSkillInput {
   scope: UserScope;
   slug: string;
   name: string;
@@ -610,7 +600,7 @@ export async function portalCreateSkill(input: PortalCreateSkillInput) {
   return { skill, version, content };
 }
 
-export interface PortalEditSkillInput {
+ interface PortalEditSkillInput {
   scope: UserScope;
   skillId: string;
   text: string;
@@ -720,7 +710,7 @@ export function assertPortalManageableSkill(skillId: string): void {
 // 读模型：方法
 // ---------------------------------------------------------------------------
 
-export interface PortalMethodVersionMeta {
+ interface PortalMethodVersionMeta {
   versionId: string;
   versionNumber: number;
   status: "draft" | "approved" | "superseded" | "retired";
@@ -732,7 +722,7 @@ export interface PortalMethodVersionMeta {
   createdAt: string;
 }
 
-export interface PortalMethodTaskUsage {
+ interface PortalMethodTaskUsage {
   taskId: string;
   taskName: string | null;
   taskStatus: string | null;
@@ -741,7 +731,7 @@ export interface PortalMethodTaskUsage {
   pinnedVersionNumber: number | null;
 }
 
-export interface PortalMethodAgentBinding {
+ interface PortalMethodAgentBinding {
   agentId: string;
   agentName: string;
   versionPolicy: string;
@@ -749,7 +739,7 @@ export interface PortalMethodAgentBinding {
   pinnedVersionNumber: number | null;
 }
 
-export interface PortalMethodCard {
+ interface PortalMethodCard {
   methodId: string;
   name: string;
   description: string | null;
@@ -932,7 +922,7 @@ export async function listPortalMethodAssets(scope: UserScope): Promise<Array<{
   }>;
 }
 
-export interface PortalMethodDetail {
+ interface PortalMethodDetail {
   method: PortalMethodCard;
   versions: PortalMethodVersionMeta[];
   taskUsage: PortalMethodTaskUsage[];
@@ -998,7 +988,7 @@ export async function getPortalMethodDetail(scope: UserScope, methodId: string):
 }
 
 /** 版本正文（Diff/预览用；markdown 文本）。 */
-export async function readPortalMethodVersionText(scope: UserScope, versionId: string): Promise<{ versionId: string; versionNumber: number; text: string } | null> {
+ async function readPortalMethodVersionText(scope: UserScope, versionId: string): Promise<{ versionId: string; versionNumber: number; text: string } | null> {
   assertScopeValid(scope);
   const read = await readMethodVersionContent(scope, versionId);
   const text = await readVersionTextSafely(async () => read.bytes);
@@ -1027,7 +1017,7 @@ export async function diffPortalMethodVersions(
 // 读模型：Skill
 // ---------------------------------------------------------------------------
 
-export interface PortalSkillVersionMeta {
+ interface PortalSkillVersionMeta {
   versionId: string;
   versionNumber: number;
   status: "draft" | "approved" | "superseded";
@@ -1039,7 +1029,7 @@ export interface PortalSkillVersionMeta {
   createdAt: string;
 }
 
-export interface PortalSkillInstallation {
+ interface PortalSkillInstallation {
   installationId: string;
   agentId: string;
   agentName: string;
@@ -1052,7 +1042,7 @@ export interface PortalSkillInstallation {
   status: "installed" | "disabled";
 }
 
-export interface PortalUpgradeOption {
+ interface PortalUpgradeOption {
   kind: "release" | "private";
   releaseId: string | null;
   releaseVersion: string | null;
@@ -1061,7 +1051,7 @@ export interface PortalUpgradeOption {
   publishedAt: string | null;
 }
 
-export interface PortalPrivateSkillCard {
+ interface PortalPrivateSkillCard {
   skillId: string;
   slug: string;
   name: string;
@@ -1081,7 +1071,7 @@ export interface PortalPrivateSkillCard {
   updatedAt: string;
 }
 
-export interface PortalInstalledSkillCard {
+ interface PortalInstalledSkillCard {
   installationId: string;
   skillId: string;
   slug: string;
@@ -1332,7 +1322,7 @@ export function listPortalSkillCatalog(scope: UserScope, agentId?: string) {
   return { items: [...items.values()] };
 }
 
-export interface PortalSkillDetail {
+ interface PortalSkillDetail {
   skill: PortalPrivateSkillCard;
   versions: PortalSkillVersionMeta[];
   installations: PortalSkillInstallation[];
@@ -1436,7 +1426,7 @@ export async function getPortalSkillDetail(scope: UserScope, skillId: string): P
 }
 
 /** Skill 版本正文（比较版本用）。 */
-export async function readPortalSkillVersionText(scope: UserScope, versionId: string): Promise<{ versionId: string; versionNumber: number; text: string } | null> {
+ async function readPortalSkillVersionText(scope: UserScope, versionId: string): Promise<{ versionId: string; versionNumber: number; text: string } | null> {
   assertScopeValid(scope);
   const version = getSkillVersionRow(versionId);
   if (version.domain !== "user") {
@@ -1466,7 +1456,7 @@ export async function comparePortalSkillVersions(
 // 读模型：我的文件关联（asset → workspace 对象反查）
 // ---------------------------------------------------------------------------
 
-export interface PortalWorkspaceUsageForAsset {
+ interface PortalWorkspaceUsageForAsset {
   methods: Array<{ methodId: string; name: string; currentVersionId: string | null }>;
   skills: Array<{ skillId: string; name: string; slug: string; currentVersionId: string | null }>;
 }

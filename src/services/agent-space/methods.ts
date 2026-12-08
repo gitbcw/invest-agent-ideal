@@ -20,8 +20,8 @@ import {
   type UserScope,
 } from "./core.js";
 
-export type MethodStatus = "draft" | "active" | "retired";
-export type MethodVersionStatus = "draft" | "approved" | "superseded" | "retired";
+ type MethodStatus = "draft" | "active" | "retired";
+ type MethodVersionStatus = "draft" | "approved" | "superseded" | "retired";
 
 /** W0 处置语义的结构化采用约束（验收 R3：不是自由文本）。 */
 export type AdoptionConstraint =
@@ -41,7 +41,7 @@ const BLOCKS_DEFAULT_ADOPTION: readonly AdoptionConstraint[] = ["hold-ambiguity"
 /** 不允许任何运行绑定（pin/current 解析）的约束。 */
 const BLOCKS_RUN_BINDING: readonly AdoptionConstraint[] = ["historical-not-default"];
 
-export interface CreateMethodInput {
+ interface CreateMethodInput {
   scope: UserScope;
   name: string;
   description?: string;
@@ -51,14 +51,14 @@ export interface CreateMethodInput {
   actor: string;
 }
 
-export interface ContentRefInput {
+ interface ContentRefInput {
   assetId: string;
   assetVersionId: string;
   /** 必须等于 user_asset_versions.checksum；服务层核对，不信任自报。 */
   contentChecksum: string;
 }
 
-export interface AddMethodVersionInput {
+ interface AddMethodVersionInput {
   scope: UserScope;
   methodId: string;
   contentRef: ContentRefInput;
@@ -69,7 +69,7 @@ export interface AddMethodVersionInput {
   actor: string;
 }
 
-export interface ApproveMethodVersionInput {
+ interface ApproveMethodVersionInput {
   scope: UserScope;
   methodId: string;
   versionId: string;
@@ -118,7 +118,7 @@ type MethodVersionRow = {
   created_at: string;
 };
 
-export function parseAdoptionConstraints(raw: string | null): AdoptionConstraint[] {
+ function parseAdoptionConstraints(raw: string | null): AdoptionConstraint[] {
   if (!raw) return [];
   return JSON.parse(raw) as AdoptionConstraint[];
 }
@@ -333,12 +333,6 @@ export function approveMethodVersion(input: ApproveMethodVersionInput): { method
   });
 }
 
-export function assertMethodVersionImmutable(version: MethodVersionRow): void {
-  if (version.status !== "draft") {
-    throw new AgentSpaceError("AGENT_SPACE_IMMUTABLE", `method version is ${version.status}; only draft input may change`);
-  }
-}
-
 export function retireMethod(scope: UserScope, methodId: string, actor: string): MethodRow {
   assertScopeValid(scope);
   const method = getMethodRow(scope, methodId);
@@ -450,7 +444,7 @@ export function readoptMethodVersion(input: {
   actor: string;
 }): { method: MethodRow; version: MethodVersionRow } {
   assertScopeValid(input.scope);
-  const method = getMethodRow(input.scope, input.methodId);
+   getMethodRow(input.scope, input.methodId);
   const version = getVersionRow(input.scope, input.versionId);
   if (version.method_id !== input.methodId) {
     throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "version does not belong to method");
@@ -528,7 +522,7 @@ export function readoptMethodVersion(input: {
   });
 }
 
-export interface MethodSummary {
+ interface MethodSummary {
   methodId: string;
   name: string;
   status: MethodStatus;
@@ -565,7 +559,7 @@ export function listUserMethods(scope: UserScope): MethodSummary[] {
   }));
 }
 
-export interface MethodVersionHistoryEntry {
+ interface MethodVersionHistoryEntry {
   versionId: string;
   versionNumber: number;
   status: MethodVersionStatus;

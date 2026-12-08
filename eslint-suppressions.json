@@ -5,22 +5,11 @@
     }
   },
   "apps/portal/src/components/assets/AssetLibraryShell.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
-  "apps/portal/src/components/auth/ChangePasswordCard.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/portal/src/components/automation/AutomationWorkspace.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
     "react-hooks/exhaustive-deps": {
       "count": 7
     }
@@ -31,9 +20,6 @@
     }
   },
   "apps/portal/src/components/chat/ChatShell.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     }
@@ -49,16 +35,8 @@
     }
   },
   "apps/portal/src/components/chat/Sidebar.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "apps/portal/src/components/navigation/PortalNav.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/portal/src/components/reports/ReportLibrary.tsx": {
@@ -67,70 +45,7 @@
     }
   },
   "apps/portal/src/components/review/method/ReviewLibrary.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/review/method/model.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/portal/src/components/review/method/sample.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/screen/ScreenSchemeForm.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/workspace/SkillsPanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/portal/src/lib/config.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/db/conversations.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/mock/backtest-fixtures.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/mock/fixtures.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/mock/retention-fixtures.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/mock/review-methods.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/protocol/types.ts": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/lib/review-view.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -180,16 +95,8 @@
     }
   },
   "src/channels/weixin-message-bridge.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "prefer-const": {
       "count": 1
-    }
-  },
-  "src/channels/weixin-mobile.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "src/db/index.ts": {
@@ -200,9 +107,6 @@
   "src/lib/mastra-portfolio-backend.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/lib/mastra-strategy-library.ts": {
@@ -210,30 +114,14 @@
       "count": 3
     }
   },
-  "src/lib/periodic-review-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 10
-    }
-  },
   "src/lib/platform-auth.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 10
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/lib/user-identity.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-console": {
       "count": 1
-    }
-  },
-  "src/lib/weixin-conversation-memory.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/mcp/invest-agent-service-tools.ts": {
@@ -249,17 +137,11 @@
   "src/portal/connector.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 25
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/routes/platform.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 26
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
     }
   },
   "src/routes/portal.ts": {
@@ -269,43 +151,14 @@
   },
   "src/runtime/scheduled-tasks.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/runtime/screening-preparation.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/scheduler/alert-check.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 8
-    }
-  },
-  "src/scheduler/index.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "prefer-const": {
-      "count": 1
+      "count": 2
     }
   },
   "src/server.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "src/services/agent-space/assembly.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -314,25 +167,7 @@
       "count": 1
     }
   },
-  "src/services/agent-space/methods.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/agent-space/portal-actions.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/agent-space/state.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/services/automation-tasks.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "prefer-const": {
       "count": 1
     }
@@ -340,9 +175,6 @@
   "src/services/conversation-log.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "src/services/external-evidence-search.ts": {
@@ -350,33 +182,13 @@
       "count": 2
     }
   },
-  "src/services/file-retention.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/services/generic-automation-runner.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 1
     }
   },
   "src/services/image-normalization.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/services/presets.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/project-storage-root.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/review-import.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -385,17 +197,9 @@
       "count": 1
     }
   },
-  "src/services/run-diagnostic.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/services/user-preferences.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/services/watch-rules.ts": {

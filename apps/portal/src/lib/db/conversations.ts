@@ -480,7 +480,7 @@ export class ConversationMirrorRepository {
     ).run(input.updatedAt, input.conversationId);
   }
 
-  markMessageFailed(messageId: string, conversationId: string, updatedAt: string, scope?: ConversationScope): void {
+  markMessageFailed(messageId: string, conversationId: string, updatedAt: string, _scope?: ConversationScope): void {
     this.db.prepare(
       `UPDATE conversation_messages SET status = 'failed' WHERE message_id = ? AND conversation_id = ?`
     ).run(messageId, conversationId);

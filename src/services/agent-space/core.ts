@@ -82,7 +82,7 @@ export function sha256Of(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export interface AuditInput {
+ interface AuditInput {
   domain?: AgentSpaceScopeDomain;
   scope?: UserScope | null;
   actor: string;
@@ -159,7 +159,7 @@ export function assertIdempotencyConsistent(
  * superseded 一律拒绝）。明确指令场景由可信入口（运行时确认层）在同一
  * 操作内调用本函数登记，不新增二次确认。
  */
-export interface RegisterAuthorizationInput {
+ interface RegisterAuthorizationInput {
   scope: UserScope;
   /** 实际作出批准的用户。 */
   subjectUser: string;
@@ -247,7 +247,7 @@ export function registerUserAuthorization(input: RegisterAuthorizationInput): { 
   return { authorizationId, duplicated: false };
 }
 
-export interface AuthorizationBinding {
+ interface AuthorizationBinding {
   operation: string;
   objectType: string;
   objectId: string;
@@ -411,7 +411,7 @@ function verifyAuthorization(
   );
 }
 
-export interface AuthorizedWriteInput<T> {
+ interface AuthorizedWriteInput<T> {
   scope: UserScope | null;
   binding: AuthorizationBinding;
   approvalRef: string;

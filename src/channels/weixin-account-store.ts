@@ -3,7 +3,7 @@ import path from "node:path";
 import { config } from "../lib/config.js";
 import { DEFAULT_WEIXIN_BASE_URL } from "./weixin-shared.js";
 
-export interface WeixinAccountRecord {
+ interface WeixinAccountRecord {
   token?: string;
   baseUrl?: string;
   userId?: string;
@@ -12,8 +12,7 @@ export interface WeixinAccountRecord {
   lastContextToken?: string;
 }
 
-
-export function resolveStateDir(stateDir = config.weixin.stateDir) {
+ function resolveStateDir(stateDir = config.weixin.stateDir) {
   return stateDir;
 }
 
@@ -35,14 +34,6 @@ function resolveAccountPath(accountId: string, stateDir = config.weixin.stateDir
 
 export function normalizeAccountId(raw: string) {
   return raw.trim().toLowerCase().replace(/[@.]/g, "-");
-}
-
-export function registerWeixinAccountId(accountId: string, stateDir = config.weixin.stateDir) {
-  const dir = resolveWeixinStateDir(stateDir);
-  fs.mkdirSync(dir, { recursive: true });
-  const ids = listWeixinAccountIds(stateDir).filter((id) => id !== accountId);
-  ids.push(accountId);
-  fs.writeFileSync(resolveAccountIndexPath(stateDir), JSON.stringify(ids, null, 2), "utf-8");
 }
 
 export function replaceWeixinAccount(accountId: string, update: WeixinAccountRecord, stateDir = config.weixin.stateDir): string[] {
@@ -112,7 +103,7 @@ export function listWeixinAccountIds(stateDir = config.weixin.stateDir): string[
   return Array.from(new Set(ids.map((id) => normalizeAccountId(id)).filter(Boolean)));
 }
 
-export function loadWeixinAccount(accountId: string, stateDir = config.weixin.stateDir): WeixinAccountRecord | null {
+ function loadWeixinAccount(accountId: string, stateDir = config.weixin.stateDir): WeixinAccountRecord | null {
   try {
     const filePath = resolveAccountPath(accountId, stateDir);
     if (!fs.existsSync(filePath)) return null;

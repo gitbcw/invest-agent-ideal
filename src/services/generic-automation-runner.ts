@@ -13,7 +13,6 @@ import { portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { periodicReviewBackend } from "../lib/periodic-review-backend.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";
-import { ensureWorkspace, resolveWorkspacePath } from "../lib/workspace.js";
 import { resolveRegisteredMastraProjectRoot } from "../mastra/workspace-registry.js";
 import { enqueuePushJob } from "./push-queue.js";
 import { sqlite } from "../db/index.js";
@@ -85,19 +84,19 @@ export type GenericAutomationExecutor = (input: {
   };
 }) => Promise<AgentResponse>;
 
-export type GenericAutomationRunResult = {
+ type GenericAutomationRunResult = {
   run: AutomationTaskRunRecord;
   task: AutomationTaskRecord;
 };
 
 type ResolvedOutput = { assetId: string; versionId: string; fileName: string; mimeType: string } | null;
 type MonthlyRollover = { targetFileName: string; boundFileName: string };
-export type GenericAutomationSpreadsheetContext = AutomationSpreadsheetInspection & {
+ type GenericAutomationSpreadsheetContext = AutomationSpreadsheetInspection & {
   assetId: string;
   versionId: string;
   fileName: string;
 };
-export type GenericAutomationReviewTarget = {
+ type GenericAutomationReviewTarget = {
   kind: "daily" | "weekly" | "monthly";
   reportKey: string;
   conversationId: string;
@@ -139,7 +138,7 @@ export function activeGenericAutomationRunCount(): number {
  * commits, so the ACP session has no reason to discover automations, inspect
  * conversation confirmations, or patrol watch rules.
  */
-export const GENERIC_AUTOMATION_TOOL_ALLOWLIST = [
+ const GENERIC_AUTOMATION_TOOL_ALLOWLIST = [
   "file.parse",
   "research.news_search",
   "research.web_search",
@@ -293,7 +292,7 @@ type AutomationToolWorkLogRow = {
  * 把失败轮已完成的工具调用重建为可回喂的工作记录文本。payload 在 trace 落库
  * 时已逐条脱敏截断；此处再施加总量上限，超限即停并注明。
  */
-export async function readAutomationToolWorkLog(scope: AutomationScope, runId: string): Promise<string> {
+ async function readAutomationToolWorkLog(scope: AutomationScope, runId: string): Promise<string> {
   const rows = sqlite.prepare(`
     SELECT tool_name AS toolName, status AS status,
       input_payload AS inputPayload, input_truncated AS inputTruncated, input_total_chars AS inputTotalChars,

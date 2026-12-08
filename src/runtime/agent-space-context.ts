@@ -11,16 +11,7 @@
  * scope:<userId,...>。
  */
 import { sqlite } from "../db/index.js";
-import {
-  AgentSpaceError,
-  assembleAndRecordRunBasis,
-  findRunBasis,
-  getRunBasis,
-  readMethodVersionContent,
-  recordRunBasisInjection,
-  type AssemblyEntryKind,
-  type RunBasisInjection,
-} from "../services/agent-space/index.js";
+import { AgentSpaceError, assembleAndRecordRunBasis, findRunBasis, readMethodVersionContent, recordRunBasisInjection, type AssemblyEntryKind, type RunBasisInjection } from "../services/agent-space/index.js";
 import { getVersionRow as getSkillVersionRow, readSkillVersionContentBytes } from "../services/agent-space/skills.js";
 import { readStateVersionContent } from "../services/agent-space/state.js";
 import { logger } from "../lib/logger.js";
@@ -30,7 +21,7 @@ import type { UserContext } from "../lib/user-context.js";
 type UserContextChannel = UserContext["channel"];
 
 export const AGENT_SPACE_ASSEMBLY_MODE_ENV = "AGENT_SPACE_ASSEMBLY_MODE";
-export const AGENT_SPACE_CONTENT_BUDGET_ENV = "AGENT_SPACE_CONTENT_BUDGET_CHARS";
+ const AGENT_SPACE_CONTENT_BUDGET_ENV = "AGENT_SPACE_CONTENT_BUDGET_CHARS";
 const DEFAULT_CONTENT_BUDGET_CHARS = 24_000;
 
 const STARTER_SKILL_TRIGGERS: Record<string, RegExp> = {
@@ -68,7 +59,7 @@ export function isAgentSpaceAssemblyModeEnabled(userId: string): boolean {
   return false;
 }
 
-export function detectAssemblyEntryKind(taskType: string | null | undefined): AssemblyEntryKind {
+ function detectAssemblyEntryKind(taskType: string | null | undefined): AssemblyEntryKind {
   if (taskType === "automation-execution") return "generic_automation";
   if (taskType && taskType.startsWith("scheduled-")) return "scheduled";
   return "conversation";
@@ -176,7 +167,7 @@ async function resolveAssemblyAgentId(input: {
   );
 }
 
-export interface AssemblyTurnOptions {
+ interface AssemblyTurnOptions {
   instructions: string;
   tools: Record<string, unknown>;
   /** 新模式不挂载任何 workspace；字段显式缺席即模型边界无工作区。 */
@@ -386,11 +377,6 @@ export async function buildAgentSpaceTurnOptions(input: {
     workspace: null,
   });
   return { instructions, tools, basisKey };
-}
-
-/** 测试/运维读取已记录注入与冻结 basis（幂等）。 */
-export function getAssemblyRunBasis(scope: { userId: string; projectId: string; instanceId: string }, basisKey: string) {
-  return getRunBasis(scope, basisKey);
 }
 
 /** 供入口显式标注（generic runner / scheduled tasks）：仅在启用时携带。 */

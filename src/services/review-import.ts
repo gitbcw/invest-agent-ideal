@@ -10,7 +10,7 @@ import type { ReviewMethodContract, ReviewResultEntry } from "./review-contract.
 
 /** 导入产物的行是「按列名的原始形状」——与 review.result.save 的入参同一形状，保存时再过契约校验。 */
 type RawRow = Record<string, unknown>;
-export interface ImportedReviewItemInput { itemId: string; rows?: RawRow[]; entries?: ReviewResultEntry[]; text?: string | null }
+ interface ImportedReviewItemInput { itemId: string; rows?: RawRow[]; entries?: ReviewResultEntry[]; text?: string | null }
 
 export const MG_INDUSTRY_REVIEW_CONTRACT: ReviewMethodContract = {
   schemaVersion: 1,
@@ -146,7 +146,7 @@ function recoverIndustryName(row: ExcelJS.Row): string {
   return found;
 }
 
-export interface ImportedReviewPeriod {
+ interface ImportedReviewPeriod {
   periodKey: string;
   items: ImportedReviewItemInput[];
   /** 解析时丢弃或留空的地方，给导入报告用。 */
@@ -164,7 +164,7 @@ function findHeaderRow(worksheet: ExcelJS.Worksheet): number | null {
 }
 
 /** 一张行业复盘工作表 → 按交易日分组的结果；不是行业复盘表的工作表返回空数组。 */
-export function parseIndustryReviewSheet(worksheet: ExcelJS.Worksheet, sheetName: string): ImportedReviewPeriod[] {
+export function parseIndustryReviewSheet(worksheet: ExcelJS.Worksheet, _sheetName: string): ImportedReviewPeriod[] {
   const headerRowNumber = findHeaderRow(worksheet);
   if (headerRowNumber === null) return [];
   const keys = new Map<number, string>();

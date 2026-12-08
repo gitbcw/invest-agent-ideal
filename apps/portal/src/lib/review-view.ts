@@ -2,9 +2,7 @@
  * 复盘结果的读形状（T-837）：原始结果（review.result.save 的入参形状）→ 页面读的形状。
  * 只搬运、分列、计数，不计算任何复盘口径。mock、样例预览与将来的其他读方共用。
  */
-import type {
-  ReviewColumnSpec, ReviewMethodContract, ReviewResultEntry, ReviewResultItem, ReviewStatusSummary, ReviewTableRow,
-} from "@/lib/protocol";
+import type { ReviewMethodContract, ReviewResultEntry, ReviewResultItem, ReviewStatusSummary, ReviewTableRow } from "@/lib/protocol";
 
 export interface ReviewRawItem { itemId: string; rows?: Array<Record<string, unknown>>; entries?: Array<Record<string, unknown>>; text?: string | null }
 

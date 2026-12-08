@@ -12,7 +12,7 @@ import { beijingDateKey } from "./market-calendar.js";
 import { DEFAULT_PROJECT_ID } from "../lib/user-context.js";
 import type { TradingStrategy } from "../lib/workspace-store.js";
 
-export interface MastraStrategyLibraryScope {
+ interface MastraStrategyLibraryScope {
   userId: string;
   instanceId: string;
   projectId?: string;

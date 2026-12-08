@@ -1,6 +1,6 @@
 import { sqlite } from "../db/index.js";
 import { DEFAULT_PROJECT_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
-import { WorkspaceStore, type NotificationYaml, type SchedulesYaml, type OnboardingStateYaml, type WatchYaml } from "../lib/workspace-store.js";
+import { type NotificationYaml, type SchedulesYaml, type OnboardingStateYaml, type WatchYaml } from "../lib/workspace-store.js";
 
 export interface UserPreferenceStore {
   readSchedules(): Promise<SchedulesYaml | null>;
@@ -66,16 +66,16 @@ export class MastraUserPreferenceStore implements UserPreferenceStore {
   async writeWatch(value: WatchYaml) { const current = this.read(); this.write({ schedules: current.schedules, notification: current.notification, onboardingState: current.onboardingState, watch: value }); }
 }
 
-export type NotificationPreferenceMode = "low_disturbance" | "active_watch" | "evening_summary";
+ type NotificationPreferenceMode = "low_disturbance" | "active_watch" | "evening_summary";
 
 /**
  * 复盘报告格式偏好。HTML 可视化是默认配置，不是服务端无条件强制的契约。
  * html=完整 Markdown + htmlReport 可视化（缺省）；markdown=完整 Markdown 不生成 HTML；
  * brief=简短文字为主；table=表格为主。服务门只在偏好为 html 时强制 htmlReport。
  */
-export type ReviewReportFormat = "html" | "markdown" | "brief" | "table";
+ type ReviewReportFormat = "html" | "markdown" | "brief" | "table";
 
-export const REVIEW_REPORT_FORMATS: ReviewReportFormat[] = ["html", "markdown", "brief", "table"];
+ const REVIEW_REPORT_FORMATS: ReviewReportFormat[] = ["html", "markdown", "brief", "table"];
 
 const REVIEW_REPORT_FORMAT_ALIASES: Record<string, ReviewReportFormat> = {
   html: "html", 可视化: "html", visual: "html",
@@ -89,7 +89,7 @@ export function normalizeReviewReportFormat(value: unknown): ReviewReportFormat 
   return REVIEW_REPORT_FORMAT_ALIASES[raw] ?? null;
 }
 
-export const REVIEW_SECTION_BY_KIND: Record<"daily" | "weekly" | "monthly", "daily_review" | "weekly_review" | "monthly_review"> = {
+ const REVIEW_SECTION_BY_KIND: Record<"daily" | "weekly" | "monthly", "daily_review" | "weekly_review" | "monthly_review"> = {
   daily: "daily_review",
   weekly: "weekly_review",
   monthly: "monthly_review",
@@ -140,7 +140,7 @@ export interface UserPreferenceChangeInput {
   confirmationId?: string;
 }
 
-export interface UserPreferenceChangePlan {
+ interface UserPreferenceChangePlan {
   schedules: SchedulesYaml;
   notification: NotificationYaml;
   currentRevision: string | null;

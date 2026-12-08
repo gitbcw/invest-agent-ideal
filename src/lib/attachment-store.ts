@@ -81,7 +81,7 @@ export type StoredAttachment = {
   checksum: string;
 };
 
-export type PublicAttachmentMetadata = Omit<StoredAttachment, "path">;
+ type PublicAttachmentMetadata = Omit<StoredAttachment, "path">;
 
 export class AttachmentStoreError extends Error {
   constructor(

@@ -9,7 +9,7 @@
  * "generic capabilities + personalized configuration" principle.
  */
 
-export interface ScheduledTaskTypeDefinition {
+ interface ScheduledTaskTypeDefinition {
   /** Matches SCHEDULED_FINAL_ACTIONS keys; also drives scheduled grants. */
   id: string;
   name: string;
@@ -56,7 +56,7 @@ const MARKET_WATCH_INSTRUCTION = [
   "无值得打扰用户的内容时，精确输出 NO_PUSH；不要为了完成任务而生成空洞简报。",
 ].join("\n");
 
-export const SCHEDULED_TASK_TYPES: Record<string, ScheduledTaskTypeDefinition> = {
+ const SCHEDULED_TASK_TYPES: Record<string, ScheduledTaskTypeDefinition> = {
   "scheduled-daily-review": {
     id: "scheduled-daily-review",
     name: "日复盘",

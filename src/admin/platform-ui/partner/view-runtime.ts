@@ -1,15 +1,4 @@
-// Partner 视图：运行与触达。
-// 数据源：GET /api/platform/partner/runtime-health
-// 顶部汇总卡行的计数取自 items[]；不含消息正文、账号标识与管理操作。
 
-export const RUNTIME_HTML = `
-<section class="view" id="view-runtime">
-  <div id="runtimeSummary"></div>
-  <div class="panel">
-    <div class="panel-head"><h2>运行与触达</h2><span class="sub">当前运行状态摘要</span></div>
-    <div class="panel-body" id="partner-runtime"><div class="loading">正在读取运行状态...</div></div>
-  </div>
-</section>`;
 
 export const RUNTIME_JS = `
 const loadRuntime=async()=>{

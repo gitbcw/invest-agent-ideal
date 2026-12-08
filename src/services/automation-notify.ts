@@ -22,8 +22,8 @@ import { enqueuePushJob } from "./push-queue.js";
  */
 
 const FAILURE_VALIDITY_MS = 2 * 60 * 60 * 1000;
-export const AUTOMATION_FAILURE_MESSAGE_KIND = "automation_failure";
-export const AUTOMATION_RECOVERY_MESSAGE_KIND = "automation_recovery";
+ const AUTOMATION_FAILURE_MESSAGE_KIND = "automation_failure";
+ const AUTOMATION_RECOVERY_MESSAGE_KIND = "automation_recovery";
 
 const CATEGORY_LABELS: Record<string, string> = {
   timeout: "执行超时",
@@ -145,7 +145,7 @@ function latestNotifyKind(taskId: string): string | null {
   return row?.message_kind ?? null;
 }
 
-export interface AutomationNotifyResult {
+ interface AutomationNotifyResult {
   notified: "failure" | "recovery" | null;
   reason: string;
 }

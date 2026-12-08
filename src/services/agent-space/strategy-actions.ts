@@ -20,7 +20,7 @@ import { bindMethod } from "./agents.js";
 import { commitWorkspaceContent, registerPortalActionAuthorization } from "./portal-actions.js";
 // setPrimaryStrategy 可选指定 agent；缺省由调用方保证唯一交互身份。
 
-export interface StrategyScope {
+ interface StrategyScope {
   userId: string;
   projectId: string;
   instanceId: string;

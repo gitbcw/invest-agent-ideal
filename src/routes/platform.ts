@@ -1,29 +1,12 @@
 import path from "node:path";
 import { createHash, createHmac } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { and, count, desc, eq, gte, inArray, not, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { parse as parseYaml } from "yaml";
 import { renderPlatformPage, renderLoginShell } from "../admin/platform-ui/unified-app.js";
 import { buildRunDiagnostic, loadDiagnosticCoverage, parseDiagnosticEntryType } from "../services/run-diagnostic.js";
 import { db, sqlite } from "../db/index.js";
-import {
-  aiInstances,
-  alertEvents,
-  alertRules,
-  automationTaskRevisions,
-  automationTaskRuns,
-  channelIdentities,
-  channelIdentityInstances,
-  agentTraces,
-  conversationMessages,
-  platformUsers,
-  pushJobs,
-  sandboxAuditLogs,
-  scheduledTaskRuns,
-  users,
-} from "../db/schema.js";
+import { aiInstances, alertEvents, alertRules, automationTaskRevisions, automationTaskRuns, channelIdentities, channelIdentityInstances, agentTraces, platformUsers, pushJobs, sandboxAuditLogs, scheduledTaskRuns, users } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
 import { beijingDateKey } from "../lib/market-calendar.js";
 import { beijingDayOf } from "../lib/beijing-day.js";
@@ -48,17 +31,7 @@ import { getAlertInterval } from "../scheduler/index.js";
 import { createPlatformSession, hasPlatformSession, isLoopbackAddress, platformSessionCookie } from "../lib/platform-session.js";
 import { getWeixinDeliveryHealth, recordWeixinDeliveryAttempt } from "../services/weixin-delivery.js";
 import { consumeRequestRateLimit } from "../lib/request-rate-limit.js";
-import {
-  authenticatePlatformUser,
-  clearPlatformSessionCookie,
-  getPlatformAuthContext,
-  hasPlatformPermission,
-  platformSessionCookie as persistentPlatformSessionCookie,
-  recordPlatformAudit,
-  revokePlatformSession,
-  type PlatformAuthContext,
-  type PlatformPermission,
-} from "../lib/platform-auth.js";
+import { authenticatePlatformUser, clearPlatformSessionCookie, getPlatformAuthContext, hasPlatformPermission, platformSessionCookie as persistentPlatformSessionCookie, recordPlatformAudit, revokePlatformSession, type PlatformPermission } from "../lib/platform-auth.js";
 import { hashPlatformPassword, verifyPlatformPassword } from "../lib/platform-password.js";
 import { weixinErrorCode } from "../channels/weixin-shared.js";
 
@@ -714,7 +687,6 @@ async function resetDefaultTestInstance(project: AiProjectRuntimeContext) {
   const now = new Date().toISOString();
   const userId = project.ownerUserId;
   const instanceId = project.instanceId;
-  const workspacePath = undefined;
   deletePlatformWeixinManager(instanceId);
 
   const userInstanceTables = [
@@ -925,7 +897,6 @@ async function summarizeInstance(project: AiProjectRuntimeContext) {
 }
 
 type PartnerOnboardingStatus = "not_started" | "drafting" | "committing" | "completed" | "exception" | "unknown";
-type PartnerNotificationPreference = "low_disturbance" | "active_watch" | "evening_summary" | "unknown";
 
 function shanghaiDateKey(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", {

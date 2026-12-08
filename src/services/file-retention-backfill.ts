@@ -85,7 +85,7 @@ const MIME_PREVIEW_MODE: Record<string, ConversationArtifactRecord["previewMode"
   "text/csv": "table",
 };
 
-export interface BackfillArtifactClassificationSummary {
+ interface BackfillArtifactClassificationSummary {
   scanned: number;
   classified: number;
   durableLibrary: number;
@@ -189,7 +189,7 @@ export async function backfillArtifactRetentionClassification(input: {
   return summary;
 }
 
-export interface BackfillWorkspaceReportSummary {
+ interface BackfillWorkspaceReportSummary {
   scannedUsers: number;
   scannedFiles: number;
   registered: number;
@@ -384,7 +384,7 @@ function registerWorkspaceBackfillArtifact(input: {
   return artifactId;
 }
 
-export interface BackfillAttachmentIndexSummary {
+ interface BackfillAttachmentIndexSummary {
   scannedMessages: number;
   registered: number;
   alreadyIndexed: number;

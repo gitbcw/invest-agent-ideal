@@ -3,7 +3,7 @@
  * 这里不计算任何复盘口径——只搬运、排序和着色；没有的数据留空，不补位。
  */
 import type {
-  ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewResultItem, ReviewResultView, ReviewSeries, ReviewStatusSummary, ReviewTableRow,
+  ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewResultView, ReviewSeries, ReviewTableRow,
 } from "@/lib/protocol";
 import type { ReviewChartOption } from "@/components/review/echarts";
 

@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { createRuntimeAgent, type RuntimeAgent } from "../runtime/agent.js";
-import { sanitizeCustomerText } from "../lib/customer-output.js";
 import { logger } from "../lib/logger.js";
 import { DEFAULT_WEIXIN_BASE_URL, splitWeixinText, WeixinPushError } from "./weixin-shared.js";
 import { resolveOrCreateChannelUser } from "../lib/user-identity.js";
-import { DEFAULT_USER_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
+import { defaultInstanceIdForUser } from "../lib/user-context.js";
 import { rememberWeixinTurn } from "../lib/weixin-conversation-memory.js";
 import {
   appendConversationMessage,
@@ -27,7 +26,7 @@ const WEIXIN_MESSAGE_TYPE_BOT = 2;
 const WEIXIN_MESSAGE_STATE_FINISH = 2;
 const WEIXIN_INBOUND_BATCH_WINDOW_MS = Number(process.env.WEIXIN_INBOUND_BATCH_WINDOW_MS) || 1200;
 
-export interface WeixinProjectBinding {
+ interface WeixinProjectBinding {
   projectId: string;
   instanceId: string;
   ownerUserId?: string;
@@ -67,7 +66,6 @@ function randomWechatUin() {
 function generateWeixinClientId() {
   return `invest-agent:${Date.now()}-${randomBytes(4).toString("hex")}`;
 }
-
 
 export async function sendWeixinTextMessage(params: {
   baseUrl: string;

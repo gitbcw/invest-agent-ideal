@@ -5,11 +5,11 @@
  *   - 分片函数与默认 baseUrl 只此一份。
  */
 
-export const WEIXIN_TEXT_CHUNK_LIMIT = Number(process.env.WEIXIN_TEXT_CHUNK_LIMIT) || 2000;
+ const WEIXIN_TEXT_CHUNK_LIMIT = Number(process.env.WEIXIN_TEXT_CHUNK_LIMIT) || 2000;
 
 export const DEFAULT_WEIXIN_BASE_URL = "https://ilinkai.weixin.qq.com";
 
-export type WeixinErrorCode =
+ type WeixinErrorCode =
   /** errcode=-14 / session timeout：登录态失效，需要重新扫码连接。 */
   | "session_expired"
   /** ret=-2：会话上下文过期，推送挂起等待用户消息（T-414 awaiting_user 语义）。 */

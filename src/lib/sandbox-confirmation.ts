@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { confirmationRejections, pendingSandboxConfirmations } from "../db/schema.js";
 import type { SandboxContext } from "./sandbox-context.js";
 
 const DEFAULT_CONFIRMATION_TTL_MS = 10 * 60 * 1000;
 
-export type ConfirmationRejectionStage = "register" | "execute";
-export type ConfirmationRejectionReason =
+ type ConfirmationRejectionStage = "register" | "execute";
+ type ConfirmationRejectionReason =
   | "contract_invalid"    // 注册端字段契约拒绝（T-506 P0）
   | "business_invalid"    // 注册端业务/可执行性校验拒绝（T-506 P2）
   | "payload_mismatch"    // 执行端参数与已确认草案不一致
@@ -40,7 +40,7 @@ export async function recordConfirmationRejection(input: {
   }
 }
 
-export interface SandboxConfirmationTarget {
+ interface SandboxConfirmationTarget {
   operation: string;
   resourceType: string;
   resourceId?: string;
@@ -137,32 +137,6 @@ export async function validateSandboxConfirmation(ctx: SandboxContext, confirmat
     return { ok: false as const, reason: "confirmation requires a later user turn" };
   }
   return { ok: true as const, record };
-}
-
-export async function listPendingSandboxConfirmations(ctx: SandboxContext) {
-  const rows = await db
-    .select()
-    .from(pendingSandboxConfirmations)
-    .where(and(
-      eq(pendingSandboxConfirmations.userId, ctx.userId),
-      eq(pendingSandboxConfirmations.projectId, ctx.projectId),
-      eq(pendingSandboxConfirmations.instanceId, ctx.instanceId),
-      eq(pendingSandboxConfirmations.status, "pending")
-    ))
-    .orderBy(desc(pendingSandboxConfirmations.createdAt))
-    .limit(20);
-  const now = Date.now();
-  return rows
-    .filter((row) => new Date(row.expiresAt).getTime() > now)
-    .filter((row) => (row.conversationId ?? "") === (ctx.conversationId ?? ""))
-    .map((row) => ({
-      confirmationId: row.id,
-      operation: row.operation,
-      resourceType: row.resourceType,
-      resourceId: row.resourceId,
-      expiresAt: row.expiresAt,
-      createdAt: row.createdAt,
-    }));
 }
 
 function stripConfirmationFields(value: unknown): unknown {

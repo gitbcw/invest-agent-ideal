@@ -4,7 +4,7 @@
  * These types define the native Mastra execution contract.
  */
 
-export type MastraBackendId = "mastra";
+ type MastraBackendId = "mastra";
 
 export type TracePayloadText = { text: string; truncated: boolean; totalChars: number };
 
@@ -57,7 +57,7 @@ export interface MastraToolCallSummary {
 }
 
 /** A completed Mastra turn carries bounded observability fields. */
-export interface MastraBudgetSnapshot {
+ interface MastraBudgetSnapshot {
   state: "completed";
   startedAt: number;
   toolCallsAfterExhaustion: 0;
@@ -84,7 +84,7 @@ export interface MastraTurnResult {
   toolPayloads?: MastraToolPayload[];
 }
 
-export type MastraMessageRole = "system" | "user" | "assistant" | "tool";
+ type MastraMessageRole = "system" | "user" | "assistant" | "tool";
 
 export interface MastraMessage {
   role: MastraMessageRole;
@@ -103,7 +103,7 @@ export interface MastraAgentLike {
  * The subset of MastraModelOutput consumed by this facade. Keeping this local
  * avoids importing ESM declaration files into the Node16 CommonJS build.
  */
-export interface MastraStreamOutput {
+ interface MastraStreamOutput {
   text?: unknown;
   textStream?: unknown;
   fullStream?: unknown;

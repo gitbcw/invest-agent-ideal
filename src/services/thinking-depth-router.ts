@@ -12,7 +12,7 @@ import { isModelDisabled } from "./model-health.js";
  * 失败一律 fail-open 回 low（宁可快，用户会追问）。
  */
 
-export type ThinkingDepth = "low" | "high";
+ type ThinkingDepth = "low" | "high";
 export interface ThinkingDepthDecision {
   depth: ThinkingDepth;
   reason: string;

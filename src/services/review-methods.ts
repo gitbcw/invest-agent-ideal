@@ -21,7 +21,7 @@ export interface ReviewScope {
 }
 
 /** 指令首行标记：带它的自动化任务就是某个复盘方法的运行。 */
-export const REVIEW_METHOD_MARKER = "【复盘方法】";
+ const REVIEW_METHOD_MARKER = "【复盘方法】";
 const TASK_NAME_PREFIX = "复盘 · ";
 
 const SCOPE_SQL = "user_id = ? AND project_id = ? AND instance_id = ?";
@@ -108,7 +108,7 @@ export function listReviewMethods(scope: ReviewScope): ReviewMethodSummary[] {
 }
 
 /** 任务指令：首行标记带方法 id，其后是给模型看的固定说明。 */
-export function buildReviewTaskInstruction(methodId: string): string {
+ function buildReviewTaskInstruction(methodId: string): string {
   return [
     `${REVIEW_METHOD_MARKER}{"v":1,"methodId":${JSON.stringify(methodId)}}`,
     "按绑定的复盘方法完成本次复盘，并用 review.result.save 保存结构化结果。结果以保存成功为准，不产出文件。",
@@ -221,13 +221,9 @@ async function applyReviewMethodStatus(scope: ReviewScope, methodId: string, sta
   sqlite.prepare("UPDATE review_methods SET status = ?, updated_at = ? WHERE method_id = ?").run(task.status, now(), methodId);
 }
 
-export async function setReviewMethodStatus(scope: ReviewScope, methodId: string, status: "active" | "paused"): Promise<void> {
-  await applyReviewMethodStatus(scope, methodId, status);
-}
-
 // ===== 结果 =====
 
-export interface ReviewResultRow {
+ interface ReviewResultRow {
   result_id: string; method_id: string; version_id: string; period_key: string; run_id: string | null;
   trace_id: string | null; model: string | null; status: string; as_of: string; note: string | null; created_at: string;
 }

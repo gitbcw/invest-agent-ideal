@@ -78,7 +78,7 @@ export function registerToolResultOffload(
   return ref;
 }
 
-export interface OffloadReadResult {
+ interface OffloadReadResult {
   result_ref: string;
   offset_chars: number;
   chars: number;
@@ -153,7 +153,7 @@ function buildPreview(text: string): string {
   return cut > PREVIEW_CHARS / 2 ? head.slice(0, cut) : head;
 }
 
-export interface OffloadEnvelope {
+ interface OffloadEnvelope {
   status: "data_truncated_preview";
   result_ref: string;
   tool: string;

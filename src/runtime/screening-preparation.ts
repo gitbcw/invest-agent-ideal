@@ -4,7 +4,7 @@ import { readFullToolResultOffload } from "../mastra/tool-result-offload.js";
 
 type AssetRecord = Record<string, unknown>;
 
-export interface ScreeningPreparationInput {
+ interface ScreeningPreparationInput {
   userText: string;
   userContext: UserContext;
   projection: { holdings?: unknown; watchlist?: unknown; stockPlans?: unknown };
@@ -151,7 +151,6 @@ export async function preparePortfolioScreening(input: ScreeningPreparationInput
   const codes = [...new Set(all.map(codeOf).filter((code): code is string => Boolean(code)))];
   const stockCodes = codes.filter((code) => !isEtfCode(code));
   const etfCodes = codes.filter(isEtfCode);
-  const marketData = input.externalToolsets["market-data-tool"];
   const offloadScope = offloadScopeFor(input.userContext);
   const toolCalls: string[] = [];
   const evidence: Record<string, unknown> = {

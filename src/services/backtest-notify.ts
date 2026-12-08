@@ -12,7 +12,7 @@ import { enqueuePushJob } from "./push-queue.js";
 import { sqlite } from "../db/index.js";
 import { logger } from "../lib/logger.js";
 
-export const BACKTEST_TERMINAL_MESSAGE_KIND = "backtest_terminal";
+ const BACKTEST_TERMINAL_MESSAGE_KIND = "backtest_terminal";
 
 /** 与 automation 失败通知同量级的业务有效期：过期不再打扰。 */
 const BACKTEST_PUSH_VALIDITY_MS = 2 * 60 * 60 * 1000;
@@ -29,7 +29,7 @@ interface NotifyRunRow {
   errorMessage: string | null;
 }
 
-export interface BacktestNotifyResult {
+ interface BacktestNotifyResult {
   notified: boolean;
   reason: string;
 }

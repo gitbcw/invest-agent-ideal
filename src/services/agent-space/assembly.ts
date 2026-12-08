@@ -35,13 +35,13 @@ import { getVersionRow as getSkillVersionRow } from "./skills.js";
 
 export type AssemblyEntryKind = "conversation" | "generic_automation" | "scheduled";
 
-export interface PruneSkipRecord {
+ interface PruneSkipRecord {
   kind: string;
   ref: string;
   reason: string;
 }
 
-export interface ResolvedSkillEntry {
+ interface ResolvedSkillEntry {
   skillId: string;
   versionId: string;
   source: "release" | "private";
@@ -51,7 +51,7 @@ export interface ResolvedSkillEntry {
   origin: "installed" | "task-dependency-pinned";
 }
 
-export interface ResolvedMethodEntry {
+ interface ResolvedMethodEntry {
   methodId: string;
   versionId: string;
   versionPolicy: "pinned" | "current";
@@ -60,7 +60,7 @@ export interface ResolvedMethodEntry {
   origin: "binding" | "task-dependency-pinned";
 }
 
-export interface ResolvedAssetEntry {
+ interface ResolvedAssetEntry {
   assetId: string;
   role: "input" | "output" | "grant";
   versionId: string;
@@ -68,7 +68,7 @@ export interface ResolvedAssetEntry {
   origin: "grant" | "task-dependency-pinned" | "task-dependency-current";
 }
 
-export interface ResolvedRunBasisContent {
+ interface ResolvedRunBasisContent {
   entryKind: AssemblyEntryKind;
   agent: { agentId: string; name: string };
   skills: ResolvedSkillEntry[];
@@ -85,7 +85,7 @@ export interface ResolvedRunBasisContent {
   context: { conversationId: string | null; taskId: string | null; runId: string | null };
 }
 
-export interface InjectionAttempt {
+ interface InjectionAttempt {
   attemptNo: number;
   sections: Array<{ section: string; originalChars: number; keptChars: number; reason?: string }>;
   tools: string[];
@@ -489,7 +489,7 @@ function resolveRunBasisContent(scope: UserScope, identity: BasisRequestIdentity
   }
   const installed = new Map(getInstalledSkillManifest(scope, identity.agentId).map((s) => [s.skillId, s]));
   const boundSkipped: PruneSkipRecord[] = [];
-  const bound = new Map(resolveBoundMethods(scope, identity.agentId, boundSkipped).map((m) => [m.methodId, m]));
+   new Map(resolveBoundMethods(scope, identity.agentId, boundSkipped).map((m) => [m.methodId, m]));
   const skills: ResolvedSkillEntry[] = [];
   const methods: ResolvedMethodEntry[] = [];
   const assets: ResolvedAssetEntry[] = [];

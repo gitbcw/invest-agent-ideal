@@ -5,7 +5,7 @@
 import { canonicalProtocolOf, getBacktestProtocol, type BacktestScope } from "./backtest-protocols.js";
 import { listBacktestRuns, publicBacktestRun } from "./backtest-runs.js";
 
-export type BacktestRunView = ReturnType<typeof publicBacktestRun> & { strategyName: string };
+ type BacktestRunView = ReturnType<typeof publicBacktestRun> & { strategyName: string };
 
 /**
  * 当前 scope 最近的运行，附策略显示名。名称取协议 definition.name；

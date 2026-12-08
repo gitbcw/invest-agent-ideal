@@ -21,7 +21,7 @@ import {
 } from "./backtest-runs.js";
 import type { BacktestRuntimeContext } from "./backtest-protocols.js";
 
-export type BacktestClientFactory = (context: BacktestRuntimeContext, runId: string) => BacktestQsseClient;
+ type BacktestClientFactory = (context: BacktestRuntimeContext, runId: string) => BacktestQsseClient;
 
 const DEFAULT_POLL_INTERVAL_MS = 1_500;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;

@@ -13,7 +13,7 @@
  * 这保证后台任务不会发现与本任务无关的写工具（portfolio/onboarding/rule mutation 等）。
  */
 
-export type ServiceToolClass = "read" | "final-action" | "other-write";
+ type ServiceToolClass = "read" | "final-action" | "other-write";
 
 /** 服务 MCP 工具的风险分类单一真相。 */
 export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {

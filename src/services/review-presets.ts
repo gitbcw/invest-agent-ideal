@@ -59,7 +59,7 @@ const DAILY_HOLDINGS_CONTRACT: ReviewMethodContract = {
   unknowns: [],
 };
 
-export const REVIEW_PRESETS: ReviewPreset[] = [
+ const REVIEW_PRESETS: ReviewPreset[] = [
   {
     presetId: "daily-holdings", name: DAILY_HOLDINGS_CONTRACT.name,
     audience: "主要看自己的持仓和自选股，想知道今天怎么样、明天怎么做",
@@ -72,7 +72,7 @@ export const REVIEW_PRESETS: ReviewPreset[] = [
   },
 ];
 
-export const REVIEW_PRESET_SOURCE = "preset";
+ const REVIEW_PRESET_SOURCE = "preset";
 
 export function listReviewPresets(): ReviewPreset[] {
   return REVIEW_PRESETS;
@@ -83,7 +83,7 @@ export function reviewPreset(presetId: string): ReviewPreset | null {
 }
 
 /** 这个模板在本范围内是否已被采用过（按模板来源找，不按名字）。 */
-export function adoptedReviewPreset(scope: ReviewScope, presetId: string): { methodId: string; taskId: string } | null {
+ function adoptedReviewPreset(scope: ReviewScope, presetId: string): { methodId: string; taskId: string } | null {
   const row = sqlite.prepare(`
     SELECT m.method_id, m.task_id FROM review_methods m
     JOIN review_method_versions v ON v.version_id = m.current_version_id

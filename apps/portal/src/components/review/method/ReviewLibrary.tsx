@@ -5,10 +5,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Play, X } from "lucide-react";
 
-import type {
-  ReviewColumnSpec, ReviewItem, ReviewMethodContract, ReviewMethodGetResult, ReviewMethodSummary, ReviewPreset, ReviewPresetAdoptResult,
-  ReviewResultEntry, ReviewResultView, ReviewSeries, ReviewTableRow,
-} from "@/lib/protocol";
+import type { ReviewColumnSpec, ReviewItem, ReviewMethodGetResult, ReviewMethodSummary, ReviewPreset, ReviewPresetAdoptResult, ReviewResultEntry, ReviewResultView, ReviewSeries, ReviewTableRow } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { activateAutomation, pauseAutomation, runAutomationNow } from "@/components/automation/api";
 import { buildSampleStore } from "@/components/review/method/sample";
@@ -263,7 +260,7 @@ function DetailTable({ item, rows, view, layout, selected, onSelect }: {
 }
 
 /** 实体面板：某个实体的文本列、挂载的条目、从属表里的行。 */
-function EntityPanel({ label, item, view, layout, textColumns, children, onClose }: {
+function EntityPanel({ label, item, view, layout: _layout, textColumns, children, onClose }: {
   label: string; item: ReviewItem; view: ReviewResultView; layout: ReturnType<typeof deriveLayout>;
   textColumns: ReviewColumnSpec[]; children: { tables: ReviewItem[]; entries: ReviewItem[] }; onClose: () => void;
 }) {

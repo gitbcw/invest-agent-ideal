@@ -11,7 +11,7 @@ import { logger } from "./logger.js";
  * runtime server never accidentally links against backup/quick_check code.
  */
 
-export interface SqliteLike {
+ interface SqliteLike {
   prepare(sql: string): { all(...args: unknown[]): unknown[] };
   pragma(pragma: string): unknown;
 }
@@ -23,7 +23,7 @@ export interface SqliteLike {
  * should quiesce writers first (the retention CLI runs offline against a
  * stopped runtime in production).
  */
-export async function backupSqliteToFile(db: SqliteLike, options: { suffix?: string; now?: Date } = {}): Promise<string> {
+export async function backupSqliteToFile(_db: SqliteLike, options: { suffix?: string; now?: Date } = {}): Promise<string> {
   const now = options.now ?? new Date();
   const stamp = now.toISOString().replace(/[:.]/g, "-");
   const suffix = options.suffix ? `-${options.suffix}` : "";

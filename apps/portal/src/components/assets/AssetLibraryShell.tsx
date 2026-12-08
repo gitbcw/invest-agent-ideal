@@ -270,7 +270,7 @@ export function AssetLibraryShell() {
     await handleMove(asset, folder.folderId);
   }
 
-  async function handleDownloadReport(report: UserAssetCatalogItem, mapping?: ReportAssetMapping) {
+  async function handleDownloadReport(_report: UserAssetCatalogItem, mapping?: ReportAssetMapping) {
     if (!mapping?.backingAssetId || !mapping.backingVersionId) return;
     setBusy(`download:${mapping.backingAssetId}`);
     setError(null);
@@ -539,7 +539,6 @@ function getFolderPath(folders: FolderRecord[], folderId: string | null): Folder
 }
 
 function AssetIcon({ format }: { format?: string }) { return format && ["png", "jpeg", "webp", "svg"].includes(format) ? <FileImage size={20} /> : format && ["markdown", "html", "csv"].includes(format) ? <FileText size={20} /> : <File size={20} />; }
-function FileTypeBadge({ format }: { format?: string }) { return <span className="rounded-md bg-[#f1f4f1] px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-[#68726b]">{format || "文件"}</span>; }
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN", { dateStyle: "short", timeStyle: "short" }); }
 function formatBytes(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
 function formatStorageBytes(bytes: number) { return formatBytes(bytes).replace(/\.0 (?=KB|MB)/, " "); }

@@ -14,7 +14,7 @@ export type PushBackend = "mastra";
 export type PushChannel = "weixin-mobile" | "qq";
 export type PushDeliveryResult = WeixinDeliveryResult | QqDeliveryResult;
 
-export interface PushJobInput {
+ interface PushJobInput {
   userId?: string;
   projectId?: string;
   instanceId?: string;
@@ -33,7 +33,7 @@ export interface PushJobInput {
   nextRetryAt?: string;
 }
 
-export type PushSender = (job: {
+ type PushSender = (job: {
   id: string;
   userId: string;
   projectId: string;

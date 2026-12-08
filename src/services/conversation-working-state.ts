@@ -7,11 +7,11 @@
  * boundary.
  */
 
-export const CONVERSATION_WORKING_STATE_VERSION = 1 as const;
+ const CONVERSATION_WORKING_STATE_VERSION = 1 as const;
 export const CONVERSATION_WORKING_STATE_MAX_BYTES = 12 * 1024;
 export const CONVERSATION_WORKING_STATE_PROMPT_MAX_BYTES = 4 * 1024;
 
-export type ConversationDecisionState =
+ type ConversationDecisionState =
   | "discussed"
   | "proposed"
   | "confirmed-in-conversation"
@@ -19,28 +19,28 @@ export type ConversationDecisionState =
   | "superseded"
   | "rejected";
 
-export type ConversationDecisionConfidence = "high" | "medium" | "low";
+ type ConversationDecisionConfidence = "high" | "medium" | "low";
 
-export type ConversationAuthorityKind =
+ type ConversationAuthorityKind =
   | "workspace-asset"
   | "service-entity"
   | "tool-result"
   | "audit-event";
 
-export interface ConversationWorkingStateScopeV1 {
+ interface ConversationWorkingStateScopeV1 {
   userId: string;
   projectId: string;
   instanceId: string;
 }
 
-export interface ConversationTopicV1 {
+ interface ConversationTopicV1 {
   id: string;
   label: string;
   aliases: string[];
   lastTouchedMessageId: string;
 }
 
-export interface ConversationDecisionV1 {
+ interface ConversationDecisionV1 {
   id: string;
   topicId: string;
   entity: string;
@@ -53,14 +53,14 @@ export interface ConversationDecisionV1 {
   confidence: ConversationDecisionConfidence;
 }
 
-export interface ConversationPendingQuestionV1 {
+ interface ConversationPendingQuestionV1 {
   id: string;
   topicId: string;
   text: string;
   sourceMessageIds: string[];
 }
 
-export interface ConversationAuthoritativeRefV1 {
+ interface ConversationAuthoritativeRefV1 {
   id: string;
   kind: ConversationAuthorityKind;
   locator: string;
@@ -84,19 +84,19 @@ export interface ConversationWorkingStateV1 {
   sourceDigest: string;
 }
 
-export interface ConversationWorkingStateValidationIssue {
+ interface ConversationWorkingStateValidationIssue {
   path: string;
   message: string;
 }
 
-export interface ConversationWorkingStateValidationResult {
+ interface ConversationWorkingStateValidationResult {
   valid: boolean;
   issues: ConversationWorkingStateValidationIssue[];
   bytes?: number;
   state?: ConversationWorkingStateV1;
 }
 
-export interface ConversationWorkingStateValidationOptions {
+ interface ConversationWorkingStateValidationOptions {
   /** Override only for tests or a future schema revision. */
   maxBytes?: number;
   /** Validate the state against the supplied conversation scope. */
@@ -105,7 +105,7 @@ export interface ConversationWorkingStateValidationOptions {
   expectedConversationId?: string;
 }
 
-export interface ConversationWorkingStatePromptSliceOptions {
+ interface ConversationWorkingStatePromptSliceOptions {
   /** Explicitly select topics; this takes precedence over query matching. */
   topicIds?: readonly string[];
   /** Match topic labels, aliases, entities, fields, and values. */
@@ -267,7 +267,7 @@ function sameScope(
 }
 
 /** Return the stable identity used to detect competing current decisions. */
-export function conversationDecisionKey(decision: Pick<ConversationDecisionV1, "topicId" | "entity" | "field">): string {
+ function conversationDecisionKey(decision: Pick<ConversationDecisionV1, "topicId" | "entity" | "field">): string {
   return `${decision.topicId}\u001f${decision.entity}\u001f${decision.field}`;
 }
 
@@ -538,50 +538,6 @@ export function validateConversationWorkingState(
   return issues.length === 0
     ? { valid: true, issues: [], bytes, state }
     : { valid: false, issues, bytes };
-}
-
-/** Validate and return a safe V1 state, throwing a concise error on failure. */
-export function assertConversationWorkingState(
-  input: unknown,
-  options: ConversationWorkingStateValidationOptions = {},
-): ConversationWorkingStateV1 {
-  const result = validateConversationWorkingState(input, options);
-  if (!result.valid || !result.state) {
-    const detail = result.issues.slice(0, 4).map((issue) => `${issue.path}: ${issue.message}`).join("; ");
-    const suffix = result.issues.length > 4 ? `; ${result.issues.length - 4} more issue(s)` : "";
-    throw new Error(`invalid ConversationWorkingStateV1${detail ? `: ${detail}` : ""}${suffix}`);
-  }
-  return result.state;
-}
-
-/**
- * Result-shaped parser used by metadata readers. Unlike the throwing parser,
- * this form lets a corrupt checkpoint degrade to the next older checkpoint.
- */
-export function parseConversationWorkingStateV1(
-  input: unknown,
-):
-  | { ok: true; value: ConversationWorkingStateV1 }
-  | { ok: false; error: string } {
-  const result = validateConversationWorkingState(input);
-  if (result.valid && result.state) return { ok: true, value: result.state };
-  const detail = result.issues.slice(0, 4).map((issue) => `${issue.path}: ${issue.message}`).join("; ");
-  const suffix = result.issues.length > 4 ? `; ${result.issues.length - 4} more issue(s)` : "";
-  return { ok: false, error: `invalid ConversationWorkingStateV1${detail ? `: ${detail}` : ""}${suffix}` };
-}
-
-/** Serialize only a validated state and enforce the UTF-8 byte cap. */
-export function serializeConversationWorkingState(
-  input: ConversationWorkingStateV1,
-  options: ConversationWorkingStateValidationOptions = {},
-): string {
-  const state = assertConversationWorkingState(input, options);
-  const serialized = JSON.stringify(state);
-  const bytes = new TextEncoder().encode(serialized).byteLength;
-  if (bytes > (options.maxBytes ?? CONVERSATION_WORKING_STATE_MAX_BYTES)) {
-    throw new Error(`ConversationWorkingStateV1 exceeds byte cap: ${bytes}`);
-  }
-  return serialized;
 }
 
 function valueForPrompt(value: unknown): string {

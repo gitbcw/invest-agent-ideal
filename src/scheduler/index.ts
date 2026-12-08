@@ -3,7 +3,7 @@ import { startDataQualityScheduler, stopDataQualityScheduler } from "./data-qual
 import { startAutomationScheduler, stopAutomationScheduler } from "./automation.js";
 import { logger } from "../lib/logger.js";
 import { beijingDateKey, beijingNow, isBeijingTradingDay } from "../lib/schedules-loader.js";
-import { db, sqlite } from "../db/index.js";
+import { db } from "../db/index.js";
 import { aiInstances, alertRules, channelIdentities, channelIdentityInstances, settings, users } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
@@ -36,7 +36,7 @@ export type PushCallback = (message: string, options?: {
 
 const INTERVAL_SETTINGS_KEY = "alert_check_interval_minutes";
 const DEFAULT_INTERVAL_MINUTES = 5;
-const MARKET_WATCH_MAX_QUEUE_DELAY_MS = normalizePositiveInteger(
+ normalizePositiveInteger(
   process.env.MARKET_WATCH_MAX_QUEUE_DELAY_MS,
   5 * 60 * 1000
 );
@@ -45,7 +45,6 @@ let pushFn: PushCallback | null = null;
 let alertIntervalId: ReturnType<typeof setInterval> | null = null;
 let modelProbeIntervalId: ReturnType<typeof setInterval> | null = null;
 let modelProbeStartupTimer: ReturnType<typeof setTimeout> | null = null;
-let activeMarketWatchWorkers = 0;
 const ruleAlertFiredKeys = new Set<string>();
 const runningRuleAlertTasks = new Set<string>();
 
@@ -58,8 +57,6 @@ interface SchedulableScope {
 interface ManualScheduledTriggerScope extends ReviewScope {
   projectId?: string;
 }
-
-
 
 function normalizePositiveInteger(value: unknown, fallback: number) {
   const n = typeof value === "number" ? value : Number(value);
@@ -140,19 +137,6 @@ export async function getAlertInterval(): Promise<number> {
     return Number.isFinite(val) && val >= 1 ? val : DEFAULT_INTERVAL_MINUTES;
   }
   return DEFAULT_INTERVAL_MINUTES;
-}
-
-/** 更新巡检间隔并重启定时器 */
-export async function setAlertInterval(minutes: number): Promise<string> {
-  if (!Number.isFinite(minutes) || minutes < 1) {
-    return "巡检间隔至少1分钟";
-  }
-  await db.insert(settings).values({ key: INTERVAL_SETTINGS_KEY, value: String(minutes) })
-    .onConflictDoUpdate({ target: settings.key, set: { value: String(minutes) } });
-
-  restartAlertInterval(minutes);
-  logger.info(`巡检间隔已更新为 ${minutes} 分钟`);
-  return `巡检间隔已更新为 ${minutes} 分钟`;
 }
 
 function restartAlertInterval(_minutes: number) {
@@ -404,7 +388,6 @@ function intervalSlot(now: Date, intervalMinutes: number) {
   }
   return null;
 }
-
 
 export const __test__ = {
   intervalSlot,

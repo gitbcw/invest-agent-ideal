@@ -1,6 +1,6 @@
 const lockTails = new Map<string, Promise<void>>();
 
-export function artifactPathLockKey(userId: string, relativePath: string): string {
+ function artifactPathLockKey(userId: string, relativePath: string): string {
   return `${userId}\0${relativePath}`;
 }
 

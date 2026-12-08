@@ -27,7 +27,7 @@ export interface MastraModelConfig {
  * doStream/doGenerate), carrying the descriptor fields our own callers read
  * (run-turn reads `.id` for provider namespacing).
  */
-export interface MastraGuardedChatModel {
+ interface MastraGuardedChatModel {
   specificationVersion: string;
   doGenerate: (options: unknown) => PromiseLike<unknown>;
   doStream: (options: unknown) => PromiseLike<unknown>;
@@ -100,20 +100,6 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
       return descriptor;
     },
   };
-}
-
-/** Descriptive alias for callers that want to emphasize the boundary. */
-export const resolveModelGateway = createModelGateway;
-
-/** Resolve one model descriptor without creating an agent. */
-export function resolveModelConfig(
-  modelOrOptions?: string | ModelGatewayOptions,
-  env: NodeJS.ProcessEnv = process.env,
-): MastraModelConfig | MastraGuardedChatModel {
-  const options = typeof modelOrOptions === "string"
-    ? { defaultModel: modelOrOptions, env }
-    : { ...(modelOrOptions ?? {}), env: modelOrOptions?.env ?? env };
-  return createModelGateway(options).resolve(options.defaultModel);
 }
 
 /** GPT 系列（gpt-* 前缀）判定，用于思考深度等家族级默认行为。 */

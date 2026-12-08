@@ -21,10 +21,10 @@ import { UserAssetError } from "./user-asset-error.js";
 export { UserAssetError } from "./user-asset-error.js";
 
 export type AssetFormat = "markdown" | "html" | "csv" | "xlsx" | "pdf" | "png" | "jpeg" | "webp" | "svg" | "yaml" | "jsonl" | "docx";
-export type UserAssetStatus = "active" | "archived";
-export type UserAssetSource = "upload" | "conversation" | "automation" | "restore" | "system" | "skill_content" | "method_content";
+ type UserAssetStatus = "active" | "archived";
+ type UserAssetSource = "upload" | "conversation" | "automation" | "restore" | "system" | "skill_content" | "method_content";
 export type AssetScope = { userId: string; projectId: string; instanceId: string };
-export type UserAssetFolderDescriptor = {
+ type UserAssetFolderDescriptor = {
   folderId: string;
   userId: string;
   projectId: string;
@@ -35,7 +35,7 @@ export type UserAssetFolderDescriptor = {
   updatedAt: string;
 };
 
-export type UserAssetVersionDescriptor = {
+ type UserAssetVersionDescriptor = {
   versionId: string;
   assetId: string;
   userId: string;
@@ -74,7 +74,7 @@ export type UserAssetDescriptor = {
 };
 
 export type UserAssetBytes = { descriptor: UserAssetVersionDescriptor; bytes: Buffer };
-export type UserAssetMutationSource = {
+ type UserAssetMutationSource = {
   source?: UserAssetSource;
   conversationId?: string | null;
   taskId?: string | null;
@@ -101,7 +101,7 @@ type VersionRow = {
 };
 type NormalizedInput = { fileName: string; format: AssetFormat; mimeType: string; bytes: Buffer; checksum: string };
 
-export type FinalizeAutomationRun = (input: {
+ type FinalizeAutomationRun = (input: {
   assetId: string;
   versionId: string;
   checksum: string;
@@ -718,24 +718,6 @@ export async function renameUserAsset(input: AssetScope & { assetId: string; nam
     ).run(name, nowIso(), assetId, scope.userId, scope.projectId, scope.instanceId);
     const result = await hydrate(requireAsset({ ...scope, assetId }), scope);
     recordAssetLifecycle(scope, assetId, "asset.renamed", "success", { name });
-    return result;
-  });
-}
-
-/** 设置资产标签（整体替换；空数组=清空）。标签是展示语义，不是安全边界。 */
-export async function setUserAssetTags(input: AssetScope & { assetId: string; tags: string[] }): Promise<UserAssetDescriptor> {
-  const scope = normalizeScope(input);
-  const assetId = normalizeOpaqueId(input.assetId, "assetId");
-  const tags = normalizeAssetTags(input.tags);
-  return withResourceMutationLock(scope, "user-asset:" + assetId, async () => {
-    requireAsset({ ...scope, assetId });
-    const now = nowIso();
-    sqlite.prepare(
-      "UPDATE user_assets SET tags = ?, updated_at = ? " +
-      "WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?",
-    ).run(tags.length > 0 ? JSON.stringify(tags) : null, now, assetId, scope.userId, scope.projectId, scope.instanceId);
-    const result = await hydrate(requireAsset({ ...scope, assetId }), scope);
-    recordAssetLifecycle(scope, assetId, "asset.tags_set", "success", { tags: tags.join(",") });
     return result;
   });
 }

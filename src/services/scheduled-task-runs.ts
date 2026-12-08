@@ -4,29 +4,20 @@ import { scheduledTaskRuns } from "../db/schema.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { logger } from "../lib/logger.js";
 
-export const DEFAULT_SCHEDULED_TASK_LEASE_MS = 15 * 60 * 1000;
-export const LEGACY_SCHEDULED_TASK_CLAIM_GRACE_MS = 30 * 60 * 1000;
+ const DEFAULT_SCHEDULED_TASK_LEASE_MS = 15 * 60 * 1000;
+ const LEGACY_SCHEDULED_TASK_CLAIM_GRACE_MS = 30 * 60 * 1000;
 
-export interface ScheduledTaskRunScope {
+ interface ScheduledTaskRunScope {
   userId?: string;
   projectId?: string;
   instanceId?: string;
 }
 
-export interface ScheduledTaskRunClaimInput extends ScheduledTaskRunScope {
+ interface ScheduledTaskRunClaimInput extends ScheduledTaskRunScope {
   taskKey: string;
   taskType: string;
   scheduledFor: string;
   leaseMs?: number;
-}
-
-export interface ScheduledTaskRunState {
-  taskKey: string;
-  status: string;
-  claimedAt: string;
-  finishedAt: string | null;
-  leaseExpiresAt: string | null;
-  errorClass: string | null;
 }
 
 function normalizedLeaseMs(value: number | undefined) {
@@ -79,22 +70,6 @@ export async function finishScheduledTaskRun(
     logger.warn(`scheduled task finish ignored because claim is no longer active task=${taskKey} target=${input.status}`);
   }
   return result.changes > 0;
-}
-
-export async function getScheduledTaskRunState(taskKey: string): Promise<ScheduledTaskRunState | null> {
-  const rows = await db
-    .select({
-      taskKey: scheduledTaskRuns.taskKey,
-      status: scheduledTaskRuns.status,
-      claimedAt: scheduledTaskRuns.claimedAt,
-      finishedAt: scheduledTaskRuns.finishedAt,
-      leaseExpiresAt: scheduledTaskRuns.leaseExpiresAt,
-      errorClass: scheduledTaskRuns.errorClass,
-    })
-    .from(scheduledTaskRuns)
-    .where(eq(scheduledTaskRuns.taskKey, taskKey))
-    .limit(1);
-  return rows[0] ?? null;
 }
 
 export async function reconcileExpiredScheduledTaskRuns(now = new Date()): Promise<number> {

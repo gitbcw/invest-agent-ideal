@@ -310,13 +310,6 @@ export interface BacktestReportViewResult {
   sectionsError?: string;
 }
 
-export interface ArtifactPublishLegacyRequest {
-  relativePath: string;
-  conversationId?: string;
-}
-
-export interface ArtifactPublishLegacyResult extends ArtifactDescriptor {}
-
 export type ArtifactEventName = "open" | "success" | "failure" | "download";
 
 export interface ArtifactEventRequest {

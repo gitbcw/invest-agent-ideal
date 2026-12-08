@@ -39,12 +39,6 @@ const MARKDOWN_COMPANY = `# 贵州茅台 公司与财务分析
 毛利率长期 >90%，现金流稳定。
 `;
 
-const MARKDOWN_METRICS = `# 决策指标与图表
-
-- ZZLKP: 75（高位）
-- 主力净流入 5 日累计正向
-`;
-
 const MARKDOWN_MEMORY = `# 投资记忆摘要
 
 生成时间：2026-07-25

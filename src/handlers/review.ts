@@ -45,7 +45,7 @@ export function monthRangeForDate(date?: string): { monthStart: string; monthEnd
   };
 }
 
-export interface ReviewTemplate {
+ interface ReviewTemplate {
   sections: {
     market_overview: { enabled: boolean; label: string };
     holdings: { enabled: boolean; label: string };
@@ -141,7 +141,6 @@ export interface DailyReviewContext {
   template: ReviewTemplate;
   dataLimits: string[];
 }
-
 
 function summarizeReview(content: string): string {
   const normalized = content.replace(/\r\n/g, "\n").trim();
@@ -262,7 +261,6 @@ function extractViewpoints(content: string, sourceDate: string): DailyReviewCont
   return rows.slice(0, 12);
 }
 
-
 function normalizeViewpointStatus(value: string): "validated" | "invalidated" | "pending" | null {
   const normalized = value.trim().toLowerCase();
   if (!normalized) return null;
@@ -309,7 +307,6 @@ function extractViewpointResolutions(content: string): Array<{
   }
   return rows.slice(0, 24);
 }
-
 
 async function syncReviewViewpoints(userId: string, instanceId: string, sourceDate: string, content: string) {
   const resolutions = extractViewpointResolutions(content);

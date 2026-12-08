@@ -17,17 +17,17 @@ import { appendConversationMessage, createConversationSession } from "./conversa
  * - resolved 事项保留展示（网页可查历史），不删除。
  */
 
-export type AttentionStatus = "open" | "resolved";
-export type AttentionBucket = "action_required" | "system_recovering" | "delivery_notice";
-export type RecommendedAttentionAction = "review" | "wait" | "view_result" | "acknowledge";
+ type AttentionStatus = "open" | "resolved";
+ type AttentionBucket = "action_required" | "system_recovering" | "delivery_notice";
+ type RecommendedAttentionAction = "review" | "wait" | "view_result" | "acknowledge";
 
-export interface AttentionScope {
+ interface AttentionScope {
   userId: string;
   projectId: string;
   instanceId: string;
 }
 
-export interface AttentionItemRow {
+ interface AttentionItemRow {
   item_id: string;
   user_id: string;
   project_id: string;
@@ -514,7 +514,7 @@ export function attentionSummary(scope: AttentionScope): {
 // 通知偏好（§8）：偏好只影响提醒投递，不改变事项事实、任务状态、运行或授权。
 // ---------------------------------------------------------------------------
 
-export interface NotificationPreferences {
+ interface NotificationPreferences {
   wechatFailureEnabled: boolean;
   wechatRecoveryEnabled: boolean;
   quietHoursStart: string | null;
@@ -608,7 +608,7 @@ export function updateNotificationPreferences(
 // 后续持久修改仍走各对象版本与授权契约）。
 // ---------------------------------------------------------------------------
 
-export interface AttentionConversation {
+ interface AttentionConversation {
   conversationId: string;
   itemId: string;
   /** 同一失败事项复用同一会话（不重复开新对话）。 */

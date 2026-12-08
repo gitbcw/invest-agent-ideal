@@ -26,7 +26,7 @@
  *   - cached writes -> records tokens but prices at 0 (registry slot kept)
  */
 
-export interface ModelPriceTier {
+ interface ModelPriceTier {
   /** Price per 1M input tokens (CNY). */
   input: number;
   /** Price per 1M output tokens (CNY). */
@@ -39,7 +39,7 @@ export interface ModelPriceTier {
   cacheWrite?: number;
 }
 
-export interface ModelPricingEntry {
+ interface ModelPricingEntry {
   /** Bare model id as recorded in agent_traces.agent_model (no gateway prefix). */
   model: string;
   currency: "CNY";
@@ -49,7 +49,7 @@ export interface ModelPricingEntry {
   timeTiered?: TimeTieredPricing;
 }
 
-export interface TimeTieredPricing {
+ interface TimeTieredPricing {
   /** ISO instant the peak/off-peak schedule takes effect (Beijing 2026-08-17 00:00). */
   effectiveFrom: string;
   /** Beijing-time windows [startHour, endHour) billed at the peak rate. */
@@ -65,7 +65,7 @@ export interface TimeTieredPricing {
  * 系数随中转成本在 0.2~0.4 间浮动；默认 0.4，可用 GATEWAY_USD_RELAY_RATE 覆盖。
  * 调整通过提交进行（对齐美元牌价变更），不逐行随手改。
  */
-export const GATEWAY_USD_RELAY_RATE = (() => {
+ const GATEWAY_USD_RELAY_RATE = (() => {
   const raw = Number(process.env.GATEWAY_USD_RELAY_RATE);
   return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : 0.4;
 })();
@@ -151,9 +151,9 @@ const MODEL_ALIASES: Record<string, string> = {
 /** Fallback for models absent from the registry (flagged, never silent). */
 export const DEFAULT_TIER: ModelPriceTier = GPT_5_6_TIERS.terra;
 
-export type CostSource = "gateway" | "priced" | "priced-fallback";
+ type CostSource = "gateway" | "priced" | "priced-fallback";
 
-export interface ModelCostResult {
+ interface ModelCostResult {
   amount: number;
   currency: "CNY";
   /** "gateway" = provider-reported actual; "priced" = registry hit; "priced-fallback" = DEFAULT_TIER. */
@@ -176,7 +176,7 @@ export function isPricedModel(model: string | undefined | null): boolean {
 }
 
 /** Beijing-time peak check for time-tiered providers (UTC+8, hour windows). */
-export function isBeijingPeakHour(at: Date, windows: Array<[number, number]>, weekdaysOnly = false): boolean {
+ function isBeijingPeakHour(at: Date, windows: Array<[number, number]>, weekdaysOnly = false): boolean {
   // 整体平移 8 小时后直接读 UTC 字段：小时与 (getUTCHours()+8)%24 等价，
   // 且跨日窗口下星期字段仍然正确（weekdaysOnly 判定需要）。
   const beijing = new Date(at.getTime() + 8 * 3_600_000);

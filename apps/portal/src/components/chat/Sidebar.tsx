@@ -5,8 +5,7 @@ import type { DragEvent } from "react";
 import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, MessageCircle, Pencil, Search, SquarePen, Tag, Trash2, X } from "lucide-react";
 
 import type { ConversationListItem } from "./types";
-import { UserMenu } from "./UserMenu";
-import { useAppNavigate } from "../../lib/app-navigation";
+
 import { PortalNav, type PortalSection } from "../navigation/PortalNav";
 
 export interface ConversationLabelView { label_id: string; name: string; position: number; }
@@ -73,7 +72,6 @@ export function Sidebar({
   drawerOpen = false,
   onCloseDrawer
 }: SidebarProps) {
-  const appNavigate = useAppNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
   const [expandedLabelIds, setExpandedLabelIds] = useState<Record<string, boolean>>({});
   // 折叠分组红点：分组内最新会话 updatedAt 晚于「上次展开时间」时提示。
@@ -511,52 +509,4 @@ function SkeletonList() {
       ))}
     </ul>
   );
-}
-
-function EmptyState() {
-  return (
-    <div className="px-4 py-8 text-center text-xs text-[#8e8ea0]">
-      <p>还没有对话。</p>
-      <p className="mt-1">点击上方“新建对话”开始。</p>
-    </div>
-  );
-}
-
-function ActionButton({
-  icon: Icon,
-  label,
-  danger,
-  onClick
-}: {
-  icon: typeof Pencil;
-  label: string;
-  danger?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-[#f4f5f4] ${danger ? "text-red-600" : "text-[#343541]"}`}
-      onClick={onClick}
-    >
-      <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-function formatConversationTurnCount(messageCount: number): number {
-  return Math.max(1, Math.ceil(messageCount / 2));
-}
-
-function formatRelative(iso: string): string {
-  const now = Date.now();
-  const then = Date.parse(iso);
-  if (!Number.isFinite(then)) return "";
-  const diff = Math.max(0, now - then);
-  if (diff < 60_000) return "刚刚";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
-  return new Date(then).toLocaleDateString("zh-CN");
 }

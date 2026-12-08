@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, or, sql, type Column } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
   agentTraces,
@@ -24,7 +24,7 @@ import {
  *   不是治理证据。
  */
 
-export type DiagnosticEntryType =
+ type DiagnosticEntryType =
   | "traceId"
   | "messageId"
   | "conversationId"
@@ -32,7 +32,7 @@ export type DiagnosticEntryType =
   | "taskId"
   | "deliveryId";
 
-export const DIAGNOSTIC_ENTRY_TYPES: readonly DiagnosticEntryType[] = [
+ const DIAGNOSTIC_ENTRY_TYPES: readonly DiagnosticEntryType[] = [
   "traceId", "messageId", "conversationId", "runId", "taskId", "deliveryId",
 ] as const;
 
@@ -48,7 +48,7 @@ export function parseDiagnosticEntryType(value: string | undefined): DiagnosticE
   return trimmed;
 }
 
-export interface RunDiagnostic {
+ interface RunDiagnostic {
   ok: true;
   entry: { by: DiagnosticEntryType; id: string; resolved: boolean };
   scope: { userIds: string[]; conversationIds: string[]; channels: string[] };
