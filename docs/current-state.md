@@ -142,7 +142,7 @@ owner 2026-12-05 裁决复盘可视化不以工作簿为基础，改为「每个
 - 架构与边界：[`system-overview.md`](./system-overview.md)
 - 运营环与成熟度：[`ai-application-operating-loop.md`](./ai-application-operating-loop.md)
 - 治理证据：[`governance-assessment-matrix.md`](./governance-assessment-matrix.md)
-- 客户策略指标化：[`strategy-indicator-roadmap.md`](./strategy-indicator-roadmap.md)
+- 客户策略指标化：方向保留、以后重新设计，不基于已删除的旧实现（见 `quality/business-slimming-2026-12-08.md`）。
 - 项目意图：[`project-intent-pack/00-summary.md`](./project-intent-pack/00-summary.md)
 
 本文是当前状态入口，不替代各领域契约、运行手册或历史记录。

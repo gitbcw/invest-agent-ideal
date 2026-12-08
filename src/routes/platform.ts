@@ -729,7 +729,6 @@ async function resetDefaultTestInstance(project: AiProjectRuntimeContext) {
     "alert_events",
     "alert_signal_states",
     "trade_actions",
-    "indicator_results",
     "alert_rules",
     "sandbox_audit_logs",
     "pending_sandbox_confirmations",

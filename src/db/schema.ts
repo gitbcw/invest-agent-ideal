@@ -360,23 +360,6 @@ export const mcpServerOverrides = sqliteTable("mcp_server_overrides", {
   updatedAt: text("updated_at").notNull(),
 });
 
-export const indicatorResults = sqliteTable("indicator_results", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  indicatorKey: text("indicator_key").notNull(),
-  stockCode: text("stock_code").notNull(),
-  stockName: text("stock_name").notNull(),
-  timeframe: text("timeframe").notNull(),
-  calculatedAt: text("calculated_at").notNull(),
-  dataTime: text("data_time").notNull(),
-  value: text("value").notNull(),
-  level: text("level"),
-  confidence: text("confidence"),
-  explanation: text("explanation"),
-  sourceSnapshot: text("source_snapshot").notNull().default("{}"),
-  missingData: text("missing_data").notNull().default("[]"),
-});
 
 export const alertRules = sqliteTable("alert_rules", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -549,18 +532,6 @@ export const weixinDeliveryAttempts = sqliteTable("weixin_delivery_attempts", {
 });
 
 /** Scheduler-owned, immutable facts used to audit a scheduled market-watch window. */
-export const marketWatchSnapshots = sqliteTable("market_watch_snapshots", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull().default("invest-agent"),
-  instanceId: text("instance_id").notNull(),
-  tradingDate: text("trading_date").notNull().default(""),
-  windowKey: text("window_key").notNull(),
-  capturedAt: text("captured_at").notNull(),
-  snapshotJson: text("snapshot_json").notNull(),
-  deltaJson: text("delta_json").notNull(),
-  createdAt: text("created_at").notNull(),
-});
 
 export const scheduledTaskRuns = sqliteTable("scheduled_task_runs", {
   taskKey: text("task_key").primaryKey(),

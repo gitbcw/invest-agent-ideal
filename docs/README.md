@@ -44,7 +44,7 @@
 | [data-source-policy-decision.md](./data-source-policy-decision.md) | 已接受的数据源策略与成本姿态 |
 | [mcp-registry-and-agent-tooling-refactor-plan.md](./mcp-registry-and-agent-tooling-refactor-plan.md) | MCP 注册、Agent 自主研究、scheduler 简化与窄确定性规则事实（WP0–WP8 已完成并验收） |
 | [mcp-refactor-acceptance-follow-up-tasks.md](./mcp-refactor-acceptance-follow-up-tasks.md) | MCP 重构独立验收后提出的修复任务 |
-| [composite-indicator-system.md](./composite-indicator-system.md) | 复合指标系统当前契约：已实现的 L1、L3a、L3b 能力与安全边界 |
+| [composite-indicator-system.md](./composite-indicator-system.md) | 指标计算：L1 算子的使用方与约束 |
 | [preset-system-design.md](./preset-system-design.md) | 预设对象体系设计：通用能力 + 个性化配置，预设注册表与 `applyPreset` |
 | [cost-statistics-design.md](./cost-statistics-design.md) | 开销统计设计：按模型计价表、写入时计价、管理端开销视图；人民币计价与统计起点切换 |
 | [conversation-coherence-state-design.md](./conversation-coherence-state-design.md) | 会话逻辑连贯性补齐设计（已实现） |
@@ -75,8 +75,6 @@
 | [agent-space-execution/T823-T837-review-consolidation-20261205.md](./agent-space-execution/T823-T837-review-consolidation-20261205.md) | 复盘线任务总表（T-823 / T-837）：现状、待裁决项、待补事实、候选工作与不做项 |
 | [agent-space-execution/T826-local-mirror-walkthrough-20261130.md](./agent-space-execution/T826-local-mirror-walkthrough-20261130.md) | T-826 本地镜像走查记录：完整回测与按需操盘记录 |
 | [agent-space-execution/T836-local-mirror-screen-20261205.md](./agent-space-execution/T836-local-mirror-screen-20261205.md) | T-836 选股本地镜像实验记录 |
-| [custom-formula-historical-screening-research.md](./custom-formula-historical-screening-research.md) | 用户自定义公式、时点正确的 A 股截面选股需求调研与分期交付边界 |
-| [strategy-indicator-roadmap.md](./strategy-indicator-roadmap.md) | 客户策略指标化统一路标：终局、现状盘点、S0–S3 阶段与待验证项 |
 | [mg-screening-timeout-recovery-plan.md](./mg-screening-timeout-recovery-plan.md) | mg 选股超时与数据批量能力修复方案 |
 
 ### Portal、用户产物库与工作空间

@@ -368,23 +368,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_run ON automation_tool_payloads(run_id);
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_trace ON automation_tool_payloads(trace_id);
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_created ON automation_tool_payloads(created_at);
-    CREATE TABLE IF NOT EXISTS indicator_results (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      indicator_key TEXT NOT NULL,
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      timeframe TEXT NOT NULL,
-      calculated_at TEXT NOT NULL,
-      data_time TEXT NOT NULL,
-      value TEXT NOT NULL,
-      level TEXT,
-      confidence TEXT,
-      explanation TEXT,
-      source_snapshot TEXT NOT NULL DEFAULT '{}',
-      missing_data TEXT NOT NULL DEFAULT '[]'
-    );
     CREATE TABLE IF NOT EXISTS alert_rules (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL DEFAULT 'primary',
@@ -493,11 +476,6 @@ export function initDb() {
       last_inbound_at TEXT,
       elapsed_since_last_inbound_ms INTEGER,
       created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS market_watch_snapshots (
-      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT 'invest-agent',
-      instance_id TEXT NOT NULL, trading_date TEXT NOT NULL DEFAULT '', window_key TEXT NOT NULL, captured_at TEXT NOT NULL,
-      snapshot_json TEXT NOT NULL, delta_json TEXT NOT NULL, created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS scheduled_task_runs (
       task_key TEXT PRIMARY KEY,
@@ -1057,7 +1035,6 @@ export function initDb() {
   ensureColumn("push_jobs", "retry_policy", "TEXT");
   ensureColumn("push_jobs", "terminal_reason", "TEXT");
   ensureColumn("weixin_delivery_attempts", "external_account_id", "TEXT");
-  ensureColumn("market_watch_snapshots", "trading_date", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("scheduled_task_runs", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("scheduled_task_runs", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
   ensureColumn("scheduled_task_runs", "push_job_id", "TEXT");
@@ -1068,8 +1045,6 @@ export function initDb() {
   ensureColumn("scheduled_task_runs", "expires_at", "TEXT");
   ensureColumn("scheduled_task_runs", "error_class", "TEXT");
   ensureColumn("scheduled_task_runs", "artifact_ref", "TEXT");
-  ensureColumn("indicator_results", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("indicator_results", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
   ensureColumn("push_jobs", "sent_chunks", "INTEGER");
   backfillHistoricalInstanceAssignments();
   migrateConversationIdempotencyScope();
@@ -1127,9 +1102,6 @@ export function initDb() {
     -- scope; without role in the index every lookup back-filters assistant rows.
     CREATE INDEX IF NOT EXISTS idx_conversation_messages_scope_role_time ON conversation_messages(instance_id, user_id, role, created_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_conversation_messages_idempotency ON conversation_messages(user_id, instance_id, conversation_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS idx_indicator_results_key_stock_time ON indicator_results(indicator_key, stock_code, data_time);
-    CREATE INDEX IF NOT EXISTS idx_indicator_results_user_key_stock_time ON indicator_results(user_id, indicator_key, stock_code, data_time);
-    CREATE INDEX IF NOT EXISTS idx_indicator_results_instance_user_key_stock_time ON indicator_results(instance_id, user_id, indicator_key, stock_code, data_time);
     CREATE INDEX IF NOT EXISTS idx_alert_rules_stock_enabled ON alert_rules(stock_code, enabled);
     CREATE INDEX IF NOT EXISTS idx_alert_rules_user_stock_enabled ON alert_rules(user_id, stock_code, enabled);
     CREATE INDEX IF NOT EXISTS idx_alert_rules_instance_user_stock_enabled ON alert_rules(instance_id, user_id, stock_code, enabled);
@@ -1147,7 +1119,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_push_jobs_expiry_due ON push_jobs(status, expires_at, next_retry_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_push_jobs_idempotency_key ON push_jobs(idempotency_key) WHERE idempotency_key IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_weixin_delivery_attempts_scope_time ON weixin_delivery_attempts(instance_id, user_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_market_watch_snapshots_scope_time ON market_watch_snapshots(user_id, instance_id, captured_at);
     CREATE INDEX IF NOT EXISTS idx_weixin_delivery_attempts_reason_time ON weixin_delivery_attempts(reason, created_at);
     CREATE INDEX IF NOT EXISTS idx_scheduled_task_runs_scope_time ON scheduled_task_runs(instance_id, user_id, task_type, scheduled_for);
     CREATE INDEX IF NOT EXISTS idx_scheduled_task_runs_status ON scheduled_task_runs(status, scheduled_for);
@@ -1426,7 +1397,6 @@ function backfillHistoricalInstanceAssignments() {
     "sandbox_audit_logs",
     "pending_sandbox_confirmations",
     "push_jobs",
-    "indicator_results",
   ].filter((table) => hasTable(table) && hasColumn(table, "user_id") && hasColumn(table, "instance_id"));
 
   const affectedUsers = new Set<string>();

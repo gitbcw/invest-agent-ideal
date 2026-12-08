@@ -17,9 +17,7 @@
 >
 > **WP6/WP8 update**: Only `price_cross` remains an active watch-rule type. The 8 non-price rule types (ma/macd/kdj/rsi/boll/wr/volume/near_plan) are retired — `watch_rules.create` rejects them; future indicator-based screening will use an external quant tool.
 >
-> **WP7 update**: `market_watch_snapshots` writes are frozen; `market_watch.snapshot` reads historical rows only.
 >
-> **2026-08-28 update**: `market_watch.snapshot` is fully retired (unregistered from the manifest, allowlists, and classification table; and the service-core has no dispatch branch for it; calling it returns the unknown-tool error). Reason: the frozen table stopped at 2026-07-31 and the tool kept feeding stale facts to intraday tasks. Intraday market facts must come from the external `market-data-tool` MCP. Historical `market_watch_snapshots` rows remain in the database for audit only.
 
 > **2026-09-01 工具声明收敛（T-451）**：`src/mastra/tools/tool-specs.ts` 成为 Mastra 与 MCP 两轨共用的单一工具声明。合并时取值如下：共有工具的 description/annotations 以 MCP 版为基准；`assets.version.*` 与 spreadsheet 工作流的文案和 schema 以 Mastra 版为基准（`stage`/`filePath` 超集）；`confirmations.request` 与 `artifacts.publish` 取 MCP 的新语义；automation 调度常量采用 Mastra 版（含 `monthly`/`monthlyDay`/`windows`）；写工具 `readOnlyHint=false`，`research.news_search` `openWorldHint=true`。
 

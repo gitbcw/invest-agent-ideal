@@ -144,3 +144,11 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 ### B3 复盘表读模型（已执行）
 
 删除 `services/review-table.ts`、其测试、connector 命令 `review.tables.list / review.table.get / review.row.get`、Portal 协议里的命令名与两个 404 错误码。Portal 的 `/review` 页已是 T-837 的复盘方法库，没有任何消费者。工作簿复盘任务本身（`output.mode=update` 的自动化任务）不受影响。
+
+### B4 指标引擎孤岛（已执行）
+
+删除 `composite-indicator-engine.ts`、`script-indicator-engine.ts`、`indicator-acknowledgement.ts`、`l3a-indicator-runner.ts`、`l3b-indicator-runner.ts`，四个冒烟脚本、缓存清理脚本、对应 npm 脚本名与 `composite-indicator.test.ts`；删除 `indicator_results`、`market_watch_snapshots` 表定义（两者在 `src` 里都没有写入方）。`indicators.ts`、筹码分布模型与指标能力契约保留，盯盘规则巡检不受影响。
+
+**裁决（2026-12-08）**：“客户策略指标化”方向以后重新设计，不基于旧实现。`docs/strategy-indicator-roadmap.md`（2026-09-03 路标）与 7-27 调研归档；`composite-indicator-system.md` 改写为只描述 L1。
+
+需要记住的一点：A 档删除的 `indicator_definitions` 注册表是那份路标的资产存储层，当时依据“空表、无读写方”删除，没有查到路标文档。重新设计时需要新建指标定义的存储，不能直接取回旧代码。

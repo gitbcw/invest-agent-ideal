@@ -11,7 +11,7 @@ import {
 } from "../dist/services/watch-rules.js";
 import { filterAndRecordAlerts } from "../dist/scheduler/alert-check.js";
 import { db } from "../dist/db/index.js";
-import { alertEvents, alertRules, alertSignalStates, indicatorResults } from "../dist/db/schema.js";
+import { alertEvents, alertRules, alertSignalStates } from "../dist/db/schema.js";
 
 const USER_ID = "stage2-watch-rules-smoke";
 const INSTANCE_ID = "stage2-watch-rules-smoke-instance";
@@ -20,7 +20,6 @@ async function cleanup() {
   await db.delete(alertRules).where(eq(alertRules.userId, USER_ID));
   await db.delete(alertEvents).where(eq(alertEvents.userId, USER_ID));
   await db.delete(alertSignalStates).where(eq(alertSignalStates.userId, USER_ID));
-  await db.delete(indicatorResults).where(eq(indicatorResults.userId, USER_ID));
 }
 
 await cleanup();

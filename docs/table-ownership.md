@@ -76,7 +76,6 @@
 | 方法沉淀 methodology_profiles | 用户方法资产(Agent Space 方法/技能)与 `knowledge/methods/*.md` | 不再有服务侧 profile 表 |
 | 复盘观点 review_viewpoints | `mastra_review_memory_records` | 观点记录(read-modify-write,按 sourceDate 整组替换) |
 | 交易动作 trade_actions | `mastra_review_memory_records`(`service_event` 记录,event_type=action_confirmed) | 交易确认事件流 |
-| `indicator_results` | SQLite | 指标计算结果,留在服务层 |
 
 ### ⚪ 丢弃(1 张)
 
@@ -97,7 +96,6 @@
 
 边界 case:
 - `alert_rules` / `alert_events` / `alert_signal_states`(WP4.10 决策:全部保留 SQLite):`alert_rules` 中 stage2 watch_rules 是当前规则巡检机器源。调度器高频读 / 大流量写入 / 跨进程协同 / cooldown 去重查询需要 SQL 索引,迁移收益不抵风险。历史讨论详见 `docs/archive/ideal-refactor-plan.md` WP4.10。原 `alerts` 表已于 2026-07-16 DROP,详见 `drop_legacy_alerts_table_v1` 迁移记录。
-- `indicator_results`:包含用户视角的指标计算结果,留在服务层 SQLite。
 - 日计划:语义是状态(非事件流),按日期唯一,现行存储为 `mastra_review_memory_records` 中的日计划记录。
 
 ## 迁移顺序(供工作包 3 / 4 / 5 参考)
@@ -146,7 +144,7 @@ SQLite 写入冻结,新增 yaml/jsonl 双写,旧表保留只读。
 自演进闭环数据迁移,涉及日 → 周 → 月级联。
 
 - 周复盘读 jsonl 回看日观点(viewpoints)
-- `alert_signal_states` / `indicator_results` 改为工作空间内运行时缓存
+- `alert_signal_states` 改为工作空间内运行时缓存
 - `conversation_sessions` / `conversation_messages` 不迁移到 workspace:它们是用户门户、微信、审计和云端镜像对账共用的服务级 canonical conversation log。
 
 ## 旧表的处置策略
@@ -174,7 +172,7 @@ SQLite 数据库继续保留在 `./data/invest-agent.db`,需要查时直接 `sql
 - 工作包 3/4 切换 handler 到读工作空间时,需要知道"这张表读哪个 yaml/jsonl"
 - "迁移目标"列实际含义是"handler 切换后的目标格式"
 - 真实用户通过 `ensureWorkspace` 自动复制空模板,与本归属文档无关
-- 边界 case(alert_signal_states / indicator_results)的"工作空间运行时缓存"形式在工作包 4/5 落地
+- 边界 case(alert_signal_states)的"工作空间运行时缓存"形式在工作包 4/5 落地
 
 ## 与 sandbox 的边界
 

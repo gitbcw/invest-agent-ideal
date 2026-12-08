@@ -139,11 +139,6 @@
       "count": 1
     }
   },
-  "scripts/composite-indicator-smoke.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/indicators-smoke.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -373,16 +368,6 @@
   "src/services/image-normalization.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/services/l3a-indicator-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "src/services/l3b-indicator-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/services/presets.ts": {

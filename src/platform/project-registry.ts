@@ -13,7 +13,6 @@ import {
   chatHistory,
   conversationMessages,
   conversationSessions,
-  indicatorResults,
   pendingSandboxConfirmations,
   pushJobs,
   sandboxAuditLogs,
@@ -288,7 +287,6 @@ export async function deleteInvestAgentInstance(instanceId: string) {
     tx.delete(chatHistory).where(and(eq(chatHistory.userId, userId), eq(chatHistory.instanceId, instanceIdValue))).run();
     tx.delete(alertEvents).where(and(eq(alertEvents.userId, userId), eq(alertEvents.instanceId, instanceIdValue))).run();
     tx.delete(alertSignalStates).where(and(eq(alertSignalStates.userId, userId), eq(alertSignalStates.instanceId, instanceIdValue))).run();
-    tx.delete(indicatorResults).where(and(eq(indicatorResults.userId, userId), eq(indicatorResults.instanceId, instanceIdValue))).run();
     tx.delete(alertRules).where(and(eq(alertRules.userId, userId), eq(alertRules.instanceId, instanceIdValue))).run();
     tx.delete(sandboxAuditLogs).where(and(eq(sandboxAuditLogs.userId, userId), eq(sandboxAuditLogs.instanceId, instanceIdValue))).run();
     tx.delete(pendingSandboxConfirmations).where(and(eq(pendingSandboxConfirmations.userId, userId), eq(pendingSandboxConfirmations.instanceId, instanceIdValue))).run();

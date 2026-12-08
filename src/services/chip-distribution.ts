@@ -18,7 +18,6 @@ import type { StockKline } from "./market-types.js";
  *   - 换手率取自行情源,异常股票(新股、ST)可能不准
  *   - turnover 缺失时走 estimateTurnoversFromVolume 兜底,精度更低
  *
- * @see docs/composite-indicator-system.md 第 5.3 节
  */
 
 export interface ChipDistribution {
