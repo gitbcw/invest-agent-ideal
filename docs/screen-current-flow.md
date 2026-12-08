@@ -80,9 +80,6 @@
 
 - 复盘工作簿任务是 `output.mode=update` 的通用任务，带 `rollover{fileNamePattern}` 和可选 `expectedSchema`（`docs/automation-workbook-schema-contract.md`）。到新月份时生成当月文件并自动切换绑定。列约定以各任务版本的 `expectedSchema.header` 为准，不是全局常量。
 - Portal 没有「建复盘工作簿任务」的入口：模板里没有，schema 也发不出 `rollover`。存量任务怎么建的：未确认。
-- 读模型（`src/services/review-table.ts`）：只认 `update` 模式任务；扫描每个工作表前 30 行找表头；数值列的判定是「表头带括号单位，或命中 `涨跌幅|净流入|成交额|换手率|…` 关键词」，再抽查 400 行确认多数可解析为数字。默认取最近 30 个交易日，最多 20,000 行。
-- 图表三种（`apps/portal/src/components/review/review-data.ts`）：当日排行、行业趋势（最多 6 个名称）、行业×日期热力图。默认指标优先「主力净流入」。
-- 页面现有可调项（`ReviewShell.tsx`）：任务、范围 `5d|10d|20d|60d|all`（默认 `20d`）、指标、日期、趋势图里显示哪些名称（上限 6 个）。都只在 URL 参数和本地状态里，**没有任何持久化**；没有自定义日期区间、多指标对比、导出；不能往数据里加新的维度，只能从工作簿已有的名称里选。
 
 ## 5. 对已定方向的影响
 

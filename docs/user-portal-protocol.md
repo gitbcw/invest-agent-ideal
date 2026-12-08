@@ -96,15 +96,12 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 | `automation.run.get` | relay -> connector | `{ runId }` | one scoped run |
 | `automation.asset.get` | relay -> connector | `{ assetId }` | task asset descriptor and base64 |
 | `automation.continue_in_chat` | relay -> connector | `{ runId }` | a new conversation bound to the run |
-| `review.tables.list` | relay -> connector | `{}` | `{ tables: ReviewTableSummary[] }`；当前 scope 下 update 模式、目标为 xlsx 的自动化任务及其全部月度工作簿（不含行数据） |
-| `review.table.get` | relay -> connector | `{ taskId, from?, to? }`；日期 `YYYY-MM-DD`，缺省取最近 30 个交易日 | `ReviewTableSlice`：范围内的日期与行（只带数值列）；任务不存在 `REVIEW_TABLE_NOT_FOUND` |
 | `review.methods.list` | relay -> connector | `{}` | `{ methods: ReviewMethodSummary[] }`；当前 scope 下的复盘方法（不含结果） |
 | `review.method.get` | relay -> connector | `{ methodId }` | `ReviewMethodGetResult`：方法、冻结的契约与已有结果的周期键；不存在 `REVIEW_METHOD_NOT_FOUND` |
 | `review.result.get` | relay -> connector | `{ methodId, periodKey? }`；缺省取最近一个周期 | `ReviewResultView`：该周期的全部复盘项与状态汇总；没有结果 `REVIEW_RESULT_NOT_FOUND` |
 | `review.series.get` | relay -> connector | `{ methodId, itemId, metric, entities? }`；entities 最多 12 个 | `ReviewSeries`：某张表某数值列跨周期的走势，缺的日期为 null；不是数值列 `REVIEW_SERIES_NOT_FOUND` |
 | `review.presets.list` | relay -> connector | `{}` | `{ presets: ReviewPreset[] }`：预置的复盘模板（id、名称、适合谁、契约） |
 | `review.preset.adopt` | relay -> connector | `{ presetId }` | `{ methodId, taskId, created, runId, runError }`：采用模板——冻结方法、启用定时、立即跑第一次；同一模板重复采用返回已有方法（`created: false`）。第一次运行没起来不影响方法本身，原因在 `runError` |
-| `review.row.get` | relay -> connector | `{ taskId, date, name }` | `ReviewRowDetail`：单行的文本列、布局不一致行的原始单元格与来源；不存在 `REVIEW_ROW_NOT_FOUND` |
 | `asset.folder.list` | relay -> connector | `{}` | `{ items: UserAssetFolderDescriptor[] }` |
 | `asset.folder.create` | relay -> connector | `{ name, parentFolderId? }` | folder descriptor |
 | `asset.folder.rename` | relay -> connector | `{ folderId, name }` | folder descriptor；同级名称按不区分大小写唯一 |
@@ -117,8 +114,6 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 ### Review Method Contract（T-837）
 
 `review.methods.list / method.get / result.get / series.get` 是复盘方法与结果的只读视图（T-837，2026-12-05）：方法是用户资产，契约按版本冻结，结果按「方法 + 周期」归档。四个命令（以及 `review.presets.list` / `review.preset.adopt`）同样只接受上表列出的参数，payload 带任何 scope 字段即 `INVALID_REQUEST`。下面的 `review.tables.*` 三个命令是 2026-12-01 的工作簿读模型（T-823），页面已不再使用，保留待退役。
-
-`review.tables.*` 是复盘工作簿的只读派生视图，三个命令都只接受上表列出的参数；scope 与路径一律来自注册 connector，payload 带任何 scope 字段即 `INVALID_REQUEST`。
 
 - 事实源是工作簿本身（按月 rollover 的 xlsx 资产当前版本），服务端不建表、不回填；资产追加行产生新版本，解析结果按 versionId 缓存并随之失效。
 - 列角色由表头文字推断并以归一化表头为键（`values` / `texts` 的键）。数值列在前、文本列在后；`序号`、日期、名称、代码列不进入 `columns`。

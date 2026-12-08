@@ -140,3 +140,7 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 执行中发现的既有缺陷（未修）：向导里用户填写的持仓文本只被解析成条数返回给前端，从未写入持仓。原本的设计是存成草稿、由对话里的 Agent 读取后确认写入，但读取方要求对话上下文，所以这条链路一直是断的。向导的“完成”实际只应用风格、使用模式与通知时间。修复需要让向导直接写入持仓并推进初始化状态，会改动微信引导门禁依赖的状态，单独处理。
 
 模板 `templates/workspace/config/skills.yaml` 仍引用 `onboarding.draft.get`，按模板红线未动。
+
+### B3 复盘表读模型（已执行）
+
+删除 `services/review-table.ts`、其测试、connector 命令 `review.tables.list / review.table.get / review.row.get`、Portal 协议里的命令名与两个 404 错误码。Portal 的 `/review` 页已是 T-837 的复盘方法库，没有任何消费者。工作簿复盘任务本身（`output.mode=update` 的自动化任务）不受影响。

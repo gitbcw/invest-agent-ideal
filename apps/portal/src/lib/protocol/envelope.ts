@@ -106,8 +106,6 @@ export type PortalErrorCode =
   | "AGENT_SPACE_ADOPTION_CONSTRAINT"
   | "AGENT_SPACE_UNSUPPORTED"
   | "ATTENTION_NOT_FOUND"
-  | "REVIEW_TABLE_NOT_FOUND"
-  | "REVIEW_ROW_NOT_FOUND"
   | "REVIEW_RESULT_NOT_FOUND"
   | "REVIEW_SERIES_NOT_FOUND"
   | "REVIEW_METHOD_NOT_FOUND"
@@ -237,9 +235,6 @@ export const PORTAL_TYPES = {
   ATTENTION_RESOLVE: "attention.resolve",
   // Review tables (T-823): read model derived from workbook-backed automation
   // tasks. Numbers travel without texts; texts are fetched on drill-down.
-  REVIEW_TABLES_LIST: "review.tables.list",
-  REVIEW_TABLE_GET: "review.table.get",
-  REVIEW_ROW_GET: "review.row.get",
   // Review methods and structured results (T-837, 2026-12-05): read-only views of
   // method contracts and their persisted results. Scope always comes from the
   // registered connector; payloads carry no scope fields.

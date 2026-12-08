@@ -253,10 +253,10 @@
   },
   "src/portal/connector.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 29
+      "count": 27
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
+      "count": 1
     }
   },
   "src/routes/platform.ts": {

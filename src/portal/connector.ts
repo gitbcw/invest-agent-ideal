@@ -25,14 +25,14 @@ import { ConcurrentTaskLimiter, portalConcurrentTaskLimit } from "./concurrent-t
 import {
   AutomationTaskError,
   activateAutomationTask,
-  archiveAutomationTask,
+  
   batchAutomationTaskAction,
   createAutomationTask,
   updateAutomationTask,
   pauseAutomationTask,
-  listAutomationTasks,
+  
   getAutomationTask,
-  listAutomationTaskRuns,
+  
   listAutomationTaskRunsPage,
   listAutomationTaskPage,
   getAutomationTaskRun,
@@ -77,7 +77,6 @@ import {
   updateNotificationPreferences,
 } from "../services/attention-items.js";
 import { getAutomationTaskDetail } from "../services/automation-detail.js";
-import { getReviewRowDetail, getReviewTableRows, listReviewTables } from "../services/review-table.js";
 import { getReviewResult, getReviewSeries, listReviewMethods, listReviewPeriods, reviewMethodContract, ReviewMethodError } from "../services/review-methods.js";
 import { adoptReviewPreset, listReviewPresets } from "../services/review-presets.js";
 import {
@@ -107,14 +106,14 @@ import {
   listPortalAgents,
   listPortalInstalledSkills,
   listPortalSkillCatalog,
-  listPortalMethods,
+  
   listPortalMethodAssets,
   listPortalPrivateSkills,
   listPortalWorkspaceUsageForAsset,
-  portalAddMethodVersion,
+  
   portalAdoptMethodVersion,
   portalApproveSkillVersion,
-  portalCreateMethod,
+  
   portalCreateSkill,
   portalEditSkill,
   portalInstallSkill,
@@ -122,7 +121,7 @@ import {
   portalRemoveInstalledSkill,
   portalSetInstalledSkillEnabled,
   portalRetireMethod,
-  readPortalMethodVersionText,
+  
   resolvePortalAgent,
   resolveSkillInstallTarget,
   assertPortalManageableSkill,
@@ -195,9 +194,6 @@ const TYPES = {
   PREFERENCE_SET: "preference.set",
   ATTENTION_OPEN_CONVERSATION: "attention.open_conversation",
   ATTENTION_RESOLVE: "attention.resolve",
-  REVIEW_TABLES_LIST: "review.tables.list",
-  REVIEW_TABLE_GET: "review.table.get",
-  REVIEW_ROW_GET: "review.row.get",
   // Review methods and structured results (T-837, 2026-12-05): read-only views of
   // the method contracts and their persisted results.
   REVIEW_METHODS_LIST: "review.methods.list",
@@ -468,16 +464,6 @@ function reviewArgs<T>(message: PortalEnvelope, read: () => T): { value: T; resp
 }
 
 /** review.* 载荷里的可选日期范围；给了但格式不对直接拒绝，不静默忽略。 */
-function reviewRange(payload: any): { from?: string; to?: string } {
-  return { ...(payload?.from === undefined ? {} : { from: reviewDate(payload, "from") }), ...(payload?.to === undefined ? {} : { to: reviewDate(payload, "to") }) };
-}
-
-function reviewDate(payload: any, field: string): string {
-  const value = workspaceString(payload, field, { required: true, max: 10 });
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `${field} must be YYYY-MM-DD`);
-  return value;
-}
-
 /** 巡检规则更新里属于规则参数的字段;出现任一才重建 params,仅启停/优先级时不碰 params。 */
 const PATROL_RULE_PARAM_FIELDS = ["operator", "value", "period", "direction", "threshold", "multiplier"];
 
@@ -1824,32 +1810,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         throw error;
       }
     }
-    // ---------- review.*（T-823 复盘可视化；只读，scope 一律来自注册 connector） ----------
-
-    case TYPES.REVIEW_TABLES_LIST: {
-      const s = automationScope(scope);
-      return finish(ok(message.type, message.requestId, { tables: await listReviewTables(s) }));
-    }
-    case TYPES.REVIEW_TABLE_GET: {
-      const s = automationScope(scope);
-      const args = reviewArgs(message, () => ({ taskId: workspaceString(message.payload, "taskId", { required: true, max: 200 })!, range: reviewRange(message.payload) }));
-      if (args.response) return finish(args.response);
-      const slice = await getReviewTableRows(s, args.value.taskId, args.value.range);
-      if (!slice) return finish(fail(message.type, message.requestId, "REVIEW_TABLE_NOT_FOUND", args.value.taskId));
-      return finish(ok(message.type, message.requestId, slice));
-    }
-    case TYPES.REVIEW_ROW_GET: {
-      const s = automationScope(scope);
-      const args = reviewArgs(message, () => ({
-        taskId: workspaceString(message.payload, "taskId", { required: true, max: 100 })!,
-        date: reviewDate(message.payload, "date"),
-        name: workspaceString(message.payload, "name", { required: true, max: 100 })!,
-      }));
-      if (args.response) return finish(args.response);
-      const detail = await getReviewRowDetail(s, args.value.taskId, args.value.date, args.value.name);
-      if (!detail) return finish(fail(message.type, message.requestId, "REVIEW_ROW_NOT_FOUND", `${args.value.date} ${args.value.name}`));
-      return finish(ok(message.type, message.requestId, detail));
-    }
     case TYPES.REVIEW_METHODS_LIST:
       return finish(ok(message.type, message.requestId, { methods: listReviewMethods(automationScope(scope)) }));
     // ---------- 复盘方法与结果（T-837；只读，scope 一律来自注册 connector） ----------
@@ -2053,7 +2013,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "backtest.report.view", "backtest.runs.list"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {
