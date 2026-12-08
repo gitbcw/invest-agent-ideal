@@ -1,6 +1,6 @@
 // 成本统计（cost）视图。
 // Owner：时间筛选 + 双 Tab（总览/各用户）+ Token 与费用汇总 + 按实例/日期/模型表。
-// Partner 的拆分明细按客户（cus_xxx）聚合、不含 instanceId，替换在服务端（routes/platform.ts）完成。
+// Partner 的拆分明细按客户（cus_xxx）聚合、不含 instanceId，替换在服务端（routes/platform/telemetry-routes.ts）完成。
 // 费用口径：全部读服务端聚合的 costAmount（trace 写入时按 model-pricing 注册表计价落库）；
 // 当前生效费率由 usage API 的 pricing 摘要下发，本视图不含任何客户端费率表。
 

@@ -164,11 +164,6 @@
       "count": 1
     }
   },
-  "src/routes/platform.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 26
-    }
-  },
   "src/routes/portal.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
@@ -389,6 +384,31 @@
   "tests/weixin-artifact-card-binding.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
+    }
+  },
+  "src/routes/platform.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/routes/platform/audit.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 13
+    }
+  },
+  "src/routes/platform/http.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/routes/platform/partner.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/routes/platform/telemetry-routes.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   }
 }

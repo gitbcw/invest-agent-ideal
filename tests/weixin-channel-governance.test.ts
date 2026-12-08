@@ -37,10 +37,10 @@ test("weixinErrorCode classifies the four canonical cases from structured codes 
 });
 
 test("partnerFailureCategory keeps context_expired distinct from session_expired (T-452)", () => {
-  const platform = readFileSync(new URL("../src/routes/platform.ts", import.meta.url), "utf8");
+  const platform = readFileSync(new URL("../src/routes/platform/partner.ts", import.meta.url), "utf8");
   // The classifier must consult the shared weixinErrorCode and surface
   // context_expired before the blanket session_expired branch.
-  assert.match(platform, /import \{ weixinErrorCode \} from "\.\.\/channels\/weixin-shared\.js";/);
+  assert.match(platform, /import \{ weixinErrorCode \} from "[\./]+channels\/weixin-shared\.js";/);
   assert.match(platform, /if \(weixinCode === "context_expired"\) return "context_expired";/);
   assert.doesNotMatch(platform, /text\.includes\("context"\) \|\| text\.includes\("session"\)/);
 });
