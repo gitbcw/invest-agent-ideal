@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "apps/portal/src/components/automation/AutomationWorkspace.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 7
-    }
-  },
   "apps/portal/src/components/chat/ArtifactViewer.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -409,6 +404,16 @@
   "src/routes/platform/telemetry-routes.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    }
+  },
+  "apps/portal/src/components/automation/workspace/RunListView.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    }
+  },
+  "apps/portal/src/components/automation/workspace/TaskListView.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
     }
   }
 }
