@@ -1,8 +1,6 @@
 
 
-export 
-
-const PROTOCOL_VERSION = "2026-08-05";
+export const PROTOCOL_VERSION = "2026-08-05";
 
 const LEGACY_PROTOCOL_VERSION = "2026-07-04";
 
@@ -104,18 +102,14 @@ export const TYPES = {
   SKILL_INSTALLATION_STATUS: "skill.installation_status",
   SKILL_UPGRADE: "skill.upgrade",
 } as const;
-export 
-
-type PortalEnvelope = {
+export type PortalEnvelope = {
   protocolVersion: string;
   requestId: string;
   type: string;
   sentAt: string;
   payload?: any;
 };
-export 
-
-type PortalResponse = {
+export type PortalResponse = {
   protocolVersion: string;
   requestId: string;
   type: string;
@@ -129,9 +123,7 @@ type PortalResponse = {
     details?: Record<string, unknown>;
   };
 };
-export 
-
-function ok(type: string, requestId: string, data: unknown): PortalResponse {
+export function ok(type: string, requestId: string, data: unknown): PortalResponse {
   return {
     protocolVersion: PROTOCOL_VERSION,
     requestId,
@@ -141,9 +133,7 @@ function ok(type: string, requestId: string, data: unknown): PortalResponse {
     data,
   };
 }
-export 
-
-function fail(type: string, requestId: string, code: string, message: string, retryable = false): PortalResponse {
+export function fail(type: string, requestId: string, code: string, message: string, retryable = false): PortalResponse {
   return {
     protocolVersion: PROTOCOL_VERSION,
     requestId,
@@ -157,20 +147,14 @@ function fail(type: string, requestId: string, code: string, message: string, re
 function negotiatedProtocolVersion(requested: string): string {
   return requested === LEGACY_PROTOCOL_VERSION ? LEGACY_PROTOCOL_VERSION : PROTOCOL_VERSION;
 }
-export 
-
-function withProtocolVersion(response: PortalResponse, requested: string): PortalResponse {
+export function withProtocolVersion(response: PortalResponse, requested: string): PortalResponse {
   return { ...response, protocolVersion: negotiatedProtocolVersion(requested) };
 }
-export 
-
-function requiresCurrentProtocol(type: string): boolean {
+export function requiresCurrentProtocol(type: string): boolean {
   if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type.startsWith("review.") || type === TYPES.AUTOMATION_DETAIL) return true;
   return type === TYPES.AUTOMATION_CREATE || type === TYPES.AUTOMATION_UPDATE;
 }
-export 
-
-function envelope(type: string, requestId: string, payload: unknown): PortalEnvelope {
+export function envelope(type: string, requestId: string, payload: unknown): PortalEnvelope {
   return {
     protocolVersion: PROTOCOL_VERSION,
     requestId,

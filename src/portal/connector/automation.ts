@@ -7,9 +7,7 @@ import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { normalizeAutomationListQuery, normalizeAutomationRunListQuery, normalizeAutomationBatchActionPayload, workspaceString } from "./payload.js";
 
-export 
-
-async function handleAutomationCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleAutomationCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.AUTOMATION_LIST:
       return finish(ok(message.type, message.requestId, await listAutomationTaskPage(automationScope(scope), normalizeAutomationListQuery(message.payload))));

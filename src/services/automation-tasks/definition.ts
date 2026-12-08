@@ -6,35 +6,26 @@ import type { AutomationTaskAssetBinding, AutomationTaskOutputPolicy, Automation
 import { MAX_DESCRIPTION_LENGTH, AutomationTaskError } from "./types.js";
 import { normalizeAssetBinding, normalizeOutputPolicy, normalizeDeliveryPolicy } from "./rows.js";
 
-export 
 /**
  * T-459 编辑来源审计：任务 revision 的编辑者类别。portal=网页端，
  * agent=Agent 工具链，script=运维/迁移脚本，system=服务层自动行为
  * （如月度 rollover 换绑）；无法判定时显式 unknown，不许默认伪装。
  */
- type AutomationTaskEditSource = "portal" | "agent" | "script" | "system" | "unknown";
-export 
-
-function normalizeEditSource(value: unknown): AutomationTaskEditSource {
+export type AutomationTaskEditSource = "portal" | "agent" | "script" | "system" | "unknown";
+export function normalizeEditSource(value: unknown): AutomationTaskEditSource {
   return value === "portal" || value === "agent" || value === "script" || value === "system" ? value : "unknown";
 }
-export 
-
-function normalizeEditSourceRef(value: unknown): string | null {
+export function normalizeEditSourceRef(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
   return value.trim().slice(0, 300);
 }
-export 
-
-type NormalizedGenericDefinition = {
+export type NormalizedGenericDefinition = {
   instruction: string;
   inputs: AutomationTaskAssetBinding[];
   output: AutomationTaskOutputPolicy;
   delivery: AutomationTaskDeliveryPolicy;
 };
-export 
-
-async function normalizeGenericDefinition(scope: AutomationScope, input: {
+export async function normalizeGenericDefinition(scope: AutomationScope, input: {
   instruction?: string;
   inputs?: AutomationTaskAssetBinding[];
   output?: AutomationTaskOutputPolicy | Record<string, unknown>;
@@ -76,7 +67,7 @@ async function normalizeGenericDefinition(scope: AutomationScope, input: {
   );
   return { instruction, inputs, output, delivery };
 }
-export 
+
 /** An edit replaces the whole output policy, but callers re-send
  * {mode:'update',…} without knowing about rollover — without inheritance
  * every such edit silently strips a configured monthly rollover (the
@@ -85,8 +76,7 @@ export
  * deliberately NOT inherited — undefined re-snapshots the bound asset's
  * current schema (an edit accepting the asset as-is is exactly the known
  * upgrade path); supply it explicitly or null to pin/clear. */
-
-function inheritRolloverPolicy(
+export function inheritRolloverPolicy(
   incoming: AutomationTaskOutputPolicy | Record<string, unknown> | undefined,
   previous: AutomationTaskOutputPolicy,
 ): AutomationTaskOutputPolicy | Record<string, unknown> | undefined {

@@ -2,9 +2,7 @@ import { config } from "../../lib/config.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../../lib/user-context.js";
 import { type AiProjectRuntimeContext } from "../../platform/project-registry.js";
 
-export 
-
-function env(name: string, fallback?: string) {
+export function env(name: string, fallback?: string) {
   const value = process.env[name]?.trim();
   return value || fallback;
 }
@@ -27,9 +25,7 @@ function csvEnvSet(name: string): Set<string> {
       .filter(Boolean)
   );
 }
-export 
-
-function connectorScopeAllowed(project: AiProjectRuntimeContext) {
+export function connectorScopeAllowed(project: AiProjectRuntimeContext) {
   if (config.portal.localOnly) return true;
   const include = csvEnvSet("PORTAL_CONNECTOR_INCLUDE_ASSISTANTS");
   const exclude = csvEnvSet("PORTAL_CONNECTOR_EXCLUDE_ASSISTANTS");
@@ -38,9 +34,7 @@ function connectorScopeAllowed(project: AiProjectRuntimeContext) {
   if ([...keys].some((key) => exclude.has(key))) return false;
   return true;
 }
-export 
-
-type ConnectorScope = {
+export type ConnectorScope = {
   userId: string;
   assistantId: string;
   instanceId: string;
@@ -48,9 +42,7 @@ type ConnectorScope = {
   connectorId: string;
   displayName: string;
 };
-export 
-
-function localPayloadScope(scope: ConnectorScope, payload: any) {
+export function localPayloadScope(scope: ConnectorScope, payload: any) {
   return {
     userId: scope.userId,
     assistantId: scope.assistantId,
@@ -59,14 +51,10 @@ function localPayloadScope(scope: ConnectorScope, payload: any) {
     channel: payload?.channel,
   };
 }
-export 
-
-function automationScope(scope: ConnectorScope) {
+export function automationScope(scope: ConnectorScope) {
   return { userId: scope.userId, instanceId: scope.instanceId, projectId: scope.projectId };
 }
-export 
-
-function scopeFromEnv(): ConnectorScope {
+export function scopeFromEnv(): ConnectorScope {
   const userId = env("PORTAL_USER_ID", DEFAULT_USER_ID)!;
   const instanceId = env("PORTAL_INSTANCE_ID", DEFAULT_INSTANCE_ID)!;
   const assistantId = env("PORTAL_ASSISTANT_ID", instanceId)!;
@@ -79,9 +67,7 @@ function scopeFromEnv(): ConnectorScope {
     displayName: env("PORTAL_CONNECTOR_DISPLAY_NAME", `${connectorRuntimeLabel()} 投资助手`)!,
   };
 }
-export 
-
-function scopeFromProject(project: AiProjectRuntimeContext): ConnectorScope {
+export function scopeFromProject(project: AiProjectRuntimeContext): ConnectorScope {
   return {
     userId: project.ownerUserId,
     assistantId: project.instanceId,

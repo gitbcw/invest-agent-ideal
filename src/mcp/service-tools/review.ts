@@ -206,11 +206,13 @@ async function saveReview(input: Record<string, unknown> | undefined, context: S
     htmlArtifact: saved.htmlArtifact,
   };
 }
+
 // ===== 复盘方法与结果（T-837，2026-12-05） =====
 
 function reviewScopeOf(context: ServiceToolContext): ReviewScope {
   return { userId: context.userId, projectId: context.projectId || DEFAULT_PROJECT_ID, instanceId: context.instanceId };
 }
+
 /** 契约的人读摘要：给模型展示给用户确认用，不替代契约全文。 */
 function reviewContractSummary(contract: ReviewMethodContract): string {
   return contract.items.map((item) => {
@@ -231,6 +233,7 @@ async function listReviewMethodsTool(_input: Record<string, unknown> | undefined
     note: "当前用户的复盘方法（名称、周期、复盘项与已累积的周期数）。要看某次结果用 review.results.query；要新建或修改方法用 review.method.draft。",
   };
 }
+
 /**
  * 起草复盘方法：模型把用户的自然语言方法翻译成契约，服务端校验后登记确认草案。
  * 草案只能来自这里，不让模型经 confirmations.request 转述（同回测协议的做法）。
@@ -312,6 +315,7 @@ async function freezeReviewMethodTool(input: Record<string, unknown> | undefined
       : `复盘方法已冻结为第 ${frozen.version} 版，从下一次运行起生效；历史结果留在原版本下。`,
   };
 }
+
 /** 复盘运行里保存结果：只在绑定复盘方法的自动化任务运行中可用，周期键由服务端决定。 */
 async function saveReviewResultTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const scope = reviewScopeOf(context);
@@ -379,6 +383,7 @@ async function queryReviewResultsTool(input: Record<string, unknown> | undefined
   const contract = reviewMethodContract(scope, methodId).contract;
   return { ok: true, userId: context.userId, instanceId: context.instanceId, kind: "result", contract, result };
 }
+
 /** Daily skill reviews persist server-side (data/reviews/...), while weekly and
  * monthly reviews already live in the workspace; artifacts are publishable
  * only from the workspace. Mirror a saved review into its report path without

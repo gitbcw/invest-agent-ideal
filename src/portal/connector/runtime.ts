@@ -33,9 +33,7 @@ import { handleBacktestCommand } from "./backtest.js";
 const WebSocketCtor = (globalThis as any).WebSocket as
   | (new (url: string) => AnyWebSocket)
   | undefined;
-export 
-
-async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
+export async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
   const commandScope = localPayloadScope(scope, message.payload);
   const startedAt = Date.now();
   logger.info(`Portal connector command start assistant=${scope.assistantId} type=${message.type} request=${message.requestId}`);

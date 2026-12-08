@@ -8,8 +8,7 @@ import { RUN_SELECT, selectRunByIdempotency, selectRunById, selectActiveRun, rea
 import { assertAutomationScope, normalizeTaskId, normalizeOpaqueId, normalizeIdempotencyKey, normalizeExecutionDeadline, nowIso } from "./common.js";
 import { nextAutomationRunAt, insertAuditRow } from "./status.js";
 
-export 
- interface AutomationTaskRunLeaseInput extends AutomationScope {
+export interface AutomationTaskRunLeaseInput extends AutomationScope {
   runId: string;
   leaseToken?: string | null;
 }
@@ -548,7 +547,7 @@ function recoverExpiredRun(row: DbRunRow, scope: AutomationScope, now: string): 
 }
 
 const TERMINAL_AUTOMATION_RUN_STATUSES = new Set(["succeeded", "failed", "skipped", "cancelled"]);
-export 
+
 /**
  * Consume a terminal scheduled slot when the run is already durable but the
  * task cursor still points at that same slot. This is deliberately a cursor
@@ -556,8 +555,7 @@ export
  * finalized, so replaying a terminal idempotency key must not activate a
  * needs_attention task or count the failure a second time.
  */
-
-function reconcileScheduledAutomationTaskRunInTransaction(row: DbRunRow, now: string): boolean {
+export function reconcileScheduledAutomationTaskRunInTransaction(row: DbRunRow, now: string): boolean {
   if (row.origin !== "scheduled" || !TERMINAL_AUTOMATION_RUN_STATUSES.has(row.status) || !row.scheduledFor) return false;
   const scope = { userId: row.userId, projectId: row.projectId, instanceId: row.instanceId };
   const task = readTaskRow(row.taskId);
@@ -678,14 +676,13 @@ function assertAutomationTaskRunLeaseSync(
     });
   }
 }
-export 
+
 /**
  * W7/R1：execution outcome 与真实 run 终态同咽喉点落 Agent Space 分层事实
  * （run status 先落库，outcome 的事实校验必过；重试新 run 天然按 runId 分行）。
  * 采证增强不反噬终态收口：写失败仅告警。
  */
-
-async function recordExecutionOutcomeQuietly(input: FinishAutomationTaskRunInput, run: AutomationTaskRunRecord): Promise<void> {
+export async function recordExecutionOutcomeQuietly(input: FinishAutomationTaskRunInput, run: AutomationTaskRunRecord): Promise<void> {
   if (run.status !== "succeeded" && run.status !== "failed") return;
   try {
     const scope = assertAutomationScope(input);

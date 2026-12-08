@@ -8,9 +8,7 @@ import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { workspaceString, workspaceText, workspaceConstraints, workspaceActionKey, portalActor, agentSpaceCall } from "./payload.js";
 
-export 
-
-async function handleAgentSpaceCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleAgentSpaceCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.METHOD_LIST: {
       const s = automationScope(scope);

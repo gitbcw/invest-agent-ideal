@@ -7,9 +7,7 @@ import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { PATROL_RULE_PARAM_FIELDS, normalizePatrolRuleType, buildPatrolRuleParams } from "./payload.js";
 
-export 
-
-async function handleRuleCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleRuleCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.RULE_PATROL_STATUS: {
       const patrolScope = automationScope(scope);

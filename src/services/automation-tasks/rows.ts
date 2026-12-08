@@ -19,8 +19,7 @@ function normalizeRolloverPolicy(value: unknown): { kind: "monthly"; fileNamePat
   if (/[/\\]|\.\./.test(fileNamePattern)) throw new AutomationTaskError("AUTOMATION_INVALID_OUTPUT_POLICY", "rollover fileNamePattern must not contain path separators");
   return { kind: "monthly", fileNamePattern };
 }
-export 
- interface AutomationTaskAuditRecord extends AutomationScope {
+export interface AutomationTaskAuditRecord extends AutomationScope {
   auditId: string;
   taskId: string;
   revisionId?: string | null;
@@ -31,9 +30,7 @@ export
   details: Record<string, unknown>;
   createdAt: string;
 }
-export 
-
-type DbTaskRow = {
+export type DbTaskRow = {
   taskId: string;
   userId: string;
   projectId: string;
@@ -47,9 +44,7 @@ type DbTaskRow = {
   createdAt: string;
   updatedAt: string;
 };
-export 
-
-type DbRevisionRow = {
+export type DbRevisionRow = {
   revisionId: string;
   taskId: string;
   userId: string;
@@ -65,9 +60,7 @@ type DbRevisionRow = {
   deliveryJson: string | null;
   createdAt: string;
 };
-export 
-
-type DbRunRow = {
+export type DbRunRow = {
   runId: string;
   taskId: string;
   revisionId: string;
@@ -111,9 +104,7 @@ type DbTaskLockRow = {
   activeRunLeaseToken: string | null;
   activeRunLeaseExpiresAt: string | null;
 };
-export 
-
-const TASK_SELECT = `
+export const TASK_SELECT = `
   task_id AS taskId,
   user_id AS userId,
   project_id AS projectId,
@@ -127,9 +118,7 @@ const TASK_SELECT = `
   created_at AS createdAt,
   updated_at AS updatedAt
 `;
-export 
-
-const REVISION_SELECT = `
+export const REVISION_SELECT = `
   revision_id AS revisionId,
   task_id AS taskId,
   user_id AS userId,
@@ -145,9 +134,7 @@ const REVISION_SELECT = `
   delivery_json AS deliveryJson,
   created_at AS createdAt
 `;
-export 
-
-const RUN_SELECT = `
+export const RUN_SELECT = `
   automation_task_runs.run_id AS runId,
   automation_task_runs.task_id AS taskId,
   automation_task_runs.revision_id AS revisionId,
@@ -185,9 +172,7 @@ const RUN_SELECT = `
   automation_task_runs.created_at AS createdAt,
   automation_task_runs.updated_at AS updatedAt
 `;
-export 
-
-function normalizeAssetBinding(raw: Record<string, unknown>): AutomationTaskAssetBinding {
+export function normalizeAssetBinding(raw: Record<string, unknown>): AutomationTaskAssetBinding {
   const assetId = normalizeOpaqueId(String(raw.assetId ?? ""), "assetId");
   const role = raw.role === "update_target" ? "update_target" : raw.role === "input" ? "input" : null;
   const versionPolicy = raw.versionPolicy === "fixed" ? "fixed" : raw.versionPolicy === "latest" ? "latest" : null;
@@ -197,9 +182,7 @@ function normalizeAssetBinding(raw: Record<string, unknown>): AutomationTaskAsse
   if (versionPolicy === "fixed" && !versionId) throw new AutomationTaskError("AUTOMATION_ASSET_BINDING_INVALID", "fixed requires versionId");
   return { assetId, role, versionPolicy, ...(versionId ? { versionId } : {}) };
 }
-export 
-
-function normalizeOutputPolicy(raw: AutomationTaskOutputPolicy | Record<string, unknown> | undefined): AutomationTaskOutputPolicy {
+export function normalizeOutputPolicy(raw: AutomationTaskOutputPolicy | Record<string, unknown> | undefined): AutomationTaskOutputPolicy {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { mode: "agent" };
   const value = raw as Record<string, unknown>;
   const mode = value.mode;
@@ -299,9 +282,7 @@ function normalizeExpectedSchema(value: unknown): AutomationWorkbookSchema | und
   }
   return { columnCount, headerRow, header: record.header.map((item) => String(item).slice(0, 200)), ...(columnRules ? { columnRules } : {}) };
 }
-export 
-
-function normalizeDeliveryPolicy(raw: AutomationTaskDeliveryPolicy | Record<string, unknown> | undefined): AutomationTaskDeliveryPolicy {
+export function normalizeDeliveryPolicy(raw: AutomationTaskDeliveryPolicy | Record<string, unknown> | undefined): AutomationTaskDeliveryPolicy {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { mode: "none" };
   const value = raw as Record<string, unknown>;
   const hasValidity = value.validityMinutes !== undefined;
@@ -324,9 +305,7 @@ function normalizeDeliveryPolicy(raw: AutomationTaskDeliveryPolicy | Record<stri
   }
   throw new AutomationTaskError("AUTOMATION_INVALID_OUTPUT_POLICY", "unsupported delivery policy");
 }
-export 
-
-function selectRunByIdempotency(taskId: string, idempotencyKey: string): DbRunRow | undefined {
+export function selectRunByIdempotency(taskId: string, idempotencyKey: string): DbRunRow | undefined {
   return sqlite.prepare(`
     SELECT ${RUN_SELECT}
     FROM automation_task_runs
@@ -335,18 +314,14 @@ function selectRunByIdempotency(taskId: string, idempotencyKey: string): DbRunRo
     LIMIT 1
   `).get(taskId, idempotencyKey, idempotencyKey) as DbRunRow | undefined;
 }
-export 
-
-function selectRunById(runId: string, scope: AutomationScope): DbRunRow | undefined {
+export function selectRunById(runId: string, scope: AutomationScope): DbRunRow | undefined {
   return sqlite.prepare(`
     SELECT ${RUN_SELECT}
     FROM automation_task_runs
     WHERE run_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
   `).get(runId, scope.userId, scope.projectId, scope.instanceId) as DbRunRow | undefined;
 }
-export 
-
-function selectActiveRun(taskId: string, scope: AutomationScope): DbRunRow | undefined {
+export function selectActiveRun(taskId: string, scope: AutomationScope): DbRunRow | undefined {
   return sqlite.prepare(`
     SELECT ${RUN_SELECT}
     FROM automation_task_runs
@@ -355,9 +330,7 @@ function selectActiveRun(taskId: string, scope: AutomationScope): DbRunRow | und
     LIMIT 1
   `).get(taskId, scope.userId, scope.projectId, scope.instanceId) as DbRunRow | undefined;
 }
-export 
-
-function readTaskLock(taskId: string, scope: AutomationScope): DbTaskLockRow | undefined {
+export function readTaskLock(taskId: string, scope: AutomationScope): DbTaskLockRow | undefined {
   return sqlite.prepare(`
     SELECT active_run_id AS activeRunId,
            active_run_lease_token AS activeRunLeaseToken,
@@ -366,9 +339,7 @@ function readTaskLock(taskId: string, scope: AutomationScope): DbTaskLockRow | u
     WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
   `).get(taskId, scope.userId, scope.projectId, scope.instanceId) as DbTaskLockRow | undefined;
 }
-export 
-
-function tryAcquireTaskLock(
+export function tryAcquireTaskLock(
   taskId: string,
   scope: AutomationScope,
   runId: string,
@@ -398,9 +369,7 @@ function tryAcquireTaskLock(
   );
   return result.changes > 0;
 }
-export 
-
-function clearTaskLock(taskId: string, scope: AutomationScope, runId: string): void {
+export function clearTaskLock(taskId: string, scope: AutomationScope, runId: string): void {
   sqlite.prepare(`
     UPDATE automation_tasks
     SET active_run_id = NULL, active_run_lease_token = NULL, active_run_lease_expires_at = NULL,
@@ -408,9 +377,7 @@ function clearTaskLock(taskId: string, scope: AutomationScope, runId: string): v
     WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ? AND active_run_id = ?
   `).run(nowIso(), taskId, scope.userId, scope.projectId, scope.instanceId, runId);
 }
-export 
-
-function assertRunIdempotencyCompatible(
+export function assertRunIdempotencyCompatible(
   existing: DbRunRow,
   revisionId: string,
   origin: AutomationTaskRunOrigin,
@@ -428,9 +395,7 @@ function assertRunIdempotencyCompatible(
     throw new AutomationTaskError("AUTOMATION_RUN_IDEMPOTENCY_CONFLICT", existing.idempotencyKey);
   }
 }
-export 
-
-function isLeaseExpired(
+export function isLeaseExpired(
   primaryExpiry: string | null | undefined,
   secondaryExpiry: string | null | undefined,
   claimedAt: string | null | undefined,
@@ -444,9 +409,7 @@ function isLeaseExpired(
   const claimedMs = claimedAt ? Date.parse(claimedAt) : Number.NaN;
   return !Number.isFinite(claimedMs) || claimedMs + AUTOMATION_RUN_LEASE_MS <= nowMs;
 }
-export 
-
-type DbAuditRow = {
+export type DbAuditRow = {
   auditId: string;
   taskId: string;
   revisionId: string | null;
@@ -460,9 +423,7 @@ type DbAuditRow = {
   detailsJson: string;
   createdAt: string;
 };
-export 
-
-function taskRecordFromRow(row: DbTaskRow, scope: AutomationScope): AutomationTaskRecord {
+export function taskRecordFromRow(row: DbTaskRow, scope: AutomationScope): AutomationTaskRecord {
   const revision = findRevisionForTask(row, scope);
   return {
     ...scope,
@@ -478,9 +439,7 @@ function taskRecordFromRow(row: DbTaskRow, scope: AutomationScope): AutomationTa
     updatedAt: row.updatedAt,
   };
 }
-export 
-
-function revisionRecordFromRow(row: DbRevisionRow): AutomationTaskRevisionRecord {
+export function revisionRecordFromRow(row: DbRevisionRow): AutomationTaskRevisionRecord {
   const generic = row.instruction !== null || row.inputsJson !== null || row.outputJson !== null || row.deliveryJson !== null;
   return {
     userId: row.userId,
@@ -510,9 +469,7 @@ function parseBindingJson(value: string | null): AutomationTaskAssetBinding[] {
     throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", "inputs");
   }
 }
-export 
-
-function parseOutputJson(value: string | null): AutomationTaskOutputPolicy {
+export function parseOutputJson(value: string | null): AutomationTaskOutputPolicy {
   try { return normalizeOutputPolicy(value ? JSON.parse(value) : undefined); }
   catch { throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", "output"); }
 }
@@ -521,9 +478,7 @@ function parseDeliveryJson(value: string | null): AutomationTaskDeliveryPolicy {
   try { return normalizeDeliveryPolicy(value ? JSON.parse(value) : undefined); }
   catch { throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", "delivery"); }
 }
-export 
-
-function runRecordFromRow(row: DbRunRow): AutomationTaskRunRecord {
+export function runRecordFromRow(row: DbRunRow): AutomationTaskRunRecord {
   let inputVersions: Array<{ assetId: string; versionId: string; fileName?: string }> = [];
   if (row.inputVersionsJson) {
     try {
@@ -576,9 +531,7 @@ function runRecordFromRow(row: DbRunRow): AutomationTaskRunRecord {
     updatedAt: row.updatedAt,
   };
 }
-export 
-
-function auditRecordFromRow(row: DbAuditRow): AutomationTaskAuditRecord {
+export function auditRecordFromRow(row: DbAuditRow): AutomationTaskAuditRecord {
   return {
     userId: row.userId,
     projectId: row.projectId,
@@ -594,22 +547,16 @@ function auditRecordFromRow(row: DbAuditRow): AutomationTaskAuditRecord {
     createdAt: row.createdAt,
   };
 }
-export 
-
-function readTaskRow(taskId: string): DbTaskRow | undefined {
+export function readTaskRow(taskId: string): DbTaskRow | undefined {
   return sqlite.prepare(`SELECT ${TASK_SELECT} FROM automation_tasks WHERE task_id = ?`).get(taskId) as DbTaskRow | undefined;
 }
-export 
-
-function requireTaskRow(taskId: string, scope: AutomationScope): DbTaskRow {
+export function requireTaskRow(taskId: string, scope: AutomationScope): DbTaskRow {
   const row = readTaskRow(taskId);
   if (!row) throw new AutomationTaskError("AUTOMATION_TASK_NOT_FOUND", taskId);
   assertRowScope(row, scope);
   return row;
 }
-export 
-
-function requireRevisionForTask(task: DbTaskRow, scope: AutomationScope): DbRevisionRow {
+export function requireRevisionForTask(task: DbTaskRow, scope: AutomationScope): DbRevisionRow {
   const row = sqlite.prepare(`
     SELECT ${REVISION_SELECT}
     FROM automation_task_revisions
@@ -629,9 +576,7 @@ function findRevisionForTask(task: DbTaskRow, scope: AutomationScope): DbRevisio
     : undefined;
   return row ?? requireRevisionForTask(task, scope);
 }
-export 
-
-function requireRevisionById(revisionId: string, scope: AutomationScope, taskId?: string): DbRevisionRow {
+export function requireRevisionById(revisionId: string, scope: AutomationScope, taskId?: string): DbRevisionRow {
   const id = normalizeOpaqueId(revisionId, "revisionId");
   const row = sqlite.prepare(`
     SELECT ${REVISION_SELECT}
@@ -643,9 +588,7 @@ function requireRevisionById(revisionId: string, scope: AutomationScope, taskId?
   if (taskId && row.taskId !== taskId) throw new AutomationTaskError("AUTOMATION_REVISION_NOT_FOUND", id);
   return row;
 }
-export 
-
-function requireRunRow(runId: string, scope: AutomationScope): DbRunRow {
+export function requireRunRow(runId: string, scope: AutomationScope): DbRunRow {
   const row = sqlite.prepare(`SELECT ${RUN_SELECT} FROM automation_task_runs WHERE run_id = ?`).get(runId) as DbRunRow | undefined;
   if (!row) throw new AutomationTaskError("AUTOMATION_RUN_NOT_FOUND", runId);
   assertRowScope(row, scope);
@@ -677,9 +620,7 @@ function normalizeAssetFileNameForOutput(value: string): string {
 function isAssetFormat(value: string): value is AssetFormat {
   return ["markdown", "html", "csv", "xlsx", "pdf", "png", "jpeg", "webp", "svg"].includes(value);
 }
-export 
-
-function normalizeAutomationSchedule(input: AutomationSchedule | Record<string, unknown>): AutomationSchedule {
+export function normalizeAutomationSchedule(input: AutomationSchedule | Record<string, unknown>): AutomationSchedule {
   let value: unknown = input;
   if (typeof input === "string") {
     try { value = JSON.parse(input); } catch { throw new AutomationTaskError("AUTOMATION_INVALID_SCHEDULE", "invalid JSON"); }
@@ -722,17 +663,13 @@ function normalizeAutomationSchedule(input: AutomationSchedule | Record<string, 
   }
   return { ...raw, frequency, time, timezone, ...(weekdays ? { weekdays } : {}), ...(monthlyDay !== undefined ? { monthlyDay } : {}), ...(windows ? { windows } : {}) };
 }
-export 
-
-function parseScheduleJson(value: string): AutomationSchedule {
+export function parseScheduleJson(value: string): AutomationSchedule {
   try { return normalizeAutomationSchedule(JSON.parse(value) as Record<string, unknown>); } catch (error) {
     if (error instanceof AutomationTaskError) throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
     throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", "schedule");
   }
 }
-export 
-
-function assertRowScope(row: { userId: string; projectId: string; instanceId: string }, scope: AutomationScope): void {
+export function assertRowScope(row: { userId: string; projectId: string; instanceId: string }, scope: AutomationScope): void {
   if (row.userId !== scope.userId || row.projectId !== scope.projectId || row.instanceId !== scope.instanceId) {
     throw new AutomationTaskError("AUTOMATION_SCOPE_MISMATCH", "resource");
   }
@@ -742,15 +679,11 @@ function parseTaskStatus(value: string): AutomationTaskStatus {
   if (["paused", "active", "needs_attention", "archived", "deleted"].includes(value)) return value as AutomationTaskStatus;
   throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
 }
-export 
-
-function parseRunOrigin(value: string): AutomationTaskRunOrigin {
+export function parseRunOrigin(value: string): AutomationTaskRunOrigin {
   if (value === "manual" || value === "scheduled") return value;
   throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
 }
-export 
-
-function parseRunStatus(value: string): AutomationTaskRunStatus {
+export function parseRunStatus(value: string): AutomationTaskRunStatus {
   if (["running", "succeeded", "failed", "skipped", "cancelled"].includes(value)) return value as AutomationTaskRunStatus;
   throw new AutomationTaskError("AUTOMATION_DATA_CORRUPT", value);
 }

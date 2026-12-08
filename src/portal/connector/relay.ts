@@ -2,29 +2,23 @@ import { randomUUID } from "node:crypto";
 import type { PortalEnvelope, PortalResponse } from "./protocol.js";
 import { PROTOCOL_VERSION, TYPES, envelope } from "./protocol.js";
 
-export 
-
-type AnyWebSocket = {
+export type AnyWebSocket = {
   readyState: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
   addEventListener(event: string, listener: (...args: any[]) => void): void;
 };
-export 
-
-function send(socket: AnyWebSocket, message: PortalEnvelope | PortalResponse) {
+export function send(socket: AnyWebSocket, message: PortalEnvelope | PortalResponse) {
   if (socket.readyState !== 1) return false;
   socket.send(JSON.stringify(message));
   return true;
 }
-export 
+
 /** 已注册 relay socket 的轮内进度转发：尽力而为，socket 未开或断连时事件直接丢弃。 */
 // 每个生产助手都有独立的 relay socket；不能用单一全局转发器，否则最后注册的
 // connector 会覆盖其他用户的进度通道。
-const progressForwarders = new Map<string, (payload: Record<string, unknown>) => void>();
-export 
-
-function makeProgressForwarder(socketRef: () => AnyWebSocket | null): (payload: Record<string, unknown>) => void {
+export const progressForwarders = new Map<string, (payload: Record<string, unknown>) => void>();
+export function makeProgressForwarder(socketRef: () => AnyWebSocket | null): (payload: Record<string, unknown>) => void {
   return (payload) => {
     const socket = socketRef();
     if (!socket) return;
@@ -41,21 +35,18 @@ function makeProgressForwarder(socketRef: () => AnyWebSocket | null): (payload: 
     }
   };
 }
-export 
+
 /**
  * conversation.organize：Agent 对话整理工具（列表/改名/标签/删除）的反向请求通道。
  * 会话元数据（改名/标签/软删除）住在 Portal 镜像库，runtime 工具经 relay 按请求-
  * 响应关联调用；每个 assistant 独立 socket，断连时挂起请求靠超时收场。
  */
-
-const portalOrganizeSenders = new Map<string, (payload: Record<string, unknown>) => Promise<unknown>>();
+export const portalOrganizeSenders = new Map<string, (payload: Record<string, unknown>) => Promise<unknown>>();
 
 export const portalOrganizePending = new Map<string, { resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
 
 const PORTAL_ORGANIZE_TIMEOUT_MS = 10_000;
-export 
-
-function makeOrganizeSender(socketRef: () => AnyWebSocket | null): (payload: Record<string, unknown>) => Promise<unknown> {
+export function makeOrganizeSender(socketRef: () => AnyWebSocket | null): (payload: Record<string, unknown>) => Promise<unknown> {
   return (payload) => {
     const socket = socketRef();
     if (!socket) return Promise.reject(new Error("PORTAL_CONNECTOR_OFFLINE"));

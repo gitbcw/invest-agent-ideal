@@ -7,9 +7,7 @@ import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope } from "./scope.js";
 import { isArtifactEventName } from "./payload.js";
 
-export 
-
-async function handleArtifactCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleArtifactCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.ARTIFACT_GET: {
       const artifactId = String(message.payload?.artifactId || "");

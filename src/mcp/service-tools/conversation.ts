@@ -41,6 +41,7 @@ async function readConversationHistory(input: Record<string, unknown> | undefine
     })),
   };
 }
+
 /**
  * Agent 对话整理（列表/改名/标签/删除）：会话元数据住在 Portal 镜像库，经 connector
  * 反向通道（conversation.organize）由 Portal 侧校验归属后写库；删除走绑定确认。

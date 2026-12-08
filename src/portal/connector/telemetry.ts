@@ -19,9 +19,7 @@ function usageLimit(message: { payload?: unknown }): number {
   const limit = Number(payload.limit);
   return Number.isFinite(limit) && limit >= 1 && limit <= 200 ? Math.floor(limit) : 50;
 }
-export 
-
-async function handleTelemetryCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleTelemetryCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.TRACE_GET: {
       const traceId = String(message.payload?.traceId || "").trim();

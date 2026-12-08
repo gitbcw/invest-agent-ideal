@@ -17,6 +17,7 @@ function skillToolCtx(context: ServiceToolContext, operation: string) {
     idempotencyKey: `agent:skill:${operation}:${context.userId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
   };
 }
+
 /** 系统域（预置）技能的结构化拒绝：与技能管理页权限一致，对话 Agent 只能
  * 操作当前 scope 的用户私有技能（publishArtifact catch 范式，执行代理依赖
  * 错误文本自纠，裸异常会被误判为工具不可用）。 */

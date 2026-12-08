@@ -49,6 +49,7 @@ async function withBacktestClient<T>(context: ServiceToolContext, run: (client: 
     await client.close().catch(() => undefined);
   }
 }
+
 /** 新草案在展示和登记确认前先过引擎表达式预检；其它运行期阻断留到 run.start 处理。 */
 async function assertProtocolDraftEngineValid(
   outcome: Extract<ReturnType<typeof prepareBacktestProtocol>, { status: "requires_confirmation" }>,
@@ -194,6 +195,7 @@ function cleanOptionalId(value: unknown): string | undefined {
   const id = stringInput(value);
   return id === "null" || id === "undefined" ? undefined : id;
 }
+
 /** 某张确认在同一 scope 内冻结出的协议 id；没有则 undefined。 */
 function protocolFrozenBy(scope: BacktestRuntimeContext, confirmationId: string): string | undefined {
   const row = sqlite.prepare(`

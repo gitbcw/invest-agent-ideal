@@ -21,9 +21,7 @@ import { assertAutomationScope, normalizeTaskId, normalizeOpaqueId } from "./com
  interface AutomationRunSummary extends AutomationTaskRunRecord {
   taskName: string;
 }
-export 
-
-function latestRunsByTask(scope: AutomationScope): Map<string, NonNullable<AutomationTaskSummary["latestRun"]>> {
+export function latestRunsByTask(scope: AutomationScope): Map<string, NonNullable<AutomationTaskSummary["latestRun"]>> {
   // automation_task_runs grows without bound, so the summary path must not
   // scan every run (with RUN_SELECT's correlated subqueries) to find one row
   // per task. The window ranks runs with the same created_at DESC, run_id DESC
@@ -63,9 +61,7 @@ function latestRunsByTask(scope: AutomationScope): Map<string, NonNullable<Autom
   }
   return latest;
 }
-export 
-
-function normalizeListLimit(value: number | undefined): number {
+export function normalizeListLimit(value: number | undefined): number {
   return Math.min(Math.max(Math.trunc(value ?? 50), 1), 100);
 }
 

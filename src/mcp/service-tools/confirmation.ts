@@ -165,6 +165,7 @@ async function registerConfirmationDraft(
     ...(preview ? { preview } : {}),
   };
 }
+
 /** 2026-10-09 fresh 微信录入回归：模型被登记校验连续打回后会降级 payload，丢掉
  * 用户已提供的股数/成本，执行端又忠实写入残缺草案（4 只持仓数量全空 + 模型谎报
  * 已记账）。登记时对「三无」持仓（shares/weight/cost 全缺）显式警告，让模型在
@@ -372,6 +373,7 @@ async function validateConfirmationDraft(
   }
   return undefined;
 }
+
 // 确认草案的载荷以“语义形态”存储与比对：多带 schema 外的键、省略可选空字段或
 // 调整键序不改变用户确认的内容。持仓类操作用规划摘要比对；其余操作做空值裁剪。
 function pruneConfirmationPayload(value: unknown): unknown {
@@ -390,6 +392,7 @@ function pruneConfirmationPayload(value: unknown): unknown {
   if (value === null || value === undefined || value === "") return undefined;
   return value;
 }
+
 // 回测与操盘记录的契约里 null 有含义（如 limit_threshold=null 表示不施加涨跌停约束），
 // 通用路径裁掉空值会改掉用户确认过的执行语义，所以这些操作保留 null。
 const NULL_SIGNIFICANT_OPERATIONS = new Set(["backtest.protocol.freeze", "backtest.run.start", "operation.record"]);
@@ -493,6 +496,7 @@ export async function prepareBoundConfirmation(
     },
   };
 }
+
 /** 注册记录存的是 canonical 载荷。恢复为可执行入参：portfolio 的 canonical
  * 用 watchlistRemovalCodes/watchlistKeepCodes 摘要 watchlist 动作，执行入参
  * 用 watchlistActions；其余操作的 canonical 就是裁剪过的原始载荷，直接透传。 */

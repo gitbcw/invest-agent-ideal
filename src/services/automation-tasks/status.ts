@@ -6,8 +6,7 @@ import { AutomationTaskError } from "./types.js";
 import { assertAutomationScope, normalizeTaskId, sanitizeDetails, nowIso } from "./common.js";
 import { taskRecordFromRow, requireTaskRow, requireRevisionForTask, normalizeAutomationSchedule, parseScheduleJson } from "./rows.js";
 
-export 
- async function requireAutomationTask(input: AutomationTaskLookup): Promise<AutomationTaskRecord> {
+export async function requireAutomationTask(input: AutomationTaskLookup): Promise<AutomationTaskRecord> {
   const scope = assertAutomationScope(input);
   const taskId = normalizeTaskId(input.taskId);
   const row = requireTaskRow(taskId, scope);
@@ -44,9 +43,7 @@ export function nextAutomationRunAt(schedule: AutomationSchedule | Record<string
   }
   throw new AutomationTaskError("AUTOMATION_INVALID_SCHEDULE", "no occurrence in the schedule horizon");
 }
-export 
-
-async function setAutomationTaskStatus(input: AutomationTaskLookup & { expectedRevision?: number }, status: AutomationTaskStatus, correlationId?: string): Promise<AutomationTaskRecord> {
+export async function setAutomationTaskStatus(input: AutomationTaskLookup & { expectedRevision?: number }, status: AutomationTaskStatus, correlationId?: string): Promise<AutomationTaskRecord> {
   const scope = assertAutomationScope(input);
   const taskId = normalizeTaskId(input.taskId);
   const task = requireTaskRow(taskId, scope);
@@ -80,9 +77,7 @@ async function setAutomationTaskStatus(input: AutomationTaskLookup & { expectedR
   transaction();
   return requireAutomationTask({ ...scope, taskId });
 }
-export 
-
-function hasRunningAutomationTaskRun(taskId: string, scope: AutomationScope): boolean {
+export function hasRunningAutomationTaskRun(taskId: string, scope: AutomationScope): boolean {
   const row = sqlite.prepare(`
     SELECT run_id
     FROM automation_task_runs
@@ -91,9 +86,7 @@ function hasRunningAutomationTaskRun(taskId: string, scope: AutomationScope): bo
   `).get(taskId, scope.userId, scope.projectId, scope.instanceId) as { run_id?: string } | undefined;
   return Boolean(row?.run_id);
 }
-export 
-
-function insertAuditRow(input: {
+export function insertAuditRow(input: {
   taskId: string;
   revisionId?: string | null;
   runId?: string | null;

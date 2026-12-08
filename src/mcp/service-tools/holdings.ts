@@ -49,6 +49,7 @@ async function addWatchlist(input: Record<string, unknown> | undefined, context:
     ...artifactPublicationFields(publication),
   };
 }
+
 /** 2026-10-09 fresh 微信录入回归：10 只截图录入迫使模型串行登记/执行 19 次单只
  * watchlist.add，两轮撞上交互 maxSteps=20 后以 MASTRA_EMPTY_RESPONSE 死掉（用户
  * 「确认了几次没反应」）。批量操作把 N 只收敛为 1 次登记 + 1 次执行；已在自选池

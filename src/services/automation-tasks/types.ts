@@ -1,13 +1,12 @@
 import { type AutomationWorkbookSchema } from "../automation-spreadsheet.js";
 import { type AssetFormat } from "../user-assets.js";
 
-export 
-
-const MAX_TASK_NAME_LENGTH = 200;
+export const MAX_TASK_NAME_LENGTH = 200;
 
 export const MAX_DESCRIPTION_LENGTH = 12_000;
 
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 500;
+
 /**
  * A run owns the task execution lease for this long.  The lease is persisted
  * in SQLite, rather than kept in the scheduler process, so a different
@@ -32,7 +31,7 @@ export type AutomationTaskStatus = "paused" | "active" | "needs_attention" | "ar
 export type AutomationTaskRunOrigin = "manual" | "scheduled";
 
 export type AutomationTaskRunStatus = "running" | "succeeded" | "failed" | "skipped" | "cancelled";
-export  type AutomationErrorCategory =
+export type AutomationErrorCategory =
   | "transient"
   | "timeout"
   | "dependency_unavailable"
@@ -43,15 +42,13 @@ export  type AutomationErrorCategory =
   | "cancelled"
   | "unknown";
  type AutomationTaskVersionPolicy = "latest" | "fixed";
-export 
- interface AutomationTaskAssetBinding {
+export interface AutomationTaskAssetBinding {
   assetId: string;
   role: "input" | "update_target";
   versionPolicy: AutomationTaskVersionPolicy;
   versionId?: string;
 }
-export 
- type AutomationTaskOutputPolicy =
+export type AutomationTaskOutputPolicy =
   | { mode: "none" }
   /** The Agent may update a latest-version input or create one related asset. */
   | { mode: "agent" }
@@ -70,11 +67,11 @@ export
        * bound workbook no longer matches. */
       expectedSchema?: AutomationWorkbookSchema;
     };
-export 
+
 /** validityMinutes：推送的业务时效窗口（分钟）。挂起为 awaiting_user 后，
  * 只有仍在窗口内的 job 才会在用户回来时被 resume 补发；盘中盯盘等强时效
  * 简报必须配短窗口，否则会像 2026-09-03 事故那样把昨日简报次日补发。 */
- type AutomationTaskDeliveryPolicy =
+export type AutomationTaskDeliveryPolicy =
   | { mode: "none" }
   | { mode: "wechat_summary"; validityMinutes?: number }
   | { mode: "wechat_on_condition"; conditionVersion: 1; validityMinutes?: number };
@@ -96,8 +93,7 @@ export interface AutomationSchedule {
   windows?: string[];
   [key: string]: unknown;
 }
-export 
- interface AutomationTaskRevisionRecord extends AutomationScope {
+export interface AutomationTaskRevisionRecord extends AutomationScope {
   revisionId: string;
   taskId: string;
   revision: number;
@@ -134,8 +130,7 @@ export interface AutomationListQuery {
   cursor?: string;
   limit?: number;
 }
-export 
- interface AutomationTaskSummary extends AutomationTaskRecord {
+export interface AutomationTaskSummary extends AutomationTaskRecord {
   latestRun?: Pick<AutomationTaskRunRecord, "runId" | "status" | "origin" | "finishedAt" | "resultSummary" | "errorMessage" | "attempt">;
 }
 
@@ -176,8 +171,7 @@ export interface AutomationTaskRunRecord extends AutomationScope {
   createdAt: string;
   updatedAt: string;
 }
-export 
- interface AutomationTaskLookup extends AutomationScope {
+export interface AutomationTaskLookup extends AutomationScope {
   taskId: string;
 }
 
@@ -189,12 +183,10 @@ export interface AutomationBatchActionResult {
   results: AutomationBatchActionResultItem[];
   correlationId: string;
 }
-export 
- interface AutomationTaskRunLookup extends AutomationScope {
+export interface AutomationTaskRunLookup extends AutomationScope {
   runId: string;
 }
-export 
- interface ClaimAutomationTaskRunInput extends AutomationScope {
+export interface ClaimAutomationTaskRunInput extends AutomationScope {
   taskId: string;
   revisionId?: string;
   origin?: AutomationTaskRunOrigin;
@@ -203,13 +195,11 @@ export
   scheduledFor?: string | null;
   conversationId?: string | null;
 }
-export 
- interface ClaimAutomationTaskRunResult {
+export interface ClaimAutomationTaskRunResult {
   claimed: boolean;
   run: AutomationTaskRunRecord;
 }
-export 
- interface ExpireStaleScheduledAutomationTaskRunInput extends AutomationScope {
+export interface ExpireStaleScheduledAutomationTaskRunInput extends AutomationScope {
   taskId: string;
   revisionId?: string;
   idempotencyKey: string;
@@ -217,13 +207,11 @@ export
   queueDelayMs: number;
   maxQueueDelayMs: number;
 }
-export 
- interface ExpireStaleScheduledAutomationTaskRunResult {
+export interface ExpireStaleScheduledAutomationTaskRunResult {
   expired: boolean;
   run: AutomationTaskRunRecord;
 }
-export 
- interface FinishAutomationTaskRunInput extends AutomationScope {
+export interface FinishAutomationTaskRunInput extends AutomationScope {
   runId: string;
   /** Optional fence token. Existing callers may omit it; the active DB lease is still required. */
   leaseToken?: string | null;

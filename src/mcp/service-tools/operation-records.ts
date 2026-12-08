@@ -30,6 +30,7 @@ async function recordOperationTool(input: Record<string, unknown> | undefined, c
     message: "确认草案已登记（confirmationId）。把这份记录原样展示给用户，等用户明确确认后调用 operation.record（只传 confirmationId 与 confirmedByUser:true）；不要用 confirmations.request 另行登记，也不要在用户确认后重新提交记录。",
   };
 }
+
 /** 按已确认的草案落库；幂等键绑定确认单，同一确认重复执行不会写出第二条。 */
 async function saveConfirmedOperation(
   confirmation: Awaited<ReturnType<typeof prepareBoundConfirmation>>,

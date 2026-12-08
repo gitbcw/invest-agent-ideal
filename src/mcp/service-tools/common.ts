@@ -71,6 +71,7 @@ export function userPreferenceChangeInput(input: Record<string, unknown> | undef
   };
 }
 export // 微信端交付文件时话术需要告知用户会话在网页端的位置；会话可能被用户
+
 // 归入标签分组（分组在侧栏默认折叠），只说「去网页端查看」用户找不到。
 // 只读查询 portal 元数据表（与 runtime 共库）；任何失败都退回通用话术，
 // 不允许影响交付工具本身。
