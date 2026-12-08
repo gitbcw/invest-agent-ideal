@@ -45,7 +45,6 @@ npm run release:deploy -- <releaseId>
 npm run release:rollback -- <releaseId> --confirm=rollback-code-v1
 npm run release:increment -- manifest -- <path>...
 npm run release:increment -- deploy --manifest=<json> --confirm=incremental-deploy-v1
-npm run release:workspace-rollback -- plan <releaseId>
 npm run volcano:package-runtime
 npm run volcano:configure-portal
 ```

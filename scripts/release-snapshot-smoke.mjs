@@ -45,7 +45,7 @@ for (const user of ["111", "dyk", "mg"]) {
 }
 writeFileSync(join(repo, "package.json"), JSON.stringify({ scripts: { verify: "node -e \"console.log('fixture verify passed')\"" } }));
 writeFileSync(join(repo, "templates", "workspace", ".codex", "skills", "fixture", "SKILL.md"), "system skill\n");
-for (const name of ["release-snapshot.mjs", "release-increment.mjs", "release-deploy.mjs", "workspace-rollback.mjs", "backup-volcano-workspaces.sh"]) {
+for (const name of ["release-snapshot.mjs", "release-increment.mjs", "release-deploy.mjs", "backup-volcano-workspaces.sh"]) {
   const source = join(projectRoot, "scripts", name);
   const sourceText = readFileSync(source, "utf8");
   writeFileSync(join(repo, "scripts", name), ["release-snapshot.mjs", "release-increment.mjs"].includes(name)
@@ -305,59 +305,6 @@ assert.match(readFileSync(env.FAKE_DEPLOY_LOG, "utf8"), /20260727T010004Z-000000
 const recoveryRuns = readdirSync(join(releases, "recovery-runs"));
 assert.equal(recoveryRuns.length, 1);
 assert.equal(existsSync(join(releases, "recovery-runs", recoveryRuns[0], "deployment.json")), true);
-
-writeFileSync(join(workspaces, "111", "AGENTS.md"), "# 111\ncurrent user adjustment\n");
-run(process.execPath, [
-  join(repo, "scripts", "workspace-rollback.mjs"),
-  "plan",
-  "20260727T010004Z-00000004",
-], { env });
-const workspaceRun = readdirSync(join(releases, "recovery-runs"))
-  .find((name) => existsSync(join(releases, "recovery-runs", name, "inventory.json")));
-assert.ok(workspaceRun);
-const workspaceRunDir = join(releases, "recovery-runs", workspaceRun);
-const inventory = JSON.parse(readFileSync(join(workspaceRunDir, "inventory.json"), "utf8"));
-assert.equal(inventory.items.length, 1);
-assert.equal(inventory.items[0].path, "AGENTS.md");
-const candidatePath = join(workspaceRunDir, "candidates", "111", "AGENTS.md");
-mkdirSync(join(workspaceRunDir, "candidates", "111"), { recursive: true });
-writeFileSync(candidatePath, "# 111\nmerged and reviewed\n");
-const proposalItem = {
-  ...inventory.items[0],
-  action: "merge-candidate",
-  candidateHash: digest(candidatePath),
-  rationale: "Preserve the valid user heading while removing the fixture regression.",
-  risk: "The free-form user note changes.",
-  verification: "Read the isolated file and rerun workspace preflight.",
-};
-writeFileSync(join(workspaceRunDir, "proposal.json"), `${JSON.stringify({
-  runId: workspaceRun,
-  targetReleaseId: inventory.targetReleaseId,
-  items: [proposalItem],
-}, null, 2)}\n`);
-run(process.execPath, [join(repo, "scripts", "workspace-rollback.mjs"), "validate", workspaceRun], { env });
-const approvalPath = join(workspaceRunDir, "approval.json");
-writeFileSync(approvalPath, `${JSON.stringify({
-  runId: workspaceRun,
-  confirmation: "apply-approved-workspace-files-v1",
-  items: [{
-    user: "111",
-    path: "AGENTS.md",
-    action: "merge-candidate",
-    currentHash: proposalItem.currentHash,
-    sourceHash: proposalItem.candidateHash,
-  }],
-}, null, 2)}\n`);
-run(process.execPath, [
-  join(repo, "scripts", "workspace-rollback.mjs"),
-  "apply",
-  workspaceRun,
-  `--approval=${approvalPath}`,
-  "--confirm=apply-approved-workspace-files-v1",
-  "--target=isolated-local",
-], { env: { ...env, WORKSPACE_ROLLBACK_LOCAL_TARGET_ROOT: workspaces } });
-assert.equal(readFileSync(join(workspaces, "111", "AGENTS.md"), "utf8"), "# 111\nmerged and reviewed\n");
-assert.equal(existsSync(join(workspaceRunDir, "pre-apply-backup", "111", "AGENTS.md")), true);
 
 writeFileSync(join(releases, releaseId, "source.tar.gz"), "tampered");
 const rejected = spawnSync(process.execPath, [join(repo, "scripts", "release-snapshot.mjs"), "verify", releaseId], { cwd: repo, env, encoding: "utf8" });

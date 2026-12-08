@@ -23,7 +23,7 @@
 | [apps/portal/docs/production-runbook.md](../apps/portal/docs/production-runbook.md) | Portal 生产运维手册（待重写） |
 | `.codex/skills/volcano-ops/references/server-deployment.md` | 火山云当前操作入口：代码发布、健康检查、回滚；普通版本只走代码发布 |
 
-生产 `.env`、SQLite、真实 Workspace、`reviews/`、`.state/` 与微信状态不随普通发布变更；真实 Workspace 的模板差异只读报告，需要采用时遵循 [workspace-compatibility.md](./workspace-compatibility.md) 的逐用户、逐文件确认、备份和单点验收。
+生产 `.env`、SQLite、真实 Workspace、`reviews/`、`.state/` 与微信状态不随普通发布变更；真实工作区里的模板资产（`AGENTS.md`、Skills、方法、配置）属于用户实例，没有自动同步或预检流程；采用任何模板资产必须逐用户、逐文件确认并先备份。
 
 ## 现行契约与设计
 
@@ -51,7 +51,6 @@
 | [conversation-coherence-state-design.md](./conversation-coherence-state-design.md) | 会话逻辑连贯性补齐设计（已实现） |
 | [run-diagnostic-view-contract.md](./run-diagnostic-view-contract.md) | 一次运行诊断视图契约：从 traceId 串起对话、工具、审计、调度、产物和投递 |
 | [conversation-history-repair-plan.md](./conversation-history-repair-plan.md) | 对话历史修复计划（T-187 对话记录历史规则核验） |
-| [workspace-compatibility.md](./workspace-compatibility.md) | 旧 Workspace 兼容预检与受控升级：只读预检、受管资产所有权、备份、迁移与回滚 |
 
 ### 自动化、调度与投递
 
@@ -177,7 +176,7 @@
 | `local-runtime-restart` | 重启并验证本机 PM2 管理的 runtime（端口 `22655`） |
 | `optimize-project-context` | 基于证据、分阶段的项目 Agent 上下文清理 |
 
-长 runbook 放在对应 Skill 的 `references/` 目录，执行路径和详细操作说明在一起。备份与恢复：[workspace-backup-operations.md](./workspace-backup-operations.md)（每日工作区备份范围与门禁）、[disaster-recovery-restore-sop.md](./disaster-recovery-restore-sop.md)（纯用户数据快照的真实恢复路径）、[version-snapshot-and-assisted-rollback-plan.md](./version-snapshot-and-assisted-rollback-plan.md)（发布快照、known-good 保留、代码回滚与受审计的 Workspace 恢复）。
+长 runbook 放在对应 Skill 的 `references/` 目录，执行路径和详细操作说明在一起。备份与恢复：[workspace-backup-operations.md](./workspace-backup-operations.md)（每日工作区备份范围与门禁）、[disaster-recovery-restore-sop.md](./disaster-recovery-restore-sop.md)（纯用户数据快照的真实恢复路径）；发布快照、known-good 与代码回滚的现行做法见 `.codex/skills/volcano-ops/references/server-deployment.md`。
 
 ## 历史
 

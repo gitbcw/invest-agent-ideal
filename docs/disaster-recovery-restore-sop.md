@@ -97,7 +97,7 @@ rm -f data-key.hex   # 明文密钥即用即毁
 
 ### ⑦ 服务级验收与 ⑧ 切流
 
-pm2 拉起后：Platform/Portal 页面可登录、三用户工作区路径与持仓摘要可见、会话历史可读、微信通道在线；按 [workspace-compatibility.md](./workspace-compatibility.md) 跑 Workspace preflight 与单点验收。切流（DNS/端口/上游切换）为人工授权动作，不在本 SOP 自动化范围内。
+pm2 拉起后：Platform/Portal 页面可登录、三用户工作区路径与持仓摘要可见、会话历史可读、微信通道在线；跑 `node scripts/volcano-acceptance.mjs` 验收。切流（DNS/端口/上游切换）为人工授权动作，不在本 SOP 自动化范围内。
 
 ## 4. 故障排查速查
 

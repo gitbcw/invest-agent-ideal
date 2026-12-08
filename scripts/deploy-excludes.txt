@@ -1,8 +1,7 @@
 # deploy-volcano.sh 与 release-increment.mjs 共用的 rsync 排除清单（单一来源）。
 # 规则：根目录排除必须带前导斜杠（如 /artifacts）。裸 `artifacts` 会把
 # apps/portal/src/app/api/artifacts/ 一并排除，2026-12-01 曾因此误删制品路由。
-# 每行一个模式；空行与 # 开头为注释。修改本文件后必须同步核对
-# tests/workspace-compatibility.test.ts 的部署契约断言。
+# 每行一个模式；空行与 # 开头为注释。
 node_modules
 dist
 data

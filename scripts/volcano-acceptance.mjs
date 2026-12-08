@@ -9,7 +9,7 @@
 // 本地开发机不要运行本脚本（各项检查都指向生产本机端口与生产数据路径）。
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,6 @@ import { createRequire } from "node:module";
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeBase = `http://127.0.0.1:${process.env.PORT ?? "23655"}`;
 const portalBase = `http://127.0.0.1:${process.env.PORTAL_PORT ?? "23657"}`;
-const preflightUsers = ["111", "dyk", "mg"];
 
 function parseCli(argv) {
   const opts = { json: false, fast: false, since: null };
@@ -135,29 +134,16 @@ async function checkServiceToolsSmoke() {
   return { status: "pass", detail: okLine.trim() };
 }
 
-async function checkWorkspacePreflight() {
+async function checkMastraProjects() {
   const envValues = readEnvFile(join(appRoot, ".env"));
-  const workspaceRoot = envValues.WORKSPACE_ROOT;
-  const templateRoot = envValues.WORKSPACE_TEMPLATE_PATH;
-  if (!workspaceRoot || !templateRoot) {
-    return { status: "fail", detail: ".env 缺少 WORKSPACE_ROOT 或 WORKSPACE_TEMPLATE_PATH，无法运行预检" };
+  const projectsRoot = envValues.MASTRA_PROJECTS_ROOT;
+  if (!projectsRoot || !existsSync(projectsRoot)) {
+    return { status: "fail", detail: ".env 缺少 MASTRA_PROJECTS_ROOT 或目录不存在" };
   }
-  const summaries = [];
-  for (const user of preflightUsers) {
-    const result = spawnSync(process.execPath, [
-      join(appRoot, "scripts", "workspace-compatibility.mjs"),
-      "preflight",
-      `--workspace-root=${workspaceRoot}`,
-      `--template-root=${templateRoot}`,
-      `--user=${user}`,
-      "--json=true",
-    ], { cwd: appRoot, encoding: "utf8", timeout: 120000 });
-    if (result.status !== 0) {
-      return { status: "fail", detail: `preflight ${user} blocked (exit ${result.status})` };
-    }
-    summaries.push(user);
-  }
-  return { status: "pass", detail: `preflight 无 blocker：${summaries.join(", ")}` };
+  const projects = readdirSync(projectsRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length;
+  return projects > 0
+    ? { status: "pass", detail: `MASTRA_PROJECTS_ROOT 下 ${projects} 个项目目录` }
+    : { status: "fail", detail: "MASTRA_PROJECTS_ROOT 下没有项目目录" };
 }
 
 async function checkPushJobs() {
@@ -211,23 +197,15 @@ async function checkEnvFile() {
   };
 }
 
-function manualItem() {
-  return {
-    status: "manual",
-    detail: "按变更点对已授权测试账号做只读主进程 ACP 单点验收（server-deployment.md 第 8 节第 9 项）；不输出持仓明细，不发送测试消息。",
-  };
-}
-
 const checks = [
   { id: "01-runtime-health", title: "runtime /health", skipOnFast: false, run: checkRuntimeHealth },
   { id: "02-pm2-online", title: "PM2 两进程 online", skipOnFast: false, run: checkPm2Online },
   { id: "03-portal", title: "Portal /api/health + /login + 哈希静态资源", skipOnFast: false, run: checkPortal },
   { id: "04-service-tools-smoke", title: "smoke:mcp-service-tools", skipOnFast: true, run: checkServiceToolsSmoke },
-  { id: "05-workspace-preflight", title: "workspace 预检无 blocker", skipOnFast: true, run: checkWorkspacePreflight },
+  { id: "05-mastra-projects", title: "Mastra 项目目录存在", skipOnFast: false, run: checkMastraProjects },
   { id: "06-push-jobs", title: "活动 push job", skipOnFast: false, run: checkPushJobs },
   { id: "07-logs", title: "日志无新增 ERROR", skipOnFast: false, run: checkLogs },
   { id: "08-env-file", title: ".env 存在性", skipOnFast: false, run: checkEnvFile },
-  { id: "09-acp-manual", title: "只读 ACP 单点验收", skipOnFast: false, run: manualItem },
 ];
 
 async function main() {

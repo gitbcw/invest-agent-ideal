@@ -116,3 +116,13 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 - 经验/工作流（`agent_space_lessons`、`agent_space_workflows` 及版本表）现已没有任何写入路径，状态包检索与注入（`buildScopedStatePacket`、`agent-space-context.ts`）读的是永远为空的表。它嵌在 run-basis 证据结构里（回测协议也用 `run_basis`），删除属于对在用结构的手术，单独立项。
 - `templates/workspace` 仍引用 `memory/method_changes.jsonl`（`config/paths.yaml` 与模板说明），按模板红线未动。
 - A5（旧 Workspace 兼容检查）在 A 档执行时被漏掉。补做时发现它不只是无引用的检查：`release:workspace-rollback` 执行后会调用 `workspace:preflight`，`docs/README.md` 的模板采用红线也指向它的流程文档，验收脚本第 05 项也是它。是否连同 `release:workspace-rollback` 一起退役，需要单独裁决。
+
+### A5 旧 Workspace 兼容检查（已执行）
+
+生产 `WORKSPACE_ROOT` 为空、真实工作区在 `MASTRA_PROJECTS_ROOT`，这套工具操作的是空目录。删除 `src/lib/workspace-compatibility.ts`、`scripts/workspace-compatibility.mjs`、`scripts/workspace-rollback.mjs`、其测试，以及 npm 脚本 `workspace:preflight`、`workspace:migrate`、`workspace:adopt-template`、`release:workspace-rollback`。
+
+- 验收脚本第 05 项改为检查 `MASTRA_PROJECTS_ROOT` 下至少有一个项目目录；第 09 项（只读 ACP 单点验收）随 ACP 退役删除，验收不再有 MANUAL 项。
+- `docs/workspace-compatibility.md`、`docs/version-snapshot-and-assisted-rollback-plan.md` 归档；模板采用的做法改为：没有自动化流程，按红线逐用户、逐文件确认并先备份。
+- 未动：发布快照与代码回滚里的 Workspace 备份步骤（`backup-volcano-workspaces.sh`）仍在，它备份的是真实工作区。
+
+上文“执行中发现、未处理”里关于 A5 的那条已由本节取代。

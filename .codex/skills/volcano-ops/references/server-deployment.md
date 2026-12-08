@@ -64,7 +64,7 @@ autossh -M 0 -N \
   - `main` 是当前维护与生产发布基线（2026-08-28 由 `feat/mastra-migration` 晋升）；旧系统线归档为标签 `archive/pre-mastra`（原分支 `legacy/pre-mastra`）。
 - `codex/volcano-snapshot-*`、冻结标签和历史 reconciliation 分支只用于审计、比较和回滚，不继续修复、不整体 merge 回 `main`。
 - 全量发布从 `/Users/combo/MyFile/projects/invest-agent-ideal-mastra` 的已审阅、已提交 `main` 执行，且 `HEAD` 必须解析为已提交的 Git 对象；生产与 `main` 存在受控漂移（`main` 上有暂缓提交或内容未提交）时改走 3.0 的增量模式。
-- 火山云运行代码始终以最近一次从该分支已提交 worktree 完成的发布为准；`111`、`dyk`、`mg` 的历史 Workspace 备份与迁移证据见 `docs/workspace-compatibility.md`。兼容模型 v2 起，`ready` 允许存在尚未采用的 `template_updates`。
+- 火山云运行代码始终以最近一次从该分支已提交 worktree 完成的发布为准。
 - GitHub push、PR、生产部署是三个独立授权动作。生产快照不要求提交已进入 `origin/main`；脚本仅尽力刷新远端，并把本地相对 `origin/main` 的 `equal`、`ahead`、`behind`、`diverged` 或 `unavailable` 关系记录为非阻塞审计证据。
 
 ## 3. 两种发布模式
@@ -128,7 +128,7 @@ npm run release:snapshot -- accept <release-id> --confirm=mark-known-good-v1
 
 发布同步必须排除 `apps/portal/.next`，不能让源码 rsync 删除正在服务的 Portal 构建。远端安装阶段必须显式安装 Portal 依赖并执行 `apps/portal` 的 `next build`；构建前停止 `mastra-portal` 并把旧 `.next` 移到 `.deploy/portal-previous-*`。只有 `BUILD_ID`、服务端清单、路由清单、`_error.js`、`api/artifacts/[artifactId]/route.js` 和 `api/backtest-report/route.js` 齐全后才能启动新进程；构建或验收失败时必须恢复旧 `.next` 并重新拉起旧版本。
 
-完整 rsync 排除清单（含生产目录中不在仓库内的运行杂项：`/artifacts`、`/.local`、`/.sandbox-profiles`、`/.video_agent`、`/.v2c`、`/apps/portal/.next-dev`、周报文档、`tsconfig.tsbuildinfo`）单一来源在 `scripts/deploy-excludes.txt`，由 `deploy-volcano.sh` 与 `release-increment.mjs` 共用。修改清单必须同步核对 `tests/workspace-compatibility.test.ts` 的部署契约断言。部署脚本内置必需构建产物断言（含制品路由），任一路由缺失时部署失败并自动恢复旧 Portal。
+完整 rsync 排除清单（含生产目录中不在仓库内的运行杂项：`/artifacts`、`/.local`、`/.sandbox-profiles`、`/.video_agent`、`/.v2c`、`/apps/portal/.next-dev`、周报文档、`tsconfig.tsbuildinfo`）单一来源在 `scripts/deploy-excludes.txt`，由 `deploy-volcano.sh` 与 `release-increment.mjs` 共用。修改清单必须同步核对部署脚本内置必需构建产物断言（含制品路由），任一路由缺失时部署失败并自动恢复旧 Portal。
 
 ### 3.2 运行时数据迁移或恢复
 
@@ -152,88 +152,15 @@ npm run verify
 ```
 
 3. 确认发布脚本仍保护所有生产运行资产。
-4. 若 Workspace 模板有变化，对每个真实用户执行只读预检，记录 `template_updates`；这些更新不阻塞代码发布，也不授权替换用户文件：
-
-```bash
-npm run workspace:preflight -- \
-  --workspace-root=/home/claude/invest-agent-mastra/data/workspaces \
-  --template-root=/home/claude/invest-agent-mastra/templates/workspace \
-  --user=<user>
-```
-
-5. 选择没有 scheduler 任务命中的维护窗口，确认没有活动 `pending` / `retry` / `processing` push job。
-6. 不打印、不复制生产 token、密码、二维码或 `.env` 内容。
-
-## 5. 生产环境门禁
-
-生产 `.env` 至少必须显式提供：
-
-- `NODE_ENV=production`
-- `HOST=0.0.0.0`（平台公网直连 + 密码验证，隧道方案已弃用）
-- `DB_PATH`
-- `RUNTIME_DATA_ROOT`
-- `WORKSPACE_ROOT`
-- `WORKSPACE_TEMPLATE_PATH`
-- `INVEST_AGENT_WEIXIN_STATE_DIR`
-- `INVEST_AGENT_API_TOKEN`
-- `PLATFORM_ANONYMIZATION_SECRET`
-- `PLATFORM_BOOTSTRAP_PASSWORD_FILE`
-- `INVEST_AGENT_SANDBOX_SECRET`
-- `CODEX_ACP_COMMAND=/home/claude/.local/bin/codex-acp`
-- `CODEX_SOURCE_HOME=/home/claude/.codex`
-- `CODEX_COMPLEX_MODEL`
-- `ACP_SIMPLE_MODEL_ENABLED=false`
-- 火山云 Portal/Relay connector 配置
-
-秘密只在服务器本地生成和保存，文件权限应为 `600`；检查时只验证存在性、长度或权限，不输出值。
-
-## 6. PM2 环境纪律
-
-应用内部通过 dotenv 读取服务器 `.env`。`ecosystem.config.js` 只固定 `NODE_ENV`、`PORT` 和 `HOST`；不要把 ACP 命令、模型或秘密写进 PM2 ecosystem env。
-
-PM2 会保留历史进程环境。仅执行 `restart --update-env` 不保证删除旧变量，因此发布后必须检查 PM2 进程环境中是否仍定义以下覆盖值：
-
-- `CODEX_ACP_COMMAND`
-- `CODEX_COMPLEX_MODEL`
-- `CODEX_SIMPLE_MODEL`
-- 其他已经迁入 `.env` 的 ACP 配置
-
-如果发现旧值，使用干净 shell 重建进程：
-
-```bash
-cd /home/claude/invest-agent-mastra
-pm2 delete invest-agent
-pm2 start ecosystem.config.js
-pm2 save
-```
-
-重建后再次确认 PM2 环境没有 ACP 覆盖值，并通过主进程执行一次只读 ACP 单点验收。不要在检查输出中打印 `.env`。
-
-## 7. Workspace 模板采用
-
-普通代码发布不会覆盖现有真实 Workspace。预检中的 `template_updates` 只是可选更新；没有用户或负责人对具体文件的明确决定时，不执行任何 Workspace 修改。
-
-明确决定采用某个标准模板文件后，按用户和精确相对路径执行：
-
-```bash
-npm run workspace:adopt-template -- \
-  --workspace-root=/home/claude/invest-agent-mastra/data/workspaces \
-  --template-root=/home/claude/invest-agent-mastra/templates/workspace \
-  --user=<user> \
-  --assets=<exact-relative-path> \
-  --backup-root=/home/claude/invest-agent-data/workspace-compatibility-backups \
-  --confirm=adopt-template-assets-v1
-```
-
-不得省略 `--user`，不得使用目录或通配符批量覆盖。操作前审阅差异，操作后核对外部备份并重新预检。硬契约变更应通过服务代码、MCP schema、权限、确认或调度门禁发布，不通过强制同步 Skill 实现。
+4. 若 `templates/workspace` 有变化：普通发布不同步真实工作区里的模板文件。真实工作区（`MASTRA_PROJECTS_ROOT` 下的项目目录）的 `AGENTS.md`、Skills、方法、配置属于用户实例，采用任何模板资产必须逐用户、逐文件确认并先备份，没有自动化流程。
 
 ## 8. 发布后最小验收
 
-第 1–8 项由验收脚本在服务器上于生产目录内一条命令执行：
+各项由验收脚本在服务器上于生产目录内一条命令执行：
 
 ```bash
-node scripts/volcano-acceptance.mjs            # 全量：含 smoke 与 workspace 预检
-node scripts/volcano-acceptance.mjs --fast     # 跳过 smoke 与预检
+node scripts/volcano-acceptance.mjs            # 全量：含 smoke
+node scripts/volcano-acceptance.mjs --fast     # 跳过 smoke
 node scripts/volcano-acceptance.mjs --json=true   # 机器可读，供发布记录留档
 ```
 
@@ -243,14 +170,12 @@ node scripts/volcano-acceptance.mjs --json=true   # 机器可读，供发布记�
 2. PM2 中 `invest-agent-mastra` 与 `mastra-portal` 均 `online`。
 3. Portal `/api/health`、`/login` 和登录页引用的 `/_next/static` 哈希资源均正常。仅凭 `/api/health` 或 PM2 `online` 不足以判定 Portal 构建健康。
 4. `smoke:mcp-service-tools` 通过（临时库，不碰生产数据）。
-5. 每个 Workspace 预检没有 blocker；`template_updates` 可以继续存在。
+5. `.env` 的 `MASTRA_PROJECTS_ROOT` 存在且至少有一个项目目录。
 6. 活动 push job 为 0，否则 FAIL 并列出状态计数（每个活动 job 都要有明确来源和处置计划）。
 7. 自 PM2 启动时间（或 `--since`）以来日志无新增 `ERROR`；微信 listener 恢复行缺失只报 WARN——`connected`/`pushReady` 的复核仍是人工项。
 8. `.env` 存在且值不被输出。
 
-退出码：0 = 全过；1 = 有 FAIL；2 = 通过但存在 MANUAL 项。微信 `connected`/`pushReady` 状态目前依赖内存态，脚本只做日志级提示，需人工复核。
-
-9. 仍是人工项：选择一个已授权测试账号做只读主进程 ACP 单点验收，必须实际调用受限 MCP 读取事实，并与服务层同一 user/instance 的结果匹配；不要输出持仓明细。
+退出码：0 = 全过；1 = 有 FAIL。微信 `connected`/`pushReady` 状态目前依赖内存态，脚本只做日志级提示，需人工复核。
 
 验收应按变更点单点执行。除非用户明确授权，不给真实用户发送测试微信，不创建规则，不触发主动推送，不运行完整交易日流程。
 
@@ -270,27 +195,7 @@ npm run release:rollback -- <release-id> --confirm=rollback-code-v1
 ```
 
 3. 不回滚或覆盖数据库、Workspace、reviews、`.state` 和 `.env`。
-4. 重新执行健康、MCP、微信 listener 和只读 ACP 单点验收。
-
-### Workspace 回滚
-
-代码回滚不会自动回滚用户文件。需要处理 Workspace 时，先生成当前状态与目标发布快照的只读差异库存，由 Codex 在两个脱敏快照上生成逐文件 `proposal.json` 和候选文件：
-
-```bash
-npm run release:workspace-rollback -- plan <release-id>
-npm run release:workspace-rollback -- validate <run-id>
-```
-
-人工审阅并逐项批准后，才允许执行生产应用：
-
-```bash
-npm run release:workspace-rollback -- apply <run-id> \
-  --approval=<absolute-approval-json> \
-  --confirm=apply-approved-workspace-files-v1 \
-  --target=production
-```
-
-应用器会重新核对生产输入 hash，在 Workspace 外保存原文件，逐文件原子替换并重新运行预检。未批准、发生漂移、hash 不匹配、符号链接或越权路径都会拒绝。执行后仍需做针对性的只读 ACP 单点验收。完整审计契约见 `docs/version-snapshot-and-assisted-rollback-plan.md`。
+4. 重新执行验收脚本。
 
 ### 数据恢复
 
@@ -301,4 +206,4 @@ npm run release:workspace-rollback -- apply <run-id> \
 - `pushReady` 依赖真实用户入站会话，发布验收不能无副作用地强制恢复。
 - 真实盘中提醒仍应按具体规则和采样窗口单点观察；规则巡检只判断 scheduler tick 可取得的当前/最新事实，不代表盘中曾触达或收盘确认。
 - Platform 是内部管理面，不是公网用户门户。
-- 当前生产模型和 ACP 路径由服务器 `.env` 决定；不得从本地 `.env.example` 推断生产值。
+- 当前生产模型配置由服务器 `.env` 决定；不得从本地 `.env.example` 推断生产值。
