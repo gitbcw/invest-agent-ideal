@@ -76,7 +76,7 @@ test("an intraday brief parked overnight past its validity expires instead of re
 
   // 昨天盘中：客服窗口过期，推送挂起 awaiting_user（当时仍在 120min 时效内）。
   await pushQueue.processDuePushJobs(async () => ({ ok: false as const, reason: "context_expired" as const }));
-  let parked = db.sqlite.prepare("SELECT status FROM push_jobs WHERE id = ?").get(pushJobId) as { status: string };
+  const parked = db.sqlite.prepare("SELECT status FROM push_jobs WHERE id = ?").get(pushJobId) as { status: string };
   assert.equal(parked.status, "awaiting_user");
 
   // 时间流逝到次日早晨：把时间基线整体平移 3h —— 超出 120min 时效，

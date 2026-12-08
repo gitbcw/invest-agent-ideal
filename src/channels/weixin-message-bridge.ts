@@ -229,7 +229,7 @@ export class InvestAgentMobileBridge {
       projectBinding: this.projectBinding,
     });
 
-    let attachments: StoredAttachment[] = [];
+    const attachments: StoredAttachment[] = [];
     for (const item of items) {
       if (!item.media) continue;
       if (!userContext.workspacePath) {

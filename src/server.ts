@@ -81,7 +81,7 @@ function startPushQueueWorker() {
 export async function createServer(options: { qqBindSessions?: QqBindSessions } = {}) {
   assertServiceAuthConfiguration();
 async function resolveWizardScope(query: { instanceId?: string; userId?: string }): Promise<{ userId: string; projectId: string; instanceId: string }> {
-  let userId = query.userId?.trim() || "";
+  const userId = query.userId?.trim() || "";
   if (!userId && query.instanceId?.trim()) {
     const row = sqlite.prepare("SELECT owner_user_id AS ownerId, project_id FROM ai_instances WHERE id=?").get(query.instanceId.trim()) as { ownerId?: string; project_id?: string } | undefined;
     if (row?.ownerId) return { userId: row.ownerId, projectId: row.project_id ?? "invest-agent", instanceId: query.instanceId.trim() };

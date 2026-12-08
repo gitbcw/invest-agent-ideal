@@ -412,7 +412,7 @@ export function getReviewSeries(scope: ReviewScope, methodId: string, itemId: st
     byEntity.get(entity)!.set(row.date, value);
     dateSet.add(row.date);
   }
-  let dates = [...dateSet].sort().slice(-SERIES_MAX_DATES);
+  const dates = [...dateSet].sort().slice(-SERIES_MAX_DATES);
   const truncatedDates = dateSet.size > SERIES_MAX_DATES;
   let names = [...byEntity.keys()];
   let truncated = truncatedDates;

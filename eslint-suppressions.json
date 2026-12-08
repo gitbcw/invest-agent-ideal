@@ -94,11 +94,6 @@
       "count": 4
     }
   },
-  "src/channels/weixin-message-bridge.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "src/db/index.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -162,17 +157,9 @@
   "src/server.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "prefer-const": {
-      "count": 1
     }
   },
   "src/services/agent-space/core.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "src/services/automation-tasks.ts": {
     "prefer-const": {
       "count": 1
     }
@@ -197,11 +184,6 @@
       "count": 1
     }
   },
-  "src/services/review-methods.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "src/services/user-preferences.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -215,11 +197,6 @@
   "tests/agent-space-domain.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/automation-delivery-validity.test.ts": {
-    "prefer-const": {
-      "count": 1
     }
   },
   "tests/automation-generic-tasks.test.ts": {
