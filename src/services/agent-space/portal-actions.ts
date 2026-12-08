@@ -75,7 +75,8 @@ export interface PortalAuthorizationInput {
  *
  * 幂等语义与 owner-decision 一致：同 sourceRef + 同绑定的重复登记返回同一
  * 凭证（消耗后由状态机走 R9② 回放）；同 ref 换绑定拒绝。
- * 必须在调用方业务事务内使用，与状态机核验/消耗原子提交。
+ * 凭证行与登记审计同事务写入；凭证的消耗由各业务动作经 runAuthorizedWrite
+ * 在自己的事务里完成。
  */
 export function registerPortalActionAuthorization(input: PortalAuthorizationInput): string {
   assertScopeValid(input.scope);
@@ -107,38 +108,41 @@ export function registerPortalActionAuthorization(input: PortalAuthorizationInpu
     }
     return `authorization:${existing.authorization_id}`;
   }
-  const authorizationId = newId("authz");
-  sqlite
-    .prepare(
-      `INSERT INTO agent_space_authorizations (
-         authorization_id, user_id, project_id, instance_id, subject_user,
-         operation, object_type, object_id, version_id, extra_binding_json,
-         source_kind, source_ref, status, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'portal', ?, 'active', ?)`,
-    )
-    .run(
-      authorizationId, input.scope.userId, input.scope.projectId, input.scope.instanceId, input.scope.userId,
-      input.operation, input.objectType, input.objectId, input.versionId ?? null,
-      canonicalExtraBindingJson(input.extraBinding) || null, sourceRef, nowIso(),
-    );
-  recordAgentSpaceAudit({
-    scope: input.scope,
-    actor: input.actor,
-    action: "authorization.registered",
-    objectType: "agent_space_authorization",
-    objectId: authorizationId,
-    toStatus: "active",
-    detail: {
-      operation: input.operation,
-      boundObjectType: input.objectType,
-      boundObjectId: input.objectId,
-      versionId: input.versionId ?? null,
-      sourceKind: "portal",
-      sourceRef,
-      subjectUser: input.scope.userId,
-    },
+  const tx = sqlite.transaction(() => {
+    const authorizationId = newId("authz");
+    sqlite
+      .prepare(
+        `INSERT INTO agent_space_authorizations (
+           authorization_id, user_id, project_id, instance_id, subject_user,
+           operation, object_type, object_id, version_id, extra_binding_json,
+           source_kind, source_ref, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'portal', ?, 'active', ?)`,
+      )
+      .run(
+        authorizationId, input.scope.userId, input.scope.projectId, input.scope.instanceId, input.scope.userId,
+        input.operation, input.objectType, input.objectId, input.versionId ?? null,
+        canonicalExtraBindingJson(input.extraBinding) || null, sourceRef, nowIso(),
+      );
+    recordAgentSpaceAudit({
+      scope: input.scope,
+      actor: input.actor,
+      action: "authorization.registered",
+      objectType: "agent_space_authorization",
+      objectId: authorizationId,
+      toStatus: "active",
+      detail: {
+        operation: input.operation,
+        boundObjectType: input.objectType,
+        boundObjectId: input.objectId,
+        versionId: input.versionId ?? null,
+        sourceKind: "portal",
+        sourceRef,
+        subjectUser: input.scope.userId,
+      },
+    });
+    return `authorization:${authorizationId}`;
   });
-  return `authorization:${authorizationId}`;
+  return tx();
 }
 
 // ---------------------------------------------------------------------------

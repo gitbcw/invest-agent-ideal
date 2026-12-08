@@ -46,6 +46,14 @@ test("applying the low-disturbance preset creates typed tasks and compat prefere
     const marketWatchSchedule = JSON.parse(sqlite.prepare("SELECT schedule_json AS s FROM automation_task_revisions r JOIN automation_tasks t ON t.task_id=r.task_id WHERE t.task_type='scheduled-market-watch'").get().s);
     assert.deepEqual(marketWatchSchedule.windows, ["09:55", "11:20", "14:30"]);
 
+    // Review briefs are pushed on publish; market-watch pushes conditionally.
+    const deliveries = sqlite.prepare("SELECT t.task_type AS taskType, r.delivery_json AS deliveryJson FROM automation_task_revisions r JOIN automation_tasks t ON t.task_id=r.task_id WHERE r.task_id LIKE 'preset_%'").all() as Array<{ taskType: string; deliveryJson: string }>;
+    const deliveryByType = new Map(deliveries.map((row) => [row.taskType, JSON.parse(row.deliveryJson)]));
+    assert.deepEqual(deliveryByType.get("scheduled-daily-review"), { mode: "wechat_summary", validityMinutes: 780 });
+    assert.deepEqual(deliveryByType.get("scheduled-weekly-review"), { mode: "wechat_summary", validityMinutes: 2880 });
+    assert.deepEqual(deliveryByType.get("scheduled-monthly-review"), { mode: "wechat_summary", validityMinutes: 4320 });
+    assert.deepEqual(deliveryByType.get("scheduled-market-watch"), { mode: "wechat_on_condition", conditionVersion: 1 });
+
     // Re-applying skips existing tasks and does not duplicate.
     const second = await applyPreset(scope, "low-disturbance-review");
     assert.deepEqual(second.created, []);
@@ -69,6 +77,34 @@ test("applying the low-disturbance preset creates typed tasks and compat prefere
 
     // Unknown preset fails closed.
     assert.throws(() => getPreset("no-such-preset"), /PRESET_UNKNOWN/);
+
+    // Preset task ids carry the scope: a second user applying the same preset
+    // does not collide with the first user's tasks.
+    const suffix = `${process.pid}-${Date.now()}`;
+    const scopeB = { userId: `preset-user-b-${suffix}`, projectId: "invest-agent", instanceId: `invest-agent-preset-b-${suffix}` };
+    const appliedB = await applyPreset(scopeB, "low-disturbance-review");
+    assert.equal(appliedB.created.length, 4, "second scope creates all four tasks");
+    assert.deepEqual(appliedB.skipped, []);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scopeB.userId).c, 4);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scope.userId).c, 4);
+
+    // A task already occupying the preset id under another scope is skipped
+    // as a conflict instead of failing the whole wizard.
+    const scopeC = { userId: `preset-user-c-${suffix}`, projectId: "invest-agent", instanceId: `invest-agent-preset-c-${suffix}` };
+    const occupant = { userId: `preset-occupant-${suffix}`, projectId: "invest-agent", instanceId: `invest-agent-occupant-${suffix}` };
+    const { createAutomationTask } = await import("../src/services/automation-tasks.js");
+    await createAutomationTask({
+      ...occupant,
+      taskId: `preset_${scopeC.userId}_low-disturbance-review_scheduled-weekly-review`,
+      name: "占用预置任务 ID",
+      taskType: "scheduled-weekly-review",
+      schedule: { frequency: "daily", time: "09:00", timezone: "Asia/Shanghai" },
+      instruction: "occupant",
+      output: { mode: "none" },
+    });
+    const appliedC = await applyPreset(scopeC, "low-disturbance-review");
+    assert.equal(appliedC.created.length, 3);
+    assert.deepEqual(appliedC.skipped, [{ taskType: "scheduled-weekly-review", reason: "task_id_conflict" }]);
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }

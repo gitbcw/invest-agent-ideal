@@ -5,14 +5,13 @@ import { logger } from "../lib/logger.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { cancelConversationChat, chatViaConversationLog, ConversationScopeError, getConversation, listConversations, setConversationMessageFeedback } from "../services/conversation-log.js";
 import { getRulePatrolStatus, listRulePatrolRuns, runRulePatrolNow } from "../services/rule-patrol.js";
-import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, listWatchRuleCatalog, listWatchRules, updateWatchRule, validateWatchRule, type WatchRuleType } from "../services/watch-rules.js";
+import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById, listWatchRuleCatalog, listWatchRules, updateWatchRule, validateWatchRule, type WatchRuleType } from "../services/watch-rules.js";
 import { recordSandboxAudit } from "../lib/sandbox-audit.js";
 import { listProjectRuntimeContexts, type AiProjectRuntimeContext } from "../platform/project-registry.js";
 import { AttachmentStoreError } from "../lib/attachment-store.js";
 import { WorkspaceReportAssetError, readWorkspaceReportAsset } from "../services/workspace-report-assets.js";
 import {
   ConversationArtifactError,
-  listCuratedArtifactLibrary,
   logArtifactEvent,
   publishLegacyPathArtifact,
   readConversationArtifactPayload,
@@ -158,7 +157,6 @@ const TYPES = {
   REPORT_ASSET_GET: "report.asset.get",
   REPORT_MAPPING_GET: "report.mapping.get",
   ARTIFACT_GET: "artifact.get",
-  ARTIFACT_LIBRARY_LIST: "artifact.library.list",
   ARTIFACT_PUBLISH_LEGACY: "artifact.publish.legacy",
   ARTIFACT_EVENT: "artifact.event",
   ATTACHMENT_GET: "attachment.get",
@@ -377,10 +375,7 @@ function send(socket: AnyWebSocket, message: PortalEnvelope | PortalResponse) {
   return true;
 }
 
-/**
- * T-199：已注册 relay socket 的轮内进度转发通道。尽力而为——socket 未开或
- * 断连时事件直接丢弃，聊天轮结果本身不受影响。
- */
+/** 已注册 relay socket 的轮内进度转发：尽力而为，socket 未开或断连时事件直接丢弃。 */
 // 每个生产助手都有独立的 relay socket；不能用单一全局转发器，否则最后注册的
 // connector 会覆盖其他用户的进度通道。
 const progressForwarders = new Map<string, (payload: Record<string, unknown>) => void>();
@@ -501,6 +496,9 @@ function reviewDate(payload: any, field: string): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `${field} must be YYYY-MM-DD`);
   return value;
 }
+
+/** 巡检规则更新里属于规则参数的字段;出现任一才重建 params,仅启停/优先级时不碰 params。 */
+const PATROL_RULE_PARAM_FIELDS = ["operator", "value", "period", "direction", "threshold", "multiplier"];
 
 /** 巡检页消息的 ruleType 白名单：只接受服务目录里 active 的规则类型。 */
 function normalizePatrolRuleType(value: unknown): WatchRuleType | null {
@@ -974,23 +972,24 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const id = Number(message.payload?.id);
       if (!Number.isInteger(id) || id <= 0) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "id is required"));
       const update: Record<string, unknown> = {};
+      let ruleType: WatchRuleType | null = null;
       if (typeof message.payload?.stockName === "string" && message.payload.stockName.trim()) update.stockName = message.payload.stockName.trim();
-      // 显式带 ruleType 时按类型构造参数（新规则类型通道）；不带时保留
-      // 旧版巡检页按参数形状推断 price_cross/ma_cross 的行为。
-      const explicitType = normalizePatrolRuleType(message.payload?.ruleType);
-      if (explicitType && explicitType !== "price_cross" && explicitType !== "ma_cross") {
-        update.params = buildPatrolRuleParams(explicitType, message.payload);
-      } else {
-        if (message.payload?.operator === ">=" || message.payload?.operator === "<=") {
-          update.params = { operator: message.payload.operator, value: Number(message.payload?.value) };
-        }
-        if (message.payload?.period !== undefined || message.payload?.direction !== undefined) {
-          update.params = {
-            period: Math.trunc(Number(message.payload?.period)),
-            direction: message.payload?.direction === "break_below" ? "break_below" : "break_above",
-          };
-        }
+      // 参数一律按规则类型构造:类型取显式 ruleType,未带时取规则现有类型
+      // (更新不改类型)。按参数形状推断只覆盖 price_cross/ma_cross,指标类规则会丢失参数。
+      const hasParamFields = PATROL_RULE_PARAM_FIELDS.some((field) => message.payload?.[field] !== undefined);
+      if (message.payload?.ruleType !== undefined) {
+        ruleType = normalizePatrolRuleType(message.payload.ruleType);
+        if (!ruleType) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "不支持的 ruleType（仅支持规则目录中的 active 类型）"));
+        const existing = await getWatchRuleById(id, patrolScope.userId, patrolScope.instanceId);
+        if (!existing) return finish(fail(message.type, message.requestId, "RULE_PATROL_RULE_NOT_FOUND", String(id)));
+        if (existing.ruleType !== ruleType) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", `规则类型不可变更: ${existing.ruleType}`));
+      } else if (hasParamFields) {
+        const existing = await getWatchRuleById(id, patrolScope.userId, patrolScope.instanceId);
+        if (!existing) return finish(fail(message.type, message.requestId, "RULE_PATROL_RULE_NOT_FOUND", String(id)));
+        ruleType = normalizePatrolRuleType(existing.ruleType);
+        if (!ruleType) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", `规则类型 ${existing.ruleType} 已退役，不能更新参数`));
       }
+      if (ruleType && hasParamFields) update.params = buildPatrolRuleParams(ruleType, message.payload);
       if (message.payload?.enabled === true || message.payload?.enabled === false) update.enabled = message.payload.enabled;
       if (message.payload?.priority === "P0" || message.payload?.priority === "P1" || message.payload?.priority === "P2") {
         update.notification = { priority: message.payload.priority, push: true };
@@ -1451,32 +1450,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
         throw error;
       }
     }
-    case TYPES.ARTIFACT_LIBRARY_LIST: {
-      // The library list is scope-only: the payload may carry pagination
-      // (`cursor`, `limit`) and nothing else. Any other field — especially
-      // path/glob-like parameters — is rejected deterministically instead of
-      // being silently ignored, so a malformed client fails loudly.
-      const payload = (message.payload ?? {}) as Record<string, unknown>;
-      for (const key of Object.keys(payload)) {
-        if (key !== "cursor" && key !== "limit") {
-          return finish(fail(message.type, message.requestId, "INVALID_REQUEST", `unsupported payload field: ${key}`, false));
-        }
-      }
-      if (payload.cursor !== undefined && typeof payload.cursor !== "string") {
-        return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "cursor must be a string", false));
-      }
-      if (payload.limit !== undefined && typeof payload.limit !== "number") {
-        return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "limit must be a number", false));
-      }
-      const result = await listCuratedArtifactLibrary({
-        userId: scope.userId,
-        projectId: scope.projectId,
-        instanceId: scope.instanceId,
-        cursor: payload.cursor as string | undefined,
-        limit: payload.limit as number | undefined,
-      });
-      return finish(ok(message.type, message.requestId, result));
-    }
     case TYPES.ARTIFACT_PUBLISH_LEGACY: {
       const record = await publishLegacyPathArtifact({
         userId: scope.userId,
@@ -1835,7 +1808,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
           return {
             status,
             items: listAttentionItems(s, { status, ...(limit ? { limit } : {}) }),
-            // Kept for older Portal clients; new clients use the explicit buckets.
             openCount: summary.openCount,
             actionRequiredCount: summary.actionRequiredCount,
             systemRecoveringCount: summary.systemRecoveringCount,
@@ -2055,7 +2027,17 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
   }
 }
 
-export const __test__ = { handleCommand, scopeFromProject };
+export const __test__ = {
+  handleCommand,
+  scopeFromProject,
+  makeProgressForwarder,
+  registerOrganizeSender: (instanceId: string, sender: (payload: Record<string, unknown>) => Promise<unknown>) => {
+    portalOrganizeSenders.set(instanceId, sender);
+  },
+  unregisterOrganizeSender: (instanceId: string) => {
+    portalOrganizeSenders.delete(instanceId);
+  },
+};
 
 function scopeFromEnv(): ConnectorScope {
   const userId = env("PORTAL_USER_ID", DEFAULT_USER_ID)!;
@@ -2159,7 +2141,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.library.list", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

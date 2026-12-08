@@ -13,7 +13,7 @@ import {
 const LoginSchema = z.object({
   username: z.string().trim().min(1, "请输入账号").max(64),
   password: z.string().min(1, "请输入密码").max(128)
-});
+}).strict();
 
 export async function POST(request: Request) {
   let body: unknown;

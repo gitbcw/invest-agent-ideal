@@ -1,10 +1,6 @@
 /**
- * 按需操盘记录（T-826）：用户主动、经确认后保存的买卖记录，按需查询。
- *
- *   - 每条必须标记 live / paper / backtest；live 只表示用户自述实盘，未经券商核验。
- *   - 只记录，不改持仓、不触发交易；回测完成本身不产生记录。
- *   - 存在服务端事件底座 agent_space_facts（事件类型 operation_record）：
- *     同一 scope + 幂等键只保留一条；同键不同内容拒绝，不静默覆盖。
+ * 按需操盘记录：用户主动、经确认后保存的买卖记录，按需查询。live 只表示用户自述实盘，未经券商核验。
+ * 记录落在 agent_space_facts（事件类型 operation_record），不改持仓；行为由 tests/operation-records.test.ts 约束。
  */
 import { randomUUID } from "node:crypto";
 import { sqlite } from "../db/index.js";

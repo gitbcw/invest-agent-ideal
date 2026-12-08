@@ -106,7 +106,6 @@ export function ReportLibrary() {
       .catch((cause) => { if (!cancelled) setPreviewError(readError(cause)); })
       .finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, openWorkbook]);
 
   const groups = useMemo(() => {

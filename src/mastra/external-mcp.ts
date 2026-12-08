@@ -1,5 +1,7 @@
 import { logger } from "../lib/logger.js";
 import { buildExternalRegistrations, isExternalRegistrationActivated } from "../mcp/external-mcp-registrations.js";
+import { validateRegistration, type McpServerRegistration } from "../mcp/mcp-registry.js";
+import { readDisabledMcpServerOverrideIds } from "../services/mcp-control-plane.js";
 import { recordObservedExternalToolCall } from "../services/external-mcp-observer.js";
 import { maybeOffloadToolResult } from "./tool-result-offload.js";
 import { toolResultBudgetChars } from "./tool-result-budget.js";
@@ -19,7 +21,7 @@ export interface ResolvedExternalMcp {
  *
  * 回放实测（2026-08-17）：此前每轮对话新建一次 MCP 连接、用完即断，
  * market-data-tool 的 3s 连接抖动会直接判死整轮。本模块改为：
- * - 进程级共享连接（按 sessionKind 缓存），调用方的 disconnect 变为 no-op；
+ * - 进程级共享连接（按 sessionKind + server 集合缓存），调用方的 disconnect 变为 no-op；
  * - 连接建立带 3 次指数退避重试（500ms/1.5s/4s）；
  * - 全部重试失败时降级返回空 toolsets 并告警——轮次继续（Agent 以
  *   「数据不可用」作答），而不是整轮失败；
@@ -36,13 +38,35 @@ interface SharedConnection {
   connectedAt: number;
 }
 
+// 键含 server 集合:启停覆盖改变 server 集合后不得复用按旧集合建成的连接。
 const connections = new Map<string, SharedConnection>();
 const inflight = new Map<string, Promise<SharedConnection | null>>();
 
-export function listActivatedExternalMcps(env: NodeJS.ProcessEnv = process.env): ResolvedExternalMcp[] {
+function connectionKey(sessionKind: string, servers: ResolvedExternalMcp[]): string {
+  return `${sessionKind}|${servers.map((server) => server.id).join(",")}`;
+}
+
+/**
+ * 求值当前 env 下应装配的外部 MCP。
+ *
+ * 有效启停 = env 基线 (activateIf 激活且凭据齐全) 叠加 DB 覆盖。覆盖只能禁用 env 激活的
+ * server,与控制面"覆盖只作用于已注册 server"一致:env 未激活的 server 不会因覆盖被启用。
+ * 每个注册项在装配前再过一次 validateRegistration (与注册时同一校验),不通过则不装配。
+ */
+export function listActivatedExternalMcps(
+  env: NodeJS.ProcessEnv = process.env,
+  registrations: readonly McpServerRegistration[] = buildExternalRegistrations(),
+): ResolvedExternalMcp[] {
   const resolved: ResolvedExternalMcp[] = [];
-  for (const registration of buildExternalRegistrations()) {
+  const disabledByOverride = readDisabledMcpServerOverrideIds();
+  for (const registration of registrations) {
     if (!isExternalRegistrationActivated(registration, env) || registration.transport.kind !== "http") continue;
+    const validationError = validateRegistration(registration);
+    if (validationError) {
+      logger.warn(`外部 MCP 注册项未通过校验,本次不装配: ${registration.id}: ${validationError}`);
+      continue;
+    }
+    if (disabledByOverride.has(registration.id)) continue;
     const url = registration.transport.url.replace(/^<env:([A-Za-z_][A-Za-z0-9_]*)>$/, (_, name: string) => env[name] ?? "").trim();
     if (!url || (registration.transport.requiredEnvRefs ?? []).some((name) => !env[name]?.trim())) continue;
     const headers: Record<string, string> = {};
@@ -89,22 +113,27 @@ async function connectWithRetry(servers: ResolvedExternalMcp[]): Promise<SharedC
 }
 
 async function ensureConnection(sessionKind: string, servers: ResolvedExternalMcp[]): Promise<SharedConnection | null> {
-  const cached = connections.get(sessionKind);
+  const key = connectionKey(sessionKind, servers);
+  const cached = connections.get(key);
   if (cached && Date.now() - cached.connectedAt < CONNECTION_TTL_MS) return cached;
-  const pending = inflight.get(sessionKind);
+  const pending = inflight.get(key);
   if (pending) return pending;
   const promise = (async () => {
     const next = await connectWithRetry(servers);
     if (next) {
-      const previous = connections.get(sessionKind);
-      connections.set(sessionKind, next);
-      if (previous) await previous.disconnect().catch(() => undefined);
+      connections.set(key, next);
+      // 同一 sessionKind 下按旧 server 集合建成的连接一并退役，避免被禁用的 server 连接残留。
+      for (const [staleKey, stale] of connections) {
+        if (staleKey === key || !staleKey.startsWith(`${sessionKind}|`)) continue;
+        connections.delete(staleKey);
+        await stale.disconnect().catch(() => undefined);
+      }
       return next;
     }
     // 新连接失败：旧的仍在 TTL 外也继续用（聊胜于无），没有旧的才真正降级。
-    return connections.get(sessionKind) ?? null;
-  })().finally(() => inflight.delete(sessionKind));
-  inflight.set(sessionKind, promise);
+    return connections.get(key) ?? null;
+  })().finally(() => inflight.delete(key));
+  inflight.set(key, promise);
   return promise;
 }
 

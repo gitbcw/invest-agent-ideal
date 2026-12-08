@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { hasExecutionBudgetForFallback, resolveTurnExecutionBudget } from "../src/runtime/execution-budget.js";
 import { resolveInternalAutomationBudget } from "../src/runtime/agent.js";
+import { DEFAULT_AUTOMATION_RUN_LEASE_MS } from "../src/services/automation-tasks.js";
+import { GENERIC_AUTOMATION_ATTEMPT_TIMEOUT_MS, GENERIC_AUTOMATION_COMMIT_RESERVE_MS, GENERIC_AUTOMATION_MAX_TOOL_CALLS } from "../src/services/generic-automation-runner.js";
 
 test("turn execution budget caps every model attempt at the task deadline", () => {
   const nowMs = 1_000_000;
@@ -81,4 +83,20 @@ test("AUTOMATION_UNLIMITED relaxes automation ceilings for co-creation observati
     if (previous === undefined) delete process.env.AUTOMATION_UNLIMITED;
     else process.env.AUTOMATION_UNLIMITED = previous;
   }
+});
+
+test("automation ceilings cover the runner request and fit inside the run lease", () => {
+  // 三个数分散在 agent.ts、generic-automation-runner.ts、automation-tasks.ts：
+  // agent 硬顶低于 runner 请求值会把任务预算压回；尝试 + 兜底 + 提交超过
+  // 租约时 attempt 会被压回剩余时间，预算放大不生效。
+  const ceiling = resolveInternalAutomationBudget({
+    channel: "automation",
+    taskType: "automation-execution",
+    maxToolCalls: Number.MAX_SAFE_INTEGER,
+    attemptTimeoutMs: Number.MAX_SAFE_INTEGER,
+  });
+  assert.ok(ceiling.maxSteps >= GENERIC_AUTOMATION_MAX_TOOL_CALLS, `agent step cap ${ceiling.maxSteps} must cover the runner request ${GENERIC_AUTOMATION_MAX_TOOL_CALLS}`);
+  assert.ok((ceiling.attemptTimeoutMs ?? 0) >= GENERIC_AUTOMATION_ATTEMPT_TIMEOUT_MS, "agent attempt cap must cover the runner request");
+  const totalMs = (ceiling.attemptTimeoutMs ?? 0) + ceiling.fallbackMinRemainingMs + GENERIC_AUTOMATION_COMMIT_RESERVE_MS;
+  assert.ok(totalMs <= DEFAULT_AUTOMATION_RUN_LEASE_MS, `attempt + fallback + commit (${totalMs}ms) must fit the run lease (${DEFAULT_AUTOMATION_RUN_LEASE_MS}ms)`);
 });

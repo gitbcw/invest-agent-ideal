@@ -32,7 +32,6 @@ import { classifyTaskError } from "./task-execution.js";
 
 export type AutomationRunResult = {
   run: AutomationTaskRunRecord;
-  conversationId?: string;
   task: AutomationTaskRecord;
 };
 
@@ -73,7 +72,6 @@ async function executeAgent(
   scope: AutomationScope,
   task: AutomationTaskRecord,
   run: AutomationTaskRunRecord,
-  conversationId?: string,
   leaseToken?: string | null,
 ) {
   const workspaceRoot = await resolveRegisteredMastraProjectRoot(scope);
@@ -103,14 +101,14 @@ async function executeAgent(
 
     const message: AgentMessage = {
       id: run.runId,
-      from: conversationId || `automation:${task.taskId}`,
+      from: `automation:${task.taskId}`,
       timestamp: Date.now(),
       content: { type: "text", text: taskPrompt(task) },
       context: {
         // Automation runs are not conversations: a distinct channel keeps them
         // out of the conversation audit scope and any channel-based stats.
         channel: "automation",
-        conversationId: conversationId || `automation-run:${run.runId}`,
+        conversationId: `automation-run:${run.runId}`,
         userId: scope.userId,
         projectId: scope.projectId,
         instanceId: scope.instanceId,
@@ -181,18 +179,16 @@ export async function runAutomationTaskNow(input: {
         "当前任务已有运行中的执行，请等待完成后再试。",
       );
     }
-    return { run, conversationId: run.conversationId || undefined, task };
+    return { run, task };
   }
 
   // A test run is execution history, not a customer conversation. Creating a
   // chat session here makes test runs appear in the Portal sidebar before the
   // user has chosen to discuss their result. Only continueAutomationRunInChat
   // creates a normal conversation explicitly.
-  const conversationId = undefined;
-
   inFlightTypedRunIds.add(run.runId);
   try {
-    const response = await (input.executor || executeAgent)(input.scope, task, run, conversationId, run.leaseToken);
+    const response = await (input.executor || executeAgent)(input.scope, task, run, run.leaseToken);
     assertAutomationAgentSucceeded(response);
     await assertAutomationTaskRunLease({ ...input.scope, runId: run.runId, leaseToken: run.leaseToken });
     const working = task.workingAsset ? await refreshAutomationTaskWorkingAsset({ ...input.scope, taskId: task.taskId, revisionId: task.currentRevisionId || undefined }) : null;
@@ -207,7 +203,7 @@ export async function runAutomationTaskNow(input: {
       outputChecksum: working?.checksum,
       traceId: run.runId,
     });
-    return { run: finished, conversationId, task };
+    return { run: finished, task };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const classified = classifyTaskError(error);
@@ -221,7 +217,7 @@ export async function runAutomationTaskNow(input: {
       retryable: classified.retryable,
       traceId: run.runId,
     });
-    return { run: failed, conversationId, task };
+    return { run: failed, task };
   } finally {
     inFlightTypedRunIds.delete(run.runId);
   }

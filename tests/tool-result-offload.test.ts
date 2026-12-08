@@ -42,6 +42,23 @@ test("scope isolation: cross-user and cross-conversation denied", () => {
   assert.equal(readFullToolResultOffload(programmatic, ref), "abc");
 });
 
+test("scope isolation: same user in another instance or conversation is denied", () => {
+  __resetToolResultOffloadForTest();
+  const suffix = `${process.pid}-${Date.now()}`;
+  const owner: ToolResultOffloadScope = { userId: `iso-u-${suffix}`, projectId: "invest-agent", instanceId: `iso-i-${suffix}`, conversationId: `iso-c-${suffix}` };
+  const ref = registerToolResultOffload(owner, "mdt", "t", "abc");
+  const otherInstance: ToolResultOffloadScope = { ...owner, instanceId: `iso-i2-${suffix}` };
+  const otherConversation: ToolResultOffloadScope = { ...owner, conversationId: `iso-c2-${suffix}` };
+  for (const [label, reader] of [["instance", otherInstance], ["conversation", otherConversation]] as const) {
+    assert.equal((readToolResultOffload(reader, ref, 0, 100) as { error: string }).error, "TOOL_RESULT_REF_FORBIDDEN", `cross-${label} read denied`);
+    assert.equal(readFullToolResultOffload(reader, ref), null, `cross-${label} full read denied`);
+  }
+  // 条目自身未带 conversationId 时，同 user/instance 的其他会话仍可读。
+  const unbound: ToolResultOffloadScope = { userId: owner.userId, projectId: owner.projectId, instanceId: owner.instanceId };
+  const unboundRef = registerToolResultOffload(unbound, "mdt", "t", "def");
+  assert.ok(!("error" in readToolResultOffload(otherConversation, unboundRef, 0, 100)));
+});
+
 test("unknown or malformed ref returns structured error", () => {
   __resetToolResultOffloadForTest();
   assert.equal((readToolResultOffload(scope, "tr-nothing", 0, 100) as { error: string }).error, "TOOL_RESULT_REF_NOT_FOUND");

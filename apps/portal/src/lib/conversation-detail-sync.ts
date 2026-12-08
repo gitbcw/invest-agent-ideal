@@ -67,7 +67,7 @@ export async function syncConversationDetail(input: {
       }
       return { complete: false, error: { code: remote.code, message: remote.message }, turnActive };
     }
-    turnActive = Boolean((remote.data as ConversationGetResult & { turnActive?: boolean }).turnActive);
+    turnActive = Boolean(remote.data.turnActive);
     if (remote.data.conversationId !== input.conversationId) {
       return {
         complete: false,

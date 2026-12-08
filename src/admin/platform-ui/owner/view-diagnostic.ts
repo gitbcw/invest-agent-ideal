@@ -1,7 +1,7 @@
 // Owner 视图 F：运行诊断（全链路）。
-// 消费 WP3 的 /api/platform/audit/run-diagnostic：从入口 ID（trace/message/conversation/
-// run/task/delivery）反查一次运行的九段链路节点；缺失关联显式标红；
-// 只用显式 ID 关联、不使用时间邻近（契约 docs/run-diagnostic-view-contract.md）。
+// 消费 /api/platform/audit/run-diagnostic：从入口 ID（trace/message/conversation/
+// run/task/delivery）反查一次运行的九段链路节点；缺失关联显式标红。
+// 只按显式 ID 关联、不用时间邻近，契约见 docs/run-diagnostic-view-contract.md。
 
 export const DIAGNOSTIC_JS = `
 let DIAG=null;

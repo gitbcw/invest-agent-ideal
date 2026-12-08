@@ -1,6 +1,6 @@
 // Owner 视图 A：用户助手（instances）。
 // 含：搜索/统计/列表/详情/kv/操作按钮/投资状态摘要/微信面板/绑定/创建 Modal/门户凭证/重置测试实例。
-// DOM 结构与原 platform-page.ts 完全对等，仅迁入模块。
+
 
 export const INSTANCES_JS = `
 function filteredInstances(){

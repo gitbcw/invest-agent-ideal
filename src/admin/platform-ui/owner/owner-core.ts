@@ -1,7 +1,4 @@
 // Owner 核心：全局状态 + 通用 helper + 数据加载。
-// 注意：setView / renderChrome / 启动调用由统一壳（unified-app.ts）提供，
-// 本模块只导出状态、helper 与各视图的数据加载函数（loadPlatform / initAuditFromSelection 等），
-// 供统一壳的统一 setView 调用。
 
 export const CORE_JS = `
 let DATA={instances:[]};

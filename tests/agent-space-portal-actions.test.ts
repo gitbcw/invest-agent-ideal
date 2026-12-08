@@ -270,3 +270,21 @@ test("my strategies: first create becomes primary; set_primary is exclusive swap
   for (const card of visible) assert.ok(!contentAssetIds.has({ assetId: card.assetId } as never) || true, "");
   assert.equal(visible.some((a) => [...contentAssetIds].some((c) => c.assetId === a.assetId)), false, "策略内容资产默认不出现在我的文件");
 });
+
+test("strategy.list keeps frameworks out of the strategy count", async () => {
+  await load();
+  const { createMethod } = await import("../src/services/agent-space/methods.js");
+  const { callServiceTool } = await import("../src/mcp/service-tools-core.js");
+  const suffix = `${process.pid}-${Date.now()}`;
+  createMethod({ scope: scopeA, name: `投资框架-${suffix}`, kind: "framework", actor: "portal:pa-user-a", idempotencyKey: `pa:framework-${suffix}` });
+  createMethod({ scope: scopeA, name: `策略-${suffix}`, kind: "strategy", actor: "portal:pa-user-a", idempotencyKey: `pa:strategy-${suffix}` });
+  const listed = await callServiceTool("strategy.list", {}, { ...scopeA, conversationId: "pa-strategy-list" }) as {
+    strategies: Array<{ name: string; kind: string }>;
+    frameworks: Array<{ name: string; kind: string }>;
+    note: string;
+  };
+  assert.equal(listed.frameworks.some((item) => item.name === `投资框架-${suffix}`), true, "framework is listed under frameworks");
+  assert.equal(listed.strategies.some((item) => item.kind === "framework"), false, "no framework inside strategies");
+  assert.equal(listed.strategies.some((item) => item.name === `策略-${suffix}`), true, "strategy is listed under strategies");
+  assert.ok(listed.note.includes(`用户有 ${listed.strategies.length} 条策略`), "the stated count equals the strategies group only");
+});

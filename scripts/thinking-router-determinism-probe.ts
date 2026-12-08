@@ -2,7 +2,7 @@
  * T-396 根因定位探针：思考深度裁判同输入 N 次重判的分布实测。
  *
  * 用法：node --import tsx --env-file=.env scripts/thinking-router-determinism-probe.ts
- *       [--n 12] [--concurrency 4] [--only <caseId>] [--headers]
+ *       [--n 12] [--concurrency 4] [--only <caseId>] [--headers] [--model <judgeModel>]
  *
  * 案例：data/experiments/t396-cases-raw.json（生产指令原文，data/ 在 .gitignore，
  * 不入库）+ 本文件内置的构造对照案例。automation 案例按生产 runner 真实拼接格式
@@ -64,6 +64,7 @@ function parseArgs(): { n: number; concurrency: number; only: string | null; hea
     headers: argv.includes("--headers"),
     intervalMs: Number(get("--interval") ?? 0),
     forceMode: forceMode === "interactive" || forceMode === "automation" ? forceMode : null,
+    model: get("--model"),
   };
 }
 
@@ -83,7 +84,8 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T, index: number
 }
 
 async function main() {
-  const { n, concurrency, only, headers, intervalMs, forceMode } = parseArgs();
+  const { n, concurrency, only, headers, intervalMs, forceMode, model } = parseArgs();
+  const routerModel = model ?? THINKING_DEPTH_ROUTER_MODEL;
   let raw: RawCase[] = [];
   try {
     raw = JSON.parse(await readFile(RAW_PATH, "utf8")) as RawCase[];
@@ -106,7 +108,7 @@ async function main() {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: THINKING_DEPTH_ROUTER_MODEL,
+        model: routerModel,
         messages: [
           { role: "system", content: "只输出 JSON：{\"depth\":\"low\"或\"high\",\"reason\":\"x\"}" },
           { role: "user", content: "查一下今天的行情" },
@@ -128,7 +130,7 @@ async function main() {
       async (_, i) => {
         if (intervalMs > 0 && i > 0) await sleep(intervalMs);
         const started = Date.now();
-        const decision = await classifyThinkingDepth({ text: c.text, mode: forceMode ?? c.mode });
+        const decision = await classifyThinkingDepth({ text: c.text, mode: forceMode ?? c.mode, routerModel });
         return { ...decision, elapsed_ms: Date.now() - started };
       },
     );

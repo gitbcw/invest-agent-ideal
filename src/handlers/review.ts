@@ -2,20 +2,17 @@ import { db, sqlite } from "../db/index.js";
 import { alertEvents } from "../db/schema.js";
 import { settings } from "../db/schema.js";
 import { eq, desc, gte, lte, and } from "drizzle-orm";
-import type { MarketSourceMeta, StockKline, StockQuote } from "../services/market-types.js";
+import type { MarketSourceMeta, StockKline } from "../services/market-types.js";
 import { indicatorCapability } from "../services/indicators.js";
 import { logger } from "../lib/logger.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
-import { portfolioBackend, watchlistBackend, planBackend, isWorkspaceBackend, ACTIVE_BACKEND } from "../lib/data-backend.js";
+import { portfolioBackend, watchlistBackend, planBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { periodicReviewBackend, type PeriodicReviewKind } from "../lib/periodic-review-backend.js";
 import { publishServiceOwnedReviewArtifact, type ConversationArtifactRecord } from "../services/conversation-artifacts.js";
 import { reviewViewpointBackend } from "../lib/review-viewpoint-backend.js";
 import { methodChangeBackend } from "../lib/method-change-backend.js";
-import { WorkspaceStore } from "../lib/workspace-store.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from "fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "path";
 import { beijingDateKey } from "../lib/market-calendar.js";
 import { CREATED_AT_BEIJING_DAY_SQL, beijingDayOf } from "../lib/beijing-day.js";
@@ -23,28 +20,12 @@ import { CREATED_AT_BEIJING_DAY_SQL, beijingDayOf } from "../lib/beijing-day.js"
 const REVIEWS_DIR = resolve(process.env.REVIEWS_ROOT || join(process.cwd(), "reviews"));
 const TEMPLATE_KEY = "review_template";
 
-type ReviewKind = "daily" | "weekly" | "monthly";
-
-/** 把复盘产物同步到对应用户工作空间的 reports/<kind>/<key>.md。workspace 未初始化或写入失败都不抛错。 */
-async function mirrorReviewToWorkspace(userId: string, kind: ReviewKind, key: string, content: string): Promise<void> {
-  if (ACTIVE_BACKEND === "mastra") return;
-  try {
-    const wsRoot = resolveWorkspacePath(userId);
-    if (!existsSync(join(wsRoot, "AGENTS.md"))) return;
-    const dir = join(wsRoot, "reports", kind);
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${key}.md`), content, "utf-8");
-  } catch (error) {
-    logger.warn(`mirrorReviewToWorkspace failed user=${userId} kind=${kind} key=${key}: ${(error as Error).message}`);
-  }
-}
-
 function ensureDir() {
   if (!existsSync(REVIEWS_DIR)) mkdirSync(REVIEWS_DIR, { recursive: true });
 }
 
 export function localDateString(date = new Date()): string {
-  // 统一收敛到北京日历日（原为服务器本地时区，存在时区依赖隐患）。
+  // 统一使用北京日历日。
   return beijingDateKey(date);
 }
 
@@ -229,10 +210,6 @@ async function reviewKlinesResult(
   };
 }
 
-async function reviewQuoteResult(_code: string, _userId: string): Promise<{ items: StockQuote[]; warnings: string[] }> {
-  return { items: [], warnings: ["service_market_data_retired"] };
-}
-
 async function reviewMarketIndexData(input: {
   userId: string;
   today: string;
@@ -377,19 +354,15 @@ export async function buildDailyReviewContext(options: { targetDate?: string; us
         if (dayK) price = dayK.close;
         if (dayK && prevK) changePercent = (dayK.close - prevK.close) / prevK.close * 100;
       } else {
-        const quoteResult = await reviewQuoteResult(code, userId);
-        const quote = quoteResult.items[0];
-        collectSourceQuality(sourceQuality, `${meta.name}(${code})实时行情`, quote?.source, quoteResult.warnings.join(";") || "missing_quote");
-        price = quote?.price;
-        changePercent = quote?.changePercent;
+        // 实时行情服务已退役，现价与涨跌幅缺省。
+        collectSourceQuality(sourceQuality, `${meta.name}(${code})实时行情`, undefined, "service_market_data_retired");
       }
 
       const observe = buildObserveRules(price, levels.support, levels.resistance, indicator?.summary);
       const trend = indicator?.trend.trendDesc ?? "-";
       const macd = indicator?.trend.macdSignal ? indicator.trend.macdSignal.replace(/^MACD\s*/, "") : "-";
       const volume = indicator?.volume.status ?? "-";
-      // T-450 尾巴：实时行情 facade 已随行情服务退役恒为空，"现价- +0.00%"
-      // 是纯占位且 +0.00% 伪装成涨跌为 0；缺价时保留技术面并明示缺价。
+      // 缺价时保留技术面并明示缺价，不用 +0.00% 伪装成涨跌为 0。
       const quoteMissing = price === undefined && changePercent === undefined && !isHistorical;
       const dir = (changePercent ?? 0) >= 0 ? "+" : "";
       stocks.push({
@@ -816,7 +789,7 @@ export async function syncViewpointResolutions(userId: string, instanceId: strin
     await reviewViewpointBackend.resolve({
       userId, instanceId,
       viewpointId: item.id,
-      // resolution 表里没有 sourceDate 列,保留原 SQLite 的"按 viewpointId 找最新"宽容语义
+      // resolution 表里没有 sourceDate 列,按 viewpointId 找最新一条
       status: item.status,
       resolution: item.resolution,
     });
@@ -998,11 +971,7 @@ async function collectBehaviorStats(
     quantity: number | null;
   }>;
 }> {
-  if (ACTIVE_BACKEND === "mastra") {
-    return collectMastraBehaviorStats(userId, instanceId, startDate, endDate);
-  }
-  // (E8) workspace behavior-events source removed; mastra stats above.
-  throw new Error("UNREACHABLE");
+  return collectMastraBehaviorStats(userId, instanceId, startDate, endDate);
 }
 
 function formatWeeklyViewpointSummary(summary: Awaited<ReturnType<typeof getWeeklyViewpointSummary>>): string {
@@ -1156,7 +1125,6 @@ export async function saveSkillDailyReview(input: {
       : join(REVIEWS_DIR, userId, `${date}.md`);
   if (userId !== DEFAULT_USER_ID) mkdirSync(join(REVIEWS_DIR, userId), { recursive: true });
   writeFileSync(filePath, input.content, "utf-8");
-  await mirrorReviewToWorkspace(userId, "daily", date, input.content);
 
   const generatedAt = new Date().toISOString();
   const pushSummary = input.summary ?? buildWeixinReviewSummary(date, input.content);
@@ -1178,9 +1146,8 @@ export async function saveSkillDailyReview(input: {
 }
 
 /**
- * F2/R1: 周/月复盘受控保存（统一 reviews.save 契约）。
- * 写 workspace reports/<kind>/<reportKey>.md + periodicReviewBackend upsert（带 publication metadata）。
- * R1: reportKey 校验在 backend 层强制；mirror 写失败不吞错。
+ * 周/月复盘受控保存（统一 reviews.save 契约）。
+ * periodicReviewBackend upsert（带 publication metadata），并发布 service-owned 的 md 与 html 产物。
  */
 export async function saveSkillPeriodicReview(input: {
   userId?: string;
@@ -1188,21 +1155,20 @@ export async function saveSkillPeriodicReview(input: {
   kind: PeriodicReviewKind;
   reportKey: string;
   content: string;
-  /** 可选：自包含 HTML 可视化报告；Mastra 分支额外发布 .html artifact 并在返回值带出。 */
+  /** 可选：自包含 HTML 可视化报告；提供时额外发布 .html 产物并在返回值带出。 */
   htmlReport?: string;
   summary?: string;
   context?: unknown;
 }): Promise<{ kind: PeriodicReviewKind; reportKey: string; filePath: string; artifact?: ConversationArtifactRecord; htmlArtifact?: ConversationArtifactRecord }> {
   const userId = input.userId ?? DEFAULT_USER_ID;
   const instanceId = input.instanceId ?? DEFAULT_INSTANCE_ID;
-  // R1: reportKey 校验（backend.upsert 会再校验一次，这里提前拦截给出清晰错误）
+  // backend.upsert 会再校验一次，这里提前拦截给出清晰错误。
   const { validateReportKey } = await import("../lib/periodic-review-backend.js");
   const keyError = validateReportKey(input.kind, input.reportKey);
   if (keyError) throw new Error(`saveSkillPeriodicReview rejected: ${keyError}`);
 
-  // Mastra runtime keeps the report service-owned; user-project publication is
-  // an explicit asset workflow rather than an implicit Workspace side effect.
-  if (ACTIVE_BACKEND === "mastra") {
+  // 复盘产物由 service 持有；发布到用户项目是显式的资产工作流，不在这里隐式完成。
+  {
     const generatedAt = new Date().toISOString();
     await periodicReviewBackend.upsert(userId, instanceId, {
       kind: input.kind, reportKey: input.reportKey, generatedAt, summary: input.summary ?? null, content: input.content,
@@ -1230,31 +1196,6 @@ export async function saveSkillPeriodicReview(input: {
       htmlArtifact,
     };
   }
-
-  // R1: mirror 写失败不吞错（原 mirrorReviewToWorkspace 吞错，这里显式重写保证失败传播）
-  const wsRoot = resolveWorkspacePath(userId);
-  if (existsSync(join(wsRoot, "AGENTS.md"))) {
-    const mdDir = join(wsRoot, "reports", input.kind);
-    await mkdir(mdDir, { recursive: true });
-    await writeFile(join(mdDir, `${input.reportKey}.md`), input.content, "utf-8");
-  }
-
-  const generatedAt = new Date().toISOString();
-  await periodicReviewBackend.upsert(userId, instanceId, {
-    kind: input.kind,
-    reportKey: input.reportKey,
-    generatedAt,
-    summary: input.summary ?? null,
-    content: input.content,
-    data: {
-      source: "skill",
-      savedAt: generatedAt,
-      context: input.context ?? null,
-    },
-  });
-  const filePath = join(wsRoot, "reports", input.kind, `${input.reportKey}.md`);
-  logger.info(`skill ${input.kind}复盘已保存: ${filePath}`);
-  return { kind: input.kind, reportKey: input.reportKey, filePath };
 }
 
 /** 生成日复盘 */
@@ -1276,8 +1217,7 @@ export async function generateDailyReview(options: { force?: boolean; targetDate
 
   ensureDir();
 
-  // 1. 数据收集统一走 buildDailyReviewContext（T-450 尾巴：此前两处各持
-  // 一份 ~90 行逐字重复的收集循环，任何字段增删都要双写）。
+  // 1. 数据收集统一走 buildDailyReviewContext。
   const context = await buildDailyReviewContext(options);
   const template = context.template;
   const marketIndexLines = context.marketIndex;
@@ -1376,7 +1316,6 @@ export async function generateDailyReview(options: { force?: boolean; targetDate
   const pushSummary = buildWeixinReviewSummary(today, reviewText);
 
   writeFileSync(filePath, reviewText, "utf-8");
-  await mirrorReviewToWorkspace(userId, "daily", today, reviewText);
   await saveDailyPlan(userId, instanceId, today, reviewText, { ...planData, pushSummary });
   await syncReviewViewpoints(userId, instanceId, today, reviewText);
   logger.info(`日复盘已生成: ${filePath}`);

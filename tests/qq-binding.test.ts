@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createCipheriv, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -225,6 +225,46 @@ test("bindings are stored per instance with owner-only permissions", async () =>
   assert.equal(store.clearQqBinding(scope), true);
   assert.equal(store.clearQqBinding(scope), false);
   assert.equal(store.loadQqBinding(scope), null);
+});
+
+test("a save interrupted before rename leaves no readable binding and keeps the previous one", async () => {
+  const { store } = await mod;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const dir = path.join(root, `atomic-${suffix}`);
+  mkdirSync(dir, { recursive: true });
+  const scope = { userId: `atomic-user-${suffix}`, instanceId: `atomic-inst-${suffix}` };
+  const credentials = (n: number) => ({ appId: `app-${n}`, appSecret: `secret-${n}`, userOpenid: `openid-${n}` });
+  const target = path.join(store.resolveQqBindingDir(dir), `${scope.instanceId}.json`);
+  const tempFiles = () => readdirSync(dir).filter((name) => name.endsWith(".tmp"));
+
+  // 没有旧绑定：写入阶段失败，不留下任何可解析的绑定。
+  const originalWrite = fs.writeFileSync;
+  fs.writeFileSync = (() => {
+    throw new Error("disk full");
+  }) as typeof fs.writeFileSync;
+  try {
+    assert.throws(() => store.saveQqBinding(scope, credentials(1), dir), /disk full/);
+  } finally {
+    fs.writeFileSync = originalWrite;
+  }
+  assert.equal(store.loadQqBinding(scope, dir), null);
+  assert.equal(readdirSync(dir).length, 0);
+
+  // 已有旧绑定：改名阶段失败，旧绑定原样可读，新凭据没有落到目标路径。
+  const first = store.saveQqBinding(scope, credentials(2), dir);
+  const originalRename = fs.renameSync;
+  fs.renameSync = (() => {
+    throw new Error("rename failed");
+  }) as typeof fs.renameSync;
+  try {
+    assert.throws(() => store.saveQqBinding(scope, credentials(3), dir), /rename failed/);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+  assert.deepEqual(store.loadQqBinding(scope, dir), first);
+  assert.deepEqual(JSON.parse(readFileSync(target, "utf-8")), first);
+  for (const name of tempFiles()) rmSync(path.join(dir, name));
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("start shows a QR encoding the bind link, and state never carries credentials", async () => {

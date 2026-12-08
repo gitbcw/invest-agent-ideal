@@ -23,7 +23,7 @@ const NOTIFICATION_CATEGORIES = [
   { value: "recovery", label: "任务恢复后提醒我", description: "任务从失败恢复后，通过通知通道提醒" },
 ] as const;
 
-/** 推送任务（2026-10-09 owner 裁决）：向导第三步配置的四项系统推送任务在
+/** 推送任务：向导第三步配置的四项系统推送任务在
  * 设置页常驻化——开关直接启停任务，时间/时间窗行内调整，与定时任务页
  * 同一份状态。按 taskId 后缀识别（preset 播种 id 形如 preset_*_<type>）。 */
 const PUSH_TASK_DEFS = [

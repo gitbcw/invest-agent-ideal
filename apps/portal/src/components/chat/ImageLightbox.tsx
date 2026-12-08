@@ -187,7 +187,6 @@ export function ImageLightbox({ artifactId, attachmentId, title, onClose, captio
         ) : null}
         {state.kind === "ready" ? (
           <div className="flex max-h-full max-w-full flex-col items-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={state.objectUrl}
               alt={title || state.payload.fileName}

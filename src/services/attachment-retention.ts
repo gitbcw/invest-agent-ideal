@@ -13,8 +13,7 @@ import { logger } from "../lib/logger.js";
  *    cosmetic step.
  *
  * The first real production cleanup still requires an explicit operator
- * confirmation — see
- * `docs/portal-file-retention-and-library-governance-work-package.md` §10.C.
+ * confirmation.
  * Until that confirmation is given, `startAttachmentRetentionCleanup` is a
  * no-op so the daily job cannot fire prematurely. Flip
  * `FILE_RETENTION_CLEANUP_ENABLED=true` once the dry-run + backup + confirm

@@ -3,7 +3,7 @@ import type { Database } from "better-sqlite3";
 import { openDatabase } from "./db";
 
 /**
- * 按用户的界面偏好（T-836）：只存展示层默认值（如选股表单上次保存的取值），
+ * 按用户的界面偏好：只存展示层默认值（如选股表单上次保存的取值），
  * 不参与任何服务端判断。每个键由调用方自己定义形状，这里只负责存取、合并与删除。
  */
 export type UiPreferences = Record<string, unknown>;

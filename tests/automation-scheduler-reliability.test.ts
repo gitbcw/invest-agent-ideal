@@ -449,6 +449,39 @@ test("queue expiry is a transactional, idempotent scheduled failure and leaves m
   await automation.finishAutomationTaskRun({ ...scope, runId: manual.run.runId, leaseToken: manual.run.leaseToken, status: "succeeded" });
 });
 
+test("a queue slot expired by the scheduler tick reaches the failure notification path", async () => {
+  const { db } = await fixture();
+  const scheduler = await import("../src/scheduler/automation.js");
+  scheduler.__test__.runningAutomationTasks.clear();
+  const task = await createActiveTask();
+  const staleSlot = "2020-01-01T00:00:00.000Z";
+  db.sqlite.prepare("UPDATE automation_tasks SET next_run_at = ? WHERE task_id = ?").run(staleSlot, task.taskId);
+  const oldLimit = process.env.AUTOMATION_MAX_QUEUE_DELAY_MS;
+  process.env.AUTOMATION_MAX_QUEUE_DELAY_MS = "60000";
+  let modelCalls = 0;
+  try {
+    const result = await scheduler.runAutomationSchedulerTick(new Date("2020-01-01T02:00:01.000Z"), {
+      listDueAutomationTasks: async () => [{ ...task, nextRunAt: staleSlot }],
+      recoverExpiredAutomationTaskRuns: async () => 0,
+      runAutomationTaskNow: async () => {
+        modelCalls += 1;
+        throw new Error("an expired slot must not start the model");
+      },
+    } as scheduler.AutomationSchedulerDependencies);
+    assert.deepEqual(result, { due: 1, started: 0 });
+    assert.equal(modelCalls, 0);
+
+    const run = db.sqlite.prepare("SELECT run_id, status FROM automation_task_runs WHERE task_id = ? ORDER BY created_at DESC LIMIT 1").get(task.taskId) as { run_id: string; status: string };
+    assert.equal(run.status, "failed");
+    const job = db.sqlite.prepare("SELECT message_kind FROM push_jobs WHERE idempotency_key = ?").get(`automation:${task.taskId}:failure:${run.run_id}`) as { message_kind: string } | undefined;
+    assert.equal(job?.message_kind, "automation_failure", "首次定时失败必须进入通知决策");
+  } finally {
+    scheduler.__test__.runningAutomationTasks.clear();
+    if (oldLimit === undefined) delete process.env.AUTOMATION_MAX_QUEUE_DELAY_MS;
+    else process.env.AUTOMATION_MAX_QUEUE_DELAY_MS = oldLimit;
+  }
+});
+
 test("terminal scheduled replays reconcile a stale cursor exactly once and do not activate needs_attention", async () => {
   const { automation, db } = await fixture();
   const task = await createActiveTask();

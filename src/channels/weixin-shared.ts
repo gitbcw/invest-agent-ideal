@@ -1,12 +1,7 @@
 /**
- * 微信通道共享内核（T-452）。
- *
- * 之前 bridge / mobile / account-store 各持一份逐字相同的分片函数与
- * DEFAULT_BASE_URL，错误分类靠三处独立的中文子串匹配——bridge 抛拼接
- * 错误串、mobile 与 platform 各自猜。现在：
+ * 微信通道共享内核。
  *   - bridge 是唯一抛错点，抛 WeixinPushError（带结构化 code）；
- *   - weixinErrorCode() 是唯一分类器，优先读 code，兼容历史错误串
- *     （旧 job 的 lastError 文本）；
+ *   - weixinErrorCode() 是唯一分类器，优先读 code，兼容历史错误串（旧 job 的 lastError 文本）；
  *   - 分片函数与默认 baseUrl 只此一份。
  */
 

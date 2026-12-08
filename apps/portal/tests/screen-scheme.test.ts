@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 import {
   buildScreenInstruction, buildScreenPrecheckInstruction, DEFAULT_SCREEN_PARAMS, parseScreenPrecheck, readScreenDefaults, readScreenParams,
-  SCREEN_EXAMPLES, SCREEN_PARAMS_MARKER, SCREEN_PRECHECK_SECTIONS,
+  SCREEN_EXAMPLES, SCREEN_PARAMS_MARKER, SCREEN_PRECHECK_SECTIONS, SCREEN_TASK_NAME_PREFIX,
 } from "../src/lib/screen-scheme";
 
 test("选股参数往返：策略 id 与补充条件随首行保存，旧指令缺这两项时读成空串", () => {
@@ -76,4 +77,16 @@ test("选股示例都能填出合法的方案参数，且指令可读回", () =>
     assert.ok(withoutPrimary.basis.length > 0, example.exampleId);
   }
   assert.equal(new Set(SCREEN_EXAMPLES.map((example) => example.exampleId)).size, SCREEN_EXAMPLES.length);
+});
+
+test("任务名前缀与参数标记：Portal 与运行时两份定义一致", () => {
+  // 运行时模块在导入时打开业务库，这里只读源码取字面量。
+  const runtime = readFileSync(new URL("../../../src/services/screen-scheme.ts", import.meta.url), "utf8");
+  const literal = (source: string, name: string) => {
+    const match = source.match(new RegExp(`export const ${name} = "([^"]+)";`));
+    assert.ok(match, `${name} 未定义`);
+    return match[1];
+  };
+  assert.equal(literal(runtime, "SCREEN_TASK_NAME_PREFIX"), SCREEN_TASK_NAME_PREFIX);
+  assert.equal(literal(runtime, "SCREEN_PARAMS_MARKER"), SCREEN_PARAMS_MARKER);
 });

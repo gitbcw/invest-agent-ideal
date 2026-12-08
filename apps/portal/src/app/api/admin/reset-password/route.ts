@@ -18,7 +18,7 @@ import {
 
 const ResetSchema = z.object({
   username: z.string().trim().min(1).max(64)
-});
+}).strict();
 
 export async function POST(request: Request) {
   const session = await getCurrentSession();

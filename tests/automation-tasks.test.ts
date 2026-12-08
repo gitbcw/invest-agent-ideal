@@ -453,12 +453,12 @@ test("keeps all automation runs out of chat until the user explicitly continues"
     scope: typeof scopeA,
     currentTask: automation.AutomationTaskRecord,
     run: automation.AutomationTaskRunRecord,
-    conversationId?: string,
+    leaseToken?: string | null,
   ) => {
     executorCalls += 1;
     assert.equal(scope.userId, scopeA.userId);
     assert.equal(currentTask.taskId, task.taskId);
-    assert.equal(conversationId, undefined);
+    assert.equal(leaseToken, run.leaseToken);
     await writeFile(
       path.join(workspaceA, "automations", task.taskId, "working", "tracking.csv"),
       "code,price\n600519,1550\n",
@@ -474,7 +474,7 @@ test("keeps all automation runs out of chat until the user explicitly continues"
     executor,
   });
   assert.equal(manual.run.status, "succeeded");
-  assert.equal(manual.conversationId, undefined);
+  assert.equal("conversationId" in manual, false, "a run result never carries a conversation");
   assert.equal(manual.run.conversationId, null);
   assert.equal(manual.run.outputAssetId, task.workingAsset?.assetId);
   assert.ok(manual.run.outputChecksum);
@@ -495,7 +495,7 @@ test("keeps all automation runs out of chat until the user explicitly continues"
     },
   });
   assert.equal(replay.run.runId, manual.run.runId);
-  assert.equal(replay.conversationId, undefined);
+  assert.equal("conversationId" in replay, false);
   assert.equal(executorCalls, 1);
   assert.equal(conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length, 0);
 
@@ -507,9 +507,8 @@ test("keeps all automation runs out of chat until the user explicitly continues"
     origin: "scheduled",
     scheduledFor: "2026-08-05T07:30:00.000Z",
     idempotencyKey: `runner-scheduled-${task.taskId}`,
-    executor: async (_scope, _currentTask, run, conversationId) => {
+    executor: async (_scope, _currentTask, run) => {
       executorCalls += 1;
-      assert.equal(conversationId, undefined);
       assert.ok(run.runId);
       await writeFile(
         path.join(workspaceA, "automations", task.taskId, "working", "tracking.csv"),
@@ -519,7 +518,7 @@ test("keeps all automation runs out of chat until the user explicitly continues"
     },
   });
   assert.equal(scheduled.run.status, "succeeded");
-  assert.equal(scheduled.conversationId, undefined);
+  assert.equal("conversationId" in scheduled, false);
   assert.equal(scheduled.run.conversationId, null);
   assert.equal(conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length, conversationsBeforeScheduled);
 
@@ -560,7 +559,7 @@ test("records an ACP failure as failed and never commits the staged working file
   assert.equal(result.run.status, "failed");
   const working = await automation.readAutomationTaskAsset({ ...scopeA, assetId: task.workingAsset!.assetId });
   assert.equal(working.bytes.toString("utf8"), "code,price\n600519,1500\n");
-  assert.equal(result.conversationId, undefined);
+  assert.equal("conversationId" in result, false);
   assert.equal(result.run.conversationId, null);
   assert.equal(conversation.listConversations({ ...scopeA, assistantId: scopeA.instanceId }).items.length, conversationsBefore);
 });

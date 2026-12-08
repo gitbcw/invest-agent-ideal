@@ -444,16 +444,13 @@ export async function recordArtifactEvent(
 }
 
 // ---------------------------------------------------------------------------
-// File-retention governance client functions (added 2026-07-25).
+// File-retention governance client functions.
 // Each returns the same discriminated-union shape as fetchArtifact so the UI
 // can render deterministic states from the connector error code.
 // ---------------------------------------------------------------------------
 
 import type {
-  ArtifactDeleteConfirmResult,
-  ArtifactDeletePrepareResult,
   ArtifactLibraryItem,
-  ArtifactLibraryListResult,
   AttachmentGetResult
 } from "@/lib/protocol";
 
@@ -470,52 +467,10 @@ async function getJson<T>(url: string): Promise<ApiOutcome<T>> {
   return { ok: false, code: json.error.code, message: json.error.message, status: res.status };
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<ApiOutcome<T>> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify(body)
-  });
-  const json = (await res.json()) as
-    | { ok: true; data: T }
-    | { ok: false; error: { code: string; message: string } };
-  if (json.ok) return { ok: true, data: json.data };
-  return { ok: false, code: json.error.code, message: json.error.message, status: res.status };
-}
-
-export type LibraryListOutcome = ApiOutcome<ArtifactLibraryListResult>;
-
-export async function fetchArtifactLibrary(options: { cursor?: string; limit?: number } = {}): Promise<LibraryListOutcome> {
-  const params = new URLSearchParams();
-  if (options.cursor) params.set("cursor", options.cursor);
-  if (options.limit !== undefined) params.set("limit", String(options.limit));
-  const qs = params.toString();
-  return getJson<ArtifactLibraryListResult>(`/api/artifacts/library${qs ? `?${qs}` : ""}`);
-}
-
 export type AttachmentOutcome = ApiOutcome<AttachmentGetResult>;
 
 export async function fetchAttachment(attachmentId: string): Promise<AttachmentOutcome> {
   return getJson<AttachmentGetResult>(`/api/attachments/${encodeURIComponent(attachmentId)}`);
-}
-
-export type DeletePrepareOutcome = ApiOutcome<ArtifactDeletePrepareResult>;
-
-export async function prepareArtifactDelete(artifactId: string): Promise<DeletePrepareOutcome> {
-  return postJson<ArtifactDeletePrepareResult>(
-    `/api/artifacts/${encodeURIComponent(artifactId)}/delete/prepare`,
-    {}
-  );
-}
-
-export type DeleteConfirmOutcome = ApiOutcome<ArtifactDeleteConfirmResult>;
-
-export async function confirmArtifactDelete(artifactId: string, tokenId: string): Promise<DeleteConfirmOutcome> {
-  return postJson<ArtifactDeleteConfirmResult>(
-    `/api/artifacts/${encodeURIComponent(artifactId)}/delete/confirm`,
-    { tokenId }
-  );
 }
 
 export type { ArtifactLibraryItem };
@@ -545,7 +500,7 @@ export function subscribeConversationProgress(
         const payload = JSON.parse(event.data) as { kind?: string; event?: WorkStepView };
         if (payload.kind === "progress" && payload.event) onStep(payload.event);
       } catch {
-        // 忽略无法解析的事件。
+        // 无法解析的事件直接忽略。
       }
     };
     source.onerror = () => {

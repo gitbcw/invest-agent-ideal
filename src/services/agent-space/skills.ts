@@ -22,9 +22,8 @@ import {
   newId,
   nowIso,
   recordAgentSpaceAudit,
-  recordAuthorizationOutcome,
+  runAuthorizedWrite,
   requireOwnerAuthorization,
-  verifyAuthorization,
   type AgentSpaceScopeDomain,
   type UserScope,
 } from "./core.js";
@@ -323,49 +322,44 @@ export function approveSkillVersion(input: {
   if (input.domain === "system") {
     requireOwnerAuthorization(input.ownerToken, "system skill approval");
   }
-  const tx = sqlite.transaction(() => {
-    // R9：核验+消耗与业务变更、审计同事务。
-    const approval = verifyAuthorization(
-      input.scope,
-      { operation: "skill.version.approve", objectType: "agent_space_skill_version", objectId: input.versionId, versionId: input.versionId, extraBinding: { skillId: input.skillId } },
-      input.approvalRef,
-      input.ownerToken,
-    );
+  return runAuthorizedWrite<SkillVersionRow>({
+    scope: input.scope,
+    binding: { operation: "skill.version.approve", objectType: "agent_space_skill_version", objectId: input.versionId, versionId: input.versionId, extraBinding: { skillId: input.skillId } },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
     // R9②：已成功操作的幂等回放——返回既有版本行，不重复转换/审计。
-    if (approval.replayed) {
-      return getVersionRow((approval.replayResult as { versionId: string }).versionId);
-    }
-    const current = getVersionRow(input.versionId);
-    if (current.status !== "draft") {
-      throw new AgentSpaceError("AGENT_SPACE_IMMUTABLE", `version already ${current.status}`);
-    }
-    const now = nowIso();
-    sqlite
-      .prepare("UPDATE agent_space_skill_versions SET status='approved', approved_by=?, approved_at=?, approval_ref=? WHERE version_id=? AND status='draft'")
-      .run(input.approvedBy, now, input.approvalRef, input.versionId);
-    if (skill.current_private_version_id && skill.current_private_version_id !== input.versionId) {
+    replay: (recorded) => getVersionRow((recorded as { versionId: string }).versionId),
+    write: () => {
+      const current = getVersionRow(input.versionId);
+      if (current.status !== "draft") {
+        throw new AgentSpaceError("AGENT_SPACE_IMMUTABLE", `version already ${current.status}`);
+      }
+      const now = nowIso();
       sqlite
-        .prepare("UPDATE agent_space_skill_versions SET status='superseded' WHERE version_id=? AND status='approved'")
-        .run(skill.current_private_version_id);
-    }
-    sqlite
-      .prepare("UPDATE agent_space_skills SET status='active', current_private_version_id=?, updated_at=? WHERE skill_id=?")
-      .run(input.versionId, now, input.skillId);
-    recordAgentSpaceAudit({
-      domain: input.domain,
-      scope: input.scope,
-      actor: input.actor,
-      action: "skill.version.approved",
-      objectType: "agent_space_skill_version",
-      objectId: input.versionId,
-      fromStatus: "draft",
-      toStatus: "approved",
-      detail: { skillId: input.skillId, approvalRef: input.approvalRef },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { skillId: input.skillId, versionId: input.versionId });
-    return getVersionRow(input.versionId);
+        .prepare("UPDATE agent_space_skill_versions SET status='approved', approved_by=?, approved_at=?, approval_ref=? WHERE version_id=? AND status='draft'")
+        .run(input.approvedBy, now, input.approvalRef, input.versionId);
+      if (skill.current_private_version_id && skill.current_private_version_id !== input.versionId) {
+        sqlite
+          .prepare("UPDATE agent_space_skill_versions SET status='superseded' WHERE version_id=? AND status='approved'")
+          .run(skill.current_private_version_id);
+      }
+      sqlite
+        .prepare("UPDATE agent_space_skills SET status='active', current_private_version_id=?, updated_at=? WHERE skill_id=?")
+        .run(input.versionId, now, input.skillId);
+      recordAgentSpaceAudit({
+        domain: input.domain,
+        scope: input.scope,
+        actor: input.actor,
+        action: "skill.version.approved",
+        objectType: "agent_space_skill_version",
+        objectId: input.versionId,
+        fromStatus: "draft",
+        toStatus: "approved",
+        detail: { skillId: input.skillId, approvalRef: input.approvalRef },
+      });
+      return { recorded: { skillId: input.skillId, versionId: input.versionId }, value: getVersionRow(input.versionId) };
+    },
   });
-  return tx();
 }
 
 export function publishSkillRelease(input: {
@@ -447,6 +441,7 @@ export function retireSkillRelease(input: {
   actor: string;
 }): void {
   assertDomainRowShape(input.domain, input.scope);
+  requireSystemWriteAuthorization(input.domain, input.ownerToken, "system skill release retire");
   const release = getReleaseRow(input.releaseId);
   if (release.domain !== input.domain) {
     throw new AgentSpaceError("AGENT_SPACE_SCOPE_MISMATCH", "release belongs to another domain");

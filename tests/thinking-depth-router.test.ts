@@ -1,21 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { classifyThinkingDepth, THINKING_DEPTH_AUTOMATION_RULES, THINKING_DEPTH_ROUTING_RULES } from "../src/services/thinking-depth-router.js";
+import { classifyThinkingDepth, THINKING_DEPTH_AUTOMATION_RULES, THINKING_DEPTH_ROUTING_RULES, THINKING_DEPTH_ROUTER_MODEL } from "../src/services/thinking-depth-router.js";
 
 const env = { MASTRA_GATEWAY_BASE_URL: "https://gateway.invalid/v1", MASTRA_GATEWAY_API_KEY: "test-key" };
+/** 生产裁判模型可能处于停用清单；验证判定逻辑的用例一律指定一个不在清单里的裁判模型。 */
+const LIVE = { routerModel: "router-test-model", env };
 
 function okFetch(content: string) {
   return (async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 })) as unknown as typeof fetch;
 }
 
 test("thinking depth router maps classifier JSON to decisions", async () => {
-  const high = await classifyThinkingDepth({ text: "分析万孚生物半年报现金流与存货", env, fetchImpl: okFetch('{"depth":"high","reason":"财报深度分析"}') });
+  const high = await classifyThinkingDepth({ text: "分析万孚生物半年报现金流与存货", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: okFetch('{"depth":"high","reason":"财报深度分析"}') });
   assert.deepEqual(high, { depth: "high", reason: "财报深度分析" });
-  const low = await classifyThinkingDepth({ text: "早报", env, fetchImpl: okFetch('{"depth":"low","reason":"简报"}') });
+  const low = await classifyThinkingDepth({ text: "早报", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: okFetch('{"depth":"low","reason":"简报"}') });
   assert.equal(low.depth, "low");
   // 裁判输出带前言时仍能抽出 JSON（思考模型常见形态）。
-  const preamble = await classifyThinkingDepth({ text: "继续完善策略", env, fetchImpl: okFetch('好的，这是判断：{"depth":"high","reason":"策略迭代"}') });
+  const preamble = await classifyThinkingDepth({ text: "继续完善策略", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: okFetch('好的，这是判断：{"depth":"high","reason":"策略迭代"}') });
   assert.equal(preamble.depth, "high");
 });
 
@@ -27,12 +29,27 @@ test("thinking depth router fails open to low on every failure mode", async () =
     { name: "abort", fetchImpl: (async () => { throw new Error("This operation was aborted"); }) as unknown as typeof fetch },
   ];
   for (const c of cases) {
-    const decision = await classifyThinkingDepth({ text: "任意消息", env, fetchImpl: c.fetchImpl });
+    const decision = await classifyThinkingDepth({ text: "任意消息", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: c.fetchImpl });
     assert.equal(decision.depth, "low", c.name);
   }
   // 网关未配置/空文本：直接跳过（low）。
-  assert.equal((await classifyThinkingDepth({ text: "hi", env: {}, fetchImpl: okFetch('{"depth":"high"}') })).depth, "low");
-  assert.equal((await classifyThinkingDepth({ text: "  ", env, fetchImpl: okFetch('{"depth":"high"}') })).depth, "low");
+  assert.equal((await classifyThinkingDepth({ text: "hi", env: {}, routerModel: LIVE.routerModel, fetchImpl: okFetch('{"depth":"high"}') })).depth, "low");
+  assert.equal((await classifyThinkingDepth({ text: "  ", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: okFetch('{"depth":"high"}') })).depth, "low");
+});
+
+test("a disabled judge model short-circuits to low without any request", async () => {
+  const { isModelDisabled } = await import("../src/services/model-health.js");
+  assert.equal(isModelDisabled(THINKING_DEPTH_ROUTER_MODEL), true, "the configured judge model is on the disabled list");
+  let requests = 0;
+  const countingFetch = (async () => {
+    requests += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"depth":"high","reason":"x"}' } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  for (const mode of ["interactive", "automation"] as const) {
+    const decision = await classifyThinkingDepth({ text: "任意消息", mode, env, fetchImpl: countingFetch });
+    assert.deepEqual(decision, { depth: "low", reason: "router-model-disabled" }, mode);
+  }
+  assert.equal(requests, 0, "no request is sent to a disabled judge model");
 });
 
 test("routing ruleset stays versioned and model-readable (owner 2026-08-27; max cut 2026-08-28)", async () => {
@@ -58,14 +75,14 @@ test("automation-mode routing judges task instructions with the automation rules
   const deep = await classifyThinkingDepth({
     text: "每周复盘\n生成周度深度复盘报告：趋势研判、逻辑归因、下周策略论证\n输出模式: {\"mode\":\"none\"}",
     mode: "automation",
-    env,
+    env: LIVE.env, routerModel: LIVE.routerModel,
     fetchImpl: okFetch('{"depth":"high","reason":"叙述性研判产出"}'),
   });
   assert.equal(deep.depth, "high");
   const contract = await classifyThinkingDepth({
     text: "每天行业复盘\n读取绑定工作簿表尾追加当日行业复盘行\n输出模式: {\"mode\":\"update\"}",
     mode: "automation",
-    env,
+    env: LIVE.env, routerModel: LIVE.routerModel,
     fetchImpl: okFetch('{"depth":"low","reason":"表格契约任务"}'),
   });
   assert.equal(contract.depth, "low");
@@ -75,7 +92,7 @@ test("two tiers map to gateway depth aliases, judge max collapses to high (max c
   const { THINKING_DEPTH_MODELS } = await import("../src/services/thinking-depth-router.js");
   assert.deepEqual(THINKING_DEPTH_MODELS, { low: "glm-5.3-flash", high: "glm-5.3-flash-high" });
   // 裁撤 max 后裁判违规输出 max 时降档收敛到 high，保留高深度意图。
-  const collapsed = await classifyThinkingDepth({ text: "穷尽分析一下", env, fetchImpl: okFetch('{"depth":"max","reason":"极限深度"}') });
+  const collapsed = await classifyThinkingDepth({ text: "穷尽分析一下", env: LIVE.env, routerModel: LIVE.routerModel, fetchImpl: okFetch('{"depth":"max","reason":"极限深度"}') });
   assert.equal(collapsed.depth, "high");
   assert.ok(collapsed.reason.startsWith("max-collapsed-high"));
   const runnerSource = await (await import("node:fs/promises")).readFile(new URL("../src/services/generic-automation-runner.ts", import.meta.url), "utf8");
@@ -92,12 +109,11 @@ test("retired glm-5.3-flash-max alias stays priced for historical trace recomput
   assert.equal(cost.amount, 3.6);
 });
 
-test("automation ruleset v2 puts contract tasks decisively at low (mg 2026-08-27 backfill lesson)", async () => {
-  // 实盘教训：控盘度复盘（update 契约 + 逐股推算字样）被判 high → 570s 超时。
-  // 补丁后最高优先级条款必须压过「需要推算」。
-  assert.ok(THINKING_DEPTH_AUTOMATION_RULES.includes("最高优先级条款"), "precedence clause must exist");
-  assert.ok(THINKING_DEPTH_AUTOMATION_RULES.includes("此条款优先于其他一切条款"), "explicit precedence must be stated");
-  // T-396：临时例句锚定已移除——根因是 runtime 层规则集错配（已修），不是规则集缺陷。
+test("automation ruleset leaves contract tasks to the runner's deterministic guard", async () => {
+  // update/create 契约任务由 runner 直接判 low、不问裁判；规则集里不得再出现
+  // 让读者以为裁判仍负责契约任务的条款。
+  assert.ok(!THINKING_DEPTH_AUTOMATION_RULES.includes("最高优先级条款"), "the precedence clause belongs to the runner, not the judge");
+  assert.ok(!THINKING_DEPTH_AUTOMATION_RULES.includes("此条款优先于其他一切条款"));
   assert.ok(!THINKING_DEPTH_AUTOMATION_RULES.includes("临时补丁"), "temporary anchor sentence must stay removed");
 });
 

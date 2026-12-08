@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listWatchRuleCatalog, validateWatchRule } from "../src/services/watch-rules.js";
+import { sqlite } from "../src/db/index.js";
+import {
+  deleteWatchRule,
+  dryRunWatchRuleById,
+  listWatchRules,
+  listWatchRuleCatalog,
+  setDailyKlineFetcherForTests,
+  updateWatchRule,
+  validateWatchRule,
+} from "../src/services/watch-rules.js";
 
 /**
  * 规则退役/复活边界。
@@ -78,5 +87,65 @@ test("retired rule types are rejected with 不支持的 ruleType", async () => {
     });
     assert.equal(result.ok, false, `${ruleType} 不应可创建`);
     assert.ok(result.errors.some((e) => e.includes("不支持的 ruleType")), `${ruleType} 拒绝原因`);
+  }
+});
+
+test("leftover rows of retired rule types are reported as retired and never evaluated", async () => {
+  // 测试库跨次运行保留，标识符必须每次唯一。
+  const suffix = `${process.pid}_${Date.now()}`;
+  const userId = `watch-rule-retired-user_${suffix}`;
+  const instanceId = `invest-agent-retired-user_${suffix}`;
+  const now = new Date().toISOString();
+  const insert = sqlite.prepare(
+    `INSERT INTO alert_rules (
+       user_id, instance_id, stock_code, stock_name, indicator_key, condition, params,
+       schedule, dedupe_policy, severity, relation_to_plan, enabled, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'intraday', '{}', 'medium', 'stage2_watch_rule', 1, ?, ?)`,
+  );
+  const leftovers = [
+    { ruleType: "volume_ratio", indicatorKey: "watch_rule_volume_ratio" },
+    { ruleType: "near_plan_level", indicatorKey: "watch_rule_near_plan_level" },
+  ];
+  for (const leftover of leftovers) {
+    insert.run(
+      userId, instanceId, "600519", "贵州茅台", leftover.indicatorKey, leftover.indicatorKey,
+      JSON.stringify({ period: 5, threshold: 1.5, ruleType: leftover.ruleType, targetScope: "manual" }),
+      now, now,
+    );
+  }
+
+  const listed = await listWatchRules(userId, instanceId);
+  assert.equal(listed.length, leftovers.length);
+  for (const rule of listed) {
+    assert.equal(rule.ruleType, "retired", "a retired type must not be reported as a live rule type");
+    assert.ok(leftovers.some((leftover) => leftover.ruleType === rule.retiredRuleType), rule.retiredRuleType ?? "");
+  }
+
+  let klineFetches = 0;
+  setDailyKlineFetcherForTests(async () => {
+    klineFetches += 1;
+    return { items: [], provider: null, fetchedAt: null };
+  });
+  try {
+    const dryRun = await dryRunWatchRuleById(listed[0]!.id, userId, instanceId);
+    assert.equal(dryRun.triggered, false);
+    assert.match(dryRun.reason, /已退役/);
+    assert.equal(klineFetches, 0, "a retired rule must not fetch market data");
+
+    const { runAlertCheck } = await import("../src/scheduler/alert-check.js");
+    assert.deepEqual(await runAlertCheck({ force: true, userId, instanceId }), [], "the patrol yields nothing for retired rules");
+
+    await assert.rejects(
+      updateWatchRule(listed[0]!.id, { enabled: false }, userId, instanceId),
+      /已退役/,
+      "a retired rule cannot be rewritten into another type",
+    );
+    const afterRejectedUpdate = await listWatchRules(userId, instanceId);
+    assert.equal(afterRejectedUpdate[0]?.ruleType, "retired");
+
+    assert.equal(await deleteWatchRule(listed[1]!.id, userId, instanceId), true, "a retired rule can still be deleted");
+    assert.equal((await listWatchRules(userId, instanceId)).length, 1);
+  } finally {
+    setDailyKlineFetcherForTests(null);
   }
 });

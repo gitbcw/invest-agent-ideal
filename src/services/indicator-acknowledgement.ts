@@ -1,14 +1,7 @@
 /**
- * L3 复合指标告知协议校验
+ * L3 复合指标告知协议校验 (设计见 docs/composite-indicator-system.md「用户告知与确认」)。
  *
- * 设计原则(详见 docs/composite-indicator-system.md §10):
- *   - experimental / 数据源缺失 / 经验系数 / 建仓决策依据 → 必须签告知协议
- *   - 校验在"加载阶段"完成,失败则主链路拒绝执行该指标
- *   - 校验函数对 L3a 和 L3b 通用,通过 AcknowledgeableConfig 接口适配
- *
- * 注意:本模块只是"门禁"——读取已有字段判断是否通过。
- * 告知流程本身(贴 data_source_notes 给用户、收集肯定词)由 Hermes agent 在
- * `.codex/skills/invest-agent-indicator-creation/SKILL.md` 流程里完成。
+ * 只读配置上已有的签署字段给出判定;向用户披露、收集确认的流程不在本模块。
  */
 
 const ACKNOWLEDGED_VIA_WHITELIST = new Set([
@@ -112,11 +105,7 @@ function isValidIsoTimestamp(s: string): boolean {
   return !Number.isNaN(t.getTime());
 }
 
-/**
- * 生成 data_source_notes 模板,供 Hermes agent 创建指标时使用。
- *
- * Hermes agent 在 SKILL.md 流程里调用这个 helper 拿到模板,填好后贴给用户确认。
- */
+/** 生成 data_source_notes 模板:列出缺失数据源与近似模型,供向用户披露时填写。 */
 export function buildDataSourceNotesTemplate(
   missing: string[],
   approximations: string[],

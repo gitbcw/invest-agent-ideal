@@ -87,7 +87,6 @@ export type GenericAutomationExecutor = (input: {
 
 export type GenericAutomationRunResult = {
   run: AutomationTaskRunRecord;
-  conversationId?: string;
   task: AutomationTaskRecord;
 };
 
@@ -141,8 +140,6 @@ export function activeGenericAutomationRunCount(): number {
  * conversation confirmations, or patrol watch rules.
  */
 export const GENERIC_AUTOMATION_TOOL_ALLOWLIST = [
-  // market_watch.snapshot 已摘除（2026-08-28）：冻结的历史快照会被盘中任务
-  // 误当作行情事实；实时行情由外部 market-data MCP 工具集提供。
   "file.parse",
   "research.news_search",
   "research.web_search",
@@ -193,12 +190,12 @@ export async function buildMarketWatchUniverseFact(scope: AutomationScope): Prom
 // 共创期不设限观测（owner 2026-08-27）：AUTOMATION_UNLIMITED=1 仅注入评测进程，
 // 放宽到观测级；生产 .env 不设该变量，行为不变。
 const UNLIMITED_EVAL = process.env.AUTOMATION_UNLIMITED === "1";
-const GENERIC_AUTOMATION_MAX_TOOL_CALLS = UNLIMITED_EVAL ? 200 : 30;
+export const GENERIC_AUTOMATION_MAX_TOOL_CALLS = UNLIMITED_EVAL ? 200 : 30;
 // 2026-08-27：480s → 570s，与 runtime/agent.ts 的 INTERNAL_AUTOMATION_ATTEMPT_TIMEOUT_MS
 // 同步（glm-5.3-flash 三步实测 ~480s 差 90s 被掐；570+300+30=900 恰满租约）。
 // 2026-09-05：570s → 840s（T-462 mg 持仓复盘连续贴线后击穿），租约
 // DEFAULT_AUTOMATION_RUN_LEASE_MS 同步 15→20 分钟。
-const GENERIC_AUTOMATION_ATTEMPT_TIMEOUT_MS = UNLIMITED_EVAL ? 3_600_000 : 840_000;
+export const GENERIC_AUTOMATION_ATTEMPT_TIMEOUT_MS = UNLIMITED_EVAL ? 3_600_000 : 840_000;
 const GENERIC_AUTOMATION_FALLBACK_RESERVE_MS = UNLIMITED_EVAL ? 600_000 : 300_000;
 // 自纠重试（B 方案）：报错回喂一次修复机会的预算下限与上一轮回复回喂上限。
 const GENERIC_AUTOMATION_REPAIR_MIN_REMAINING_MS = 240_000;
@@ -206,7 +203,7 @@ const GENERIC_AUTOMATION_REPAIR_MAX_REPLY_CHARS = 60_000;
 // T-595 空响应修复轮：工具工作记录回喂上限（与自纠回喂同量级；记录本身
 // 已按条截断，此上限约束注入总量）。
 const GENERIC_AUTOMATION_TOOL_LOG_MAX_CHARS = 60_000;
-const GENERIC_AUTOMATION_COMMIT_RESERVE_MS = 30_000;
+export const GENERIC_AUTOMATION_COMMIT_RESERVE_MS = 30_000;
 
 export function resolveGenericAutomationToolAllowlist(
   task: Pick<AutomationTaskRecord, "taskType">,
@@ -362,12 +359,11 @@ export async function runGenericAutomationTaskNow(input: {
   const run = claimed.run;
   if (!claimed.claimed) {
     if (run.idempotencyKey !== input.idempotencyKey) throw new AutomationTaskError("AUTOMATION_TASK_BUSY", "当前任务已有运行中的执行，请等待完成后再试。");
-    return { run, conversationId: run.conversationId || undefined, task };
+    return { run, task };
   }
 
   // Running a task for testing is not an instruction to add it to chat
   // history. The explicit continue-in-chat command owns that transition.
-  const conversationId = undefined;
   inFlightGenericRunIds.add(run.runId);
   try {
     const resolved = await resolveBindings(input.scope, task);
@@ -573,7 +569,6 @@ export async function runGenericAutomationTaskNow(input: {
       const finalRun = delivered.run;
       return {
         run: finalRun,
-        conversationId,
         task,
       };
     } finally {
@@ -633,7 +628,7 @@ export async function runGenericAutomationTaskNow(input: {
         logger.warn(`automation 落稿补偿投递失败 task=${task.taskId} run=${run.runId}: ${formatUnknownError(deliveryError)}`);
       }
     }
-    return { run: failed, conversationId, task };
+    return { run: failed, task };
   } finally {
     inFlightGenericRunIds.delete(run.runId);
   }
@@ -780,16 +775,15 @@ async function defaultExecutor(input: Parameters<GenericAutomationExecutor>[0]):
   // part of any production .env; the runtime treats an explicit context.model as
   // a user-selection lock (no in-turn auto fallback).
   const pinnedModel = process.env.GENERIC_AUTOMATION_MODEL?.trim() || "";
-  // 思考深度路由（owner 2026-08-27 扩展到自动化轮）：每轮用任务指令重判一次
-  //（指令稳定，但规则集会随 bad case 进化）。决策经 context 传给 runtime，
-  // 仅当自动链落点为 glm-5.3-flash 时升级到深度别名；裁判失败 fail-open low。
-  // 【确定性守卫·T-396 过渡机制】输出模式为 update/create 的契约任务直接 low，
-  // 不问裁判：实盘三次实测（8-27）裁判在「逐股推算 vs 写表契约」边界反复翻转
-  //（low/high/low/high），规则集锚定例句无效；且 F1 实验证据表明契约任务
-  // 深度越高违约率越高。T-396 根治（裁判确定性）落地后移除此守卫恢复全量裁判。
+  // 思考深度路由：每轮用任务指令重判一次（指令稳定，但规则集会随 bad case
+  // 进化）。决策经 context 传给 runtime，仅当自动链落点为 glm-5.3-flash 时升级到
+  // 深度别名；裁判不可用 fail-open low。
+  // 契约任务（输出模式 update/create）由这里确定判 low，不问裁判：裁判在
+  //「逐股推算 vs 写表契约」边界会翻转，且实验（论文 F1）表明契约任务思考越深
+  // 输出违约率越高（列数/文件名错误）。
   const contractOutputMode = input.task.revision.output.mode === "update" || input.task.revision.output.mode === "create";
   const thinkingDecision = contractOutputMode
-    ? { depth: "low" as const, reason: "输出契约任务·确定性守卫(T-396过渡)" }
+    ? { depth: "low" as const, reason: "输出契约任务·确定性守卫" }
     : await classifyThinkingDepth({
         text: `${input.task.revision.name}\n${input.task.revision.instruction}\n输出模式: ${JSON.stringify(input.task.revision.output)}`,
         mode: "automation",

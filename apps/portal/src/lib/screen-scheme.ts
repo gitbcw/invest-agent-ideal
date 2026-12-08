@@ -1,5 +1,5 @@
 /**
- * 选股方案参数（2026-12-04 用户裁决）：选股页只配置上下文，选股由 Agent 执行。
+ * 选股方案参数：选股页只配置上下文，选股由 Agent 执行。
  * 方案就是一个任务名以「选股」开头的自动化任务；参数存在任务指令的首行标记里，
  * 不新增数据库字段。运行时按任务名前缀给这类任务的运行配量化筛选工具（src/services/screen-scheme.ts）。
  */
@@ -19,7 +19,7 @@ export interface ScreenSchemeParams {
   scopeText: string;
   /** 条件依据，例如「主策略；排除 ST」。投资口径由用户决定，这里只是原话。 */
   basis: string;
-  /** 方案指定的策略 id（2026-12-05，T-836）：运行时把该策略正文注入给 Agent；为空表示只按 basis 文字执行。 */
+  /** 方案指定的策略 id：运行时把该策略正文注入给 Agent；为空表示只按 basis 文字执行。 */
   strategyId?: string;
   /** 底部补充条件的原话，与表单一起交给助手整理。 */
   supplement?: string;

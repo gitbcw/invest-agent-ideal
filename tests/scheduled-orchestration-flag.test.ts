@@ -1,54 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { isLegacyReviewOrch } from "../src/runtime/scheduled-tasks.js";
-
-const source = readFileSync(new URL("../src/runtime/scheduled-tasks.ts", import.meta.url), "utf-8");
+import {
+  buildDailyReviewTaskPrompt,
+  buildMarketWatchTaskPrompt,
+  sanitizeScheduledReply,
+} from "../src/runtime/scheduled-tasks.js";
 
 /**
- * WP4: 预编排 feature flag 测试。
- *
- * market-watch 旧编排已退役；这里保留 review legacy flag 与新路径静态契约。
+ * 定时任务的行为契约：发布是复盘的唯一完成路径；market-watch 只处理精确
+ * NO_PUSH 或可投递正文，没有兜底简报。
  */
 
-test("legacy review orchestration flag defaults to false", () => {
-  delete process.env.SCHEDULED_REVIEW_LEGACY_ORCH;
-  assert.equal(isLegacyReviewOrch(), false);
+test("scheduled reply maps every no-push phrasing to NO_PUSH", () => {
+  for (const reply of ["NO_PUSH", "NO_PUSH。", "当前无提醒。", "暂无提醒，今天不用打扰用户。", "无需推送：没有 P0/P1。"]) {
+    assert.equal(sanitizeScheduledReply(reply), "NO_PUSH", reply);
+  }
+  assert.equal(sanitizeScheduledReply("我先核对低打扰规则，再调用本轮巡检接口。\nNO_PUSH"), "NO_PUSH");
 });
 
-test("legacy review orchestration flag stays false even when the env var is set (E8)", () => {
-  // E8 removed the workspace rollback backend; legacy orchestration is
-  // permanently off regardless of the historical env flag.
-  process.env.SCHEDULED_REVIEW_LEGACY_ORCH = "true";
-  assert.equal(isLegacyReviewOrch(), false);
-  delete process.env.SCHEDULED_REVIEW_LEGACY_ORCH;
+test("scheduled reply keeps real push bodies and strips source URLs", () => {
+  const cleaned = sanitizeScheduledReply("赛轮轮胎触发 P0，需要确认。");
+  assert.match(cleaned, /赛轮轮胎/);
+  assert.doesNotMatch(cleaned, /NO_PUSH/);
+
+  const sourced = sanitizeScheduledReply([
+    "数据来源：",
+    "- 大盘指数：https://qt.gtimg.cn/q=sh000001,sz399001",
+    "- 日K：https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601058,day,,,320,qfq",
+  ].join("\n"));
+  assert.doesNotMatch(sourced, /https?:\/\//i);
+  assert.match(sourced, /腾讯行情/);
+  assert.match(sourced, /腾讯日K/);
 });
 
-test("WP4 new daily-review path does not pass reviewContext by default", () => {
-  // 新路径 (isLegacyReviewOrch() false) 不调 buildDailyReviewContext
-  const dailyFnIdx = source.indexOf("async function runScheduledDailyReview");
-  const buildContextIdx = source.indexOf("buildDailyReviewContext", dailyFnIdx);
-  assert.ok(dailyFnIdx > 0);
-  assert.ok(buildContextIdx > dailyFnIdx, "buildDailyReviewContext is in daily function");
-  // 它前面应有 legacy 判断
-  const beforeContext = source.slice(dailyFnIdx, buildContextIdx);
-  assert.ok(beforeContext.includes("isLegacyReviewOrch()"), "buildDailyReviewContext guarded by legacy flag");
-});
+test("review prompts make reviews.save the only completion path", () => {
+  const daily = buildDailyReviewTaskPrompt();
+  assert.match(daily, /必须调用 reviews\.save/);
+  assert.match(daily, /若 reviews\.save 未成功，停止/);
 
-test("WP4 new weekly/monthly path does not inject context JSON", () => {
-  // runStructuredReviewPrompt: context 为 null 时不拼 JSON
-  const fnIdx = source.indexOf("async function runStructuredReviewPrompt");
-  const jsonIdx = source.indexOf("复盘上下文 JSON", fnIdx);
-  const ifIdx = source.indexOf("if (context)", fnIdx);
-  assert.ok(jsonIdx > 0);
-  assert.ok(ifIdx > 0 && ifIdx < jsonIdx, "context JSON guarded by `if (context)`");
-});
-
-test("WP4 new market-watch NO_PUSH returns null without fallback", () => {
-  // 新路径: NO_PUSH 统一 return null (无 buildMarketWatchFallbackBrief)
-  // 验证新路径的 NO_PUSH return 不在 legacy 函数内,且其后无 fallback 调用
-  const newReturnIdx = source.indexOf("if (!cleaned || cleaned === \"NO_PUSH\") return null;");
-  assert.ok(newReturnIdx > 0, "new path has NO_PUSH return null");
-  assert.equal(source.includes("runLegacyMarketWatchTask"), false, "legacy market-watch branch is retired");
-  assert.equal(source.includes("buildMarketWatchFallbackBrief"), false, "fallback brief is retired");
+  const marketWatch = buildMarketWatchTaskPrompt({ userId: "u1", instanceId: "i1", projectId: "p1", channel: "api" }, "exception_only");
+  assert.match(marketWatch, /只输出：NO_PUSH/);
+  assert.match(marketWatch, /只由 rule-alert-check 执行 alert_rules/);
 });

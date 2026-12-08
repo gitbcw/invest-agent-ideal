@@ -13,7 +13,7 @@ import { sendConnectorRequest } from "@/lib/relay/server";
 const Body = z.object({
   relativePath: z.string().trim().min(1).max(512),
   conversationId: z.string().trim().min(1).max(128).optional()
-});
+}).strict();
 
 /**
  * Resolves a legacy `/home/claude/.../reports/...` or relative `reports/...`

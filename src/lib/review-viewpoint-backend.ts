@@ -1,32 +1,19 @@
 /**
- * 复盘观点(review_viewpoints)后端抽象(WP4.8,2026-06-21)。
+ * 复盘观点(review_viewpoints)后端抽象。
  *
- * 与 portfolio/watchlist/plan/daily-plan/method-change 同样的双轨模式,通过 WORKSPACE_BACKEND 切换:
- *   - "sqlite"(默认):行为不变,读写 review_viewpoints 表
- *   - "workspace":读写 memory/review_viewpoints.jsonl(read-modify-write 模式)
- *
- * 设计:jsonl 不是 append-only,而是 read-modify-write。
- * 业务复合 key = `${sourceDate}#${viewpointId}`,因为:
- *   - viewpointId 是用户手写(如 "v1"),跨日期可能重复
- *   - syncReviewViewpoints 是"按 sourceDate 整组替换"(重跑日复盘时,旧观点被新观点替换)
- *   - syncViewpointResolutions 是"按 viewpointId 更新状态"(原 SQLite 不带 sourceDate,宽容语义)
- *
- * review_viewpoints 是"state"(按 sourceDate 分组的最新状态),不是"event stream"。
- * 与 method_changes(append-only 版本快照)和 daily_plans(upsert by date yaml)是不同模式。
+ * mastra 后端把观点状态写入 mastra_review_memory_records,是"state"而非"event stream":
+ *   - 业务 key = `${sourceDate}:${viewpointId}`,因为 viewpointId 是用户手写(如 "v1"),跨日期可能重复
+ *   - replaceByDate 是"按 sourceDate 整组替换"(重跑日复盘时,旧观点被新观点替换)
+ *   - resolve 是"按 viewpointId 更新状态",不带 sourceDate 时取最新一条
  */
 
-import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
-import { db, sqlite } from "../db/index.js";
-import { reviewViewpoints } from "../db/schema.js";
-import { ensureWorkspace } from "./workspace.js";
-import { WorkspaceStore } from "./workspace-store.js";
-import { ACTIVE_BACKEND, type BackendKind } from "./data-backend.js";
+import { sqlite } from "../db/index.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 
 export type ViewpointStatus = "open" | "validated" | "invalidated" | "pending";
 
 export interface ReviewViewpointRecord {
-  /** sqlite 路径有(rowId),workspace 路径用 composite key `${sourceDate}#${viewpointId}`。 */
+  /** 记录 id,mastra 路径为 record_id。 */
   id: string;
   userId: string;
   instanceId: string;
@@ -78,7 +65,7 @@ export interface ResolveInput {
   userId: string;
   instanceId: string;
   viewpointId: string;
-  /** 可选:精确匹配的 sourceDate。不传则按 viewpointId 找最新一条(兼容原 SQLite 宽容语义)。 */
+  /** 可选:精确匹配的 sourceDate。不传则按 viewpointId 找最新一条。 */
   sourceDate?: string;
   status: "validated" | "invalidated" | "pending";
   resolution?: string | null;
@@ -95,201 +82,10 @@ export interface ListOptions {
 export interface ReviewViewpointBackend {
   /** 按 sourceDate 整组替换:删除该 sourceDate 全部记录,再插入 viewpoints。空数组相当于清空当天。 */
   replaceByDate(input: ReplaceByDateInput): Promise<ReviewViewpointRecord[]>;
-  /** 按 viewpointId 更新状态(原 SQLite 行为)。sourceDate 可选精确匹配。 */
+  /** 按 viewpointId 更新状态。sourceDate 可选精确匹配。 */
   resolve(input: ResolveInput): Promise<ReviewViewpointRecord | null>;
   /** 列表查询,支持 status / sourceDate 范围 / expectedReviewDate 过滤,按 sourceDate desc + viewpointId desc。 */
   list(userId: string, instanceId: string, options: ListOptions): Promise<ReviewViewpointRecord[]>;
-}
-
-// ============ SQLite 实现 ============
-
-function fromRow(row: typeof reviewViewpoints.$inferSelect): ReviewViewpointRecord {
-  // SQLite 表里没有 invalidation_signals/confidence/task_type/decision_type 列(WP5.1 字段扩展不动 schema),
-  // 读出来时给默认值,与 workspace 路径行为对齐。
-  return {
-    id: String(row.id),
-    userId: row.userId,
-    instanceId: row.instanceId,
-    sourceDate: row.sourceDate,
-    viewpointId: row.viewpointId,
-    view: row.view,
-    reason: row.reason,
-    action: row.action,
-    validation: row.validation,
-    expectedReviewDate: row.expectedReviewDate,
-    status: row.status as ViewpointStatus,
-    resolution: row.resolution,
-    resolvedAt: row.resolvedAt,
-    invalidationSignals: [],
-    confidence: "unknown",
-    taskType: "daily_review",
-    decisionType: "viewpoint",
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-export const sqliteReviewViewpointBackend: ReviewViewpointBackend = {
-  async replaceByDate(input) {
-    const now = new Date().toISOString();
-    await db
-      .delete(reviewViewpoints)
-      .where(and(
-        eq(reviewViewpoints.userId, input.userId),
-        eq(reviewViewpoints.instanceId, input.instanceId),
-        eq(reviewViewpoints.sourceDate, input.sourceDate),
-      ));
-    if (input.viewpoints.length === 0) return [];
-    const rows = await db
-      .insert(reviewViewpoints)
-      .values(input.viewpoints.map((v) => ({
-        userId: input.userId,
-        instanceId: input.instanceId,
-        sourceDate: input.sourceDate,
-        viewpointId: v.viewpointId,
-        view: v.view,
-        reason: v.reason,
-        action: v.action,
-        validation: v.validation,
-        expectedReviewDate: v.expectedReviewDate,
-        status: "open" as const,
-        createdAt: now,
-        updatedAt: now,
-      })))
-      .returning();
-    // SQLite 路径返回的 record 不带 invalidationSignals/confidence 等扩展字段(表里没存),
-    // 但 fromRow 会给默认值。如果调用方传了 draft 的扩展字段,这里需要透传回去(避免调用方写完读不到)。
-    return rows.map((row, idx) => {
-      const base = fromRow(row);
-      const draft = input.viewpoints[idx];
-      return {
-        ...base,
-        invalidationSignals: draft.invalidationSignals ?? [],
-        confidence: draft.confidence ?? "unknown",
-      };
-    });
-  },
-
-  async resolve(input) {
-    const conditions: SQL[] = [
-      eq(reviewViewpoints.userId, input.userId),
-      eq(reviewViewpoints.instanceId, input.instanceId),
-      eq(reviewViewpoints.viewpointId, input.viewpointId),
-    ];
-    if (input.sourceDate) {
-      conditions.push(eq(reviewViewpoints.sourceDate, input.sourceDate));
-    }
-    const candidates = await db
-      .select()
-      .from(reviewViewpoints)
-      .where(and(...conditions))
-      .orderBy(desc(reviewViewpoints.sourceDate), desc(reviewViewpoints.id))
-      .limit(1);
-    if (candidates.length === 0) return null;
-    const target = candidates[0];
-    const now = new Date().toISOString();
-    await db
-      .update(reviewViewpoints)
-      .set({
-        status: input.status,
-        resolution: input.resolution ?? null,
-        resolvedAt: input.status === "pending" ? null : now,
-        updatedAt: now,
-      })
-      .where(eq(reviewViewpoints.id, target.id));
-    return {
-      ...fromRow(target),
-      status: input.status,
-      resolution: input.resolution ?? null,
-      resolvedAt: input.status === "pending" ? null : now,
-      updatedAt: now,
-    };
-  },
-
-  async list(userId, instanceId, options) {
-    const conditions: SQL[] = [
-      eq(reviewViewpoints.userId, userId),
-      eq(reviewViewpoints.instanceId, instanceId),
-    ];
-    if (options.status) {
-      conditions.push(eq(reviewViewpoints.status, options.status));
-    }
-    if (options.sourceDateFrom) {
-      conditions.push(gte(reviewViewpoints.sourceDate, options.sourceDateFrom));
-    }
-    if (options.sourceDateTo) {
-      conditions.push(lte(reviewViewpoints.sourceDate, options.sourceDateTo));
-    }
-    if (options.expectedReviewDateTo) {
-      conditions.push(lte(reviewViewpoints.expectedReviewDate, options.expectedReviewDateTo));
-    }
-    const rows = await db
-      .select()
-      .from(reviewViewpoints)
-      .where(and(...conditions))
-      .orderBy(desc(reviewViewpoints.sourceDate), desc(reviewViewpoints.id))
-      .limit(options.limit ?? 100);
-    return rows.map(fromRow);
-  },
-};
-
-// ============ Workspace 实现 ============
-
-let workspaceInitialized = false;
-
-interface ReviewViewpointYamlRecord {
-  viewpoint_key: string;  // composite key `${sourceDate}#${viewpointId}`
-  user_id: string;
-  instance_id: string;
-  source_date: string;
-  viewpoint_id: string;
-  view: string;
-  reason: string;
-  action: string;
-  validation: string;
-  expected_review_date: string;
-  status: ViewpointStatus;
-  resolution?: string | null;
-  resolved_at?: string | null;
-  /** WP5.1 扩展:观点失效信号。 */
-  invalidation_signals?: string[];
-  /** WP5.1 扩展:置信度。 */
-  confidence?: "unknown" | "low" | "medium" | "high";
-  /** WP5.1 扩展:任务类型。 */
-  task_type?: string;
-  /** WP5.1 扩展:决策类型。 */
-  decision_type?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-function compositeKey(sourceDate: string, viewpointId: string): string {
-  return `${sourceDate}#${viewpointId}`;
-}
-
-function fromYaml(rec: ReviewViewpointYamlRecord): ReviewViewpointRecord {
-  return {
-    id: rec.viewpoint_key,
-    userId: rec.user_id,
-    instanceId: rec.instance_id,
-    sourceDate: rec.source_date,
-    viewpointId: rec.viewpoint_id,
-    view: rec.view,
-    reason: rec.reason,
-    action: rec.action,
-    validation: rec.validation,
-    expectedReviewDate: rec.expected_review_date,
-    status: rec.status,
-    resolution: rec.resolution ?? null,
-    resolvedAt: rec.resolved_at ?? null,
-    // 兼容老记录(扩展字段未写入)
-    invalidationSignals: rec.invalidation_signals ?? [],
-    confidence: rec.confidence ?? "unknown",
-    taskType: rec.task_type ?? "daily_review",
-    decisionType: rec.decision_type ?? "viewpoint",
-    createdAt: rec.created_at,
-    updatedAt: rec.updated_at,
-  };
 }
 
 export const mastraReviewViewpointBackend: ReviewViewpointBackend = {
@@ -378,14 +174,4 @@ function mastraViewpointFromPayload(payload: Record<string, unknown>, userId: st
   };
 }
 
-// ============ 出口:由 WORKSPACE_BACKEND 选择 ============
-
-function selectBackend(kind: BackendKind): ReviewViewpointBackend {
-  return mastraReviewViewpointBackend; /* E8: mastra only */
-}
-
-export const reviewViewpointBackend: ReviewViewpointBackend = selectBackend(ACTIVE_BACKEND);
-
-export function __resetReviewViewpointBackendWorkspaceInitCache(): void {
-  workspaceInitialized = false;
-}
+export const reviewViewpointBackend: ReviewViewpointBackend = mastraReviewViewpointBackend;

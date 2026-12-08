@@ -218,7 +218,7 @@ function restartAlertInterval(_minutes: number) {
             });
             logger.info(`规则巡检命中 user=${userId} instance=${instanceId} slot=${ruleAlertHit.slot} alerts=${items.length}`);
           } catch (error) {
-            // 失败必须留痕：评估或推送异常时补记 error 运行记录（claim 幂等，已领取时仅在 claimed 行上生效）。
+            // 评估或推送异常时补记 error 运行记录；claim 幂等，已领取时不动 claim。
             try {
               await claimScheduledTaskRun({
                 taskKey: ruleAlertHit.taskKey,

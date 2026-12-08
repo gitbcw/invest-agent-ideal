@@ -235,7 +235,6 @@ function attachConnectorHandlers(
       return;
     }
 
-    // 未识别类型,忽略
   });
 
   socket.on("close", () => {

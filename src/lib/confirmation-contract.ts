@@ -1,25 +1,12 @@
 /**
- * 确认草案登记入口的字段契约（T-506 P0，owner 2026-09-15 审查定案后排定）。
+ * 确认草案登记入口的字段契约：按操作声明字段集，在 requestConfirmation 校验并返回
+ * 可操作错误，让模型同轮改正后重新登记。本模块只负责「草案必须生而可执行」；
+ * 执行期比对、时序校验、显式确认文本判断仍由 sandbox-confirmation 与
+ * prepareBoundConfirmation 强制。
  *
- * 背景（9-13 mg 29 连拒 + 9-14 mgreplay 三模型复现）：confirmations.request 此前
- * 对 payload 只存不验，模型自造 schema（change_type/new_text/document 等文档编辑
- * 形状，缺 proposedChange/reason）后，确认链陷入双死路——执行只传 confirmationId
- * 时恢复出的草案本身缺字段（A 类「缺少 proposedChange 或 reason」）；重写全字段
- * 时与畸形草案永不匹配（B 类「confirmation payload mismatch」）。
- *
- * 本表以操作为单位声明 discriminated 字段契约，在登记入口（requestConfirmation）
- * 校验并返回可操作错误，让模型同轮改正后重新登记；安全边界不变——执行期比对、
- * 时序校验、显式确认文本判断仍由 sandbox-confirmation 与 prepareBoundConfirmation
- * 强制，本模块只负责「草案必须生而可执行」。
- *
- * 覆盖范围：此前无入口校验的确认写操作，以及 portfolio.apply_changes 的顶层字段集
- * （2026-10-27 dyk 调仓回归：规划层对自造字段只能抛"change set is empty"，不列可用
- * 字段，flash 级模型连猜十余种形状全败；同晚 watchlist.add 的契约报错让同一模型
- * 一次改对——语义级校验挡得住畸形草案，但给不出可自我纠正的信息）。
- * onboarding.confirm_*、method_changes.apply、preferences.apply 的语义级校验
- * 已存在于 validateConfirmationDraft（含规划与预检），不在本表重复定义；
- * 契约外的未知字段一律拒绝（明示策略：让草案字段集确定，杜绝 schema 发明），
- * 执行侧的空值裁剪（pruneConfirmationPayload）与别名容错保持不变作为二道防线。
+ * onboarding.confirm_*、method_changes.apply、preferences.apply 的语义级校验在
+ * validateConfirmationDraft（含规划与预检），不在此重复。契约外的未知字段一律拒绝，
+ * 让草案字段集确定；执行侧的空值裁剪（pruneConfirmationPayload）与别名容错是二道防线。
  */
 
 export type ConfirmationFieldType = "string" | "number" | "boolean" | "array" | "object";

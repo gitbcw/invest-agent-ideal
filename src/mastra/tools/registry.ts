@@ -79,7 +79,7 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "onboarding.draft.get",
   "onboarding.draft.upsert_step",
   "onboarding.draft.request_confirmation",
-  // T-540 纠错候选：交互会话内可提出/修订草案（approve 永不暴露）。
+  // 交互会话内可提出/修订纠错候选；approve 永不暴露。
   "state.candidate.propose",
   "state.candidate.revise",
   // 交互会话内按用户确认的内容创建私有 Skill 草案（批准权在 Portal）。

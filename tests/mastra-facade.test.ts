@@ -454,6 +454,33 @@ test("tool-error events survive verbatim on the forensics sink (T-328)", async (
   );
 });
 
+test("progress events carry strictly increasing seq and a throwing callback never fails the turn", async () => {
+  const runner = createMastraTurnRunner();
+  const suffix = `${process.pid}-${Date.now()}`;
+  const seen: Array<{ seq: number; conversationId: string; kind: string }> = [];
+  const healthy = await runner({
+    conversationId: `progress-seq-${suffix}`,
+    text: "你好",
+    onProgress: (event) => { seen.push({ seq: event.seq, conversationId: event.conversationId, kind: event.kind }); },
+  }, {
+    agent: { stream: async () => ({ fullStream: (async function* () { yield { type: "text-delta", text: "在的" }; })() }) },
+  });
+  assert.equal(healthy.text, "在的");
+  assert.ok(seen.length >= 3, "turn_start, first_token and turn_end are emitted");
+  assert.deepEqual(seen.map((event) => event.seq), seen.map((_, index) => index + 1), "seq starts at 1 and increments by 1");
+  assert.ok(new Set(seen.map((event) => event.seq)).size === seen.length, "seq values are unique");
+  assert.ok(seen.every((event) => event.conversationId === `progress-seq-${suffix}`));
+
+  const resilient = await runner({
+    conversationId: `progress-throw-${suffix}`,
+    text: "你好",
+    onProgress: () => { throw new Error("socket already closed"); },
+  }, {
+    agent: { stream: async () => ({ fullStream: (async function* () { yield { type: "text-delta", text: "仍在" }; })() }) },
+  });
+  assert.equal(resilient.text, "仍在");
+});
+
 test("runMastraTurn rejects an empty text response", async () => {
   const agent: MastraAgentLike = {
     stream: async () => ({ text: " \n\t" }),

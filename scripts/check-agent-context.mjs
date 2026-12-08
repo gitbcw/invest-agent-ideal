@@ -39,12 +39,32 @@ for (const file of markdownFiles) {
 }
 
 checkMcpInventory();
+checkSourceCommentPaths();
 
 if (errors.length > 0) {
   console.error(errors.join("\n"));
   process.exit(1);
 }
 console.log(`agent context ok: ${markdownFiles.length} markdown files, ${Object.keys(packageJson.scripts).length} npm scripts`);
+
+// 源码注释里引用的仓库路径必须可解析：注释无法被编译或测试约束，
+// 过期路径会把下一个读者（人和 Agent）引向不存在的事实。
+function checkSourceCommentPaths() {
+  const files = [...walk("src"), ...walk("apps/portal/src")].filter((file) => /\.(ts|tsx|mts)$/.test(file));
+  const commentLine = /^\s*(\/\/|\*|\/\*)/;
+  const referenced = /`((?:docs|src|scripts|tests|templates|apps)\/[^`\s]+)`|(?:^|[\s(（])docs\/[A-Za-z0-9_./-]+\.md/g;
+  for (const file of files) {
+    const lines = readFileSync(path.join(root, file), "utf8").split("\n");
+    lines.forEach((text, index) => {
+      if (!commentLine.test(text)) return;
+      for (const match of text.matchAll(referenced)) {
+        const reference = (match[1] ?? match[0].trim()).replace(/^[（(]+/, "").replace(/[.,:;。，：；）)]+$/, "").replace(/:\d+(?::\d+)?$/, "");
+        if (/[<>{}*|%]/.test(reference) || reference.endsWith("/")) continue;
+        checkPath(file, reference, index + 1, "repository path in comment", true);
+      }
+    });
+  }
+}
 
 function walk(relativeDir) {
   const absoluteDir = path.join(root, relativeDir);

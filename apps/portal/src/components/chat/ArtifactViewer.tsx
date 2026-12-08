@@ -14,7 +14,7 @@ import { sha256Hex } from "./media-helpers";
 import type { ArtifactCardView } from "./types";
 import { WorkbookPreviewBody } from "@/components/file-panel/WorkbookPreview";
 
-// 回测报告（T-832）走动态加载：ECharts 与报告组件不进聊天首屏包。
+// 回测报告走动态加载：ECharts 与报告组件不进聊天首屏包。
 const BacktestReportView = dynamic(
   () => import("./backtest/BacktestReport").then((module) => module.BacktestReport),
   {
@@ -361,7 +361,6 @@ function ReadyPanel({ state }: { state: Extract<LoadState, { kind: "ready" }> })
               were checked against the artifact checksum. SVG payloads are
               rendered via the same blob image path so they cannot execute
               in the Portal's script context. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={objectUrl}
             alt={payload.title || payload.fileName}
@@ -641,10 +640,6 @@ function triggerBrowserDownload(bytes: Uint8Array, mimeType: string, fileName: s
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
-  // Referrer-policy on a synthetic anchor is moot since we trigger a
-  // programmatic click, but setting rel=noopener is a harmless extra
-  // defence-in-depth for any future change that navigates instead of
-  // downloads.
   a.rel = "noopener noreferrer";
   document.body.appendChild(a);
   a.click();

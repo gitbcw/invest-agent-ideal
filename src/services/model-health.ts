@@ -2,79 +2,27 @@ import { sqlite } from "../db/index.js";
 import { logger } from "../lib/logger.js";
 
 /**
- * W1 自动模型路由（docs/open-work-items.md）。P1 范围：
- * - 文本链按 GPT 探针门禁后进入国产模型；图片链优先国产全模态模型。
+ * 自动模型路由。链位变更记录见 docs/open-work-items.md 的「链位变更记录」。
  * - 健康状态来自真实调用反馈（trace 写入时的成败 + 首字延迟）。
- * - 降级防抖：连续 2 个坏证据才降级；P1 回升 = 30 分钟冷却后乐观重试
- *   （重试失败只需 1 个新坏证据即再次降级）。P2 引入小时探针后替换回升语义。
+ * - 降级防抖：连续 2 个坏证据才降级；glm 系放宽到 3 个。回升 = 30 分钟冷却后乐观重试
+ *   （重试失败只需 1 个新坏证据即再次降级）。
  * - GPT 自动路由有独立探针门禁：该模型自己的最新探针必须在有效期内且 <= 10 秒。
  * - 全链不健康时只在通过家族门禁的候选中按优先级硬选第 1 位。
- * - GPT 系列裁撤（owner 2026-08-26，同日二次修订）：sol 因上游持续首字超时禁用；
- *   terra + luna 可用，terra 优先级高于 luna。
- * - 文本链国产兜底换挡（owner 2026-08-27）：glm-5.3-flash 当日上线且上游
- *   网关已支持，顶替 vision-exp 的文本兜底位；vision-exp 降一位保留。
- * - 同日更正（owner）：glm-5.3-flash 是多模态模型。文本+图片双 ping 通过
- *   （网关实测图片认色正确），图片链同样顶替 vision-exp 为首选。
- * - 高峰计价成本裁决（owner 2026-09-02）：deepseek 峰时价（输入3/输出9）偏贵，
- *   qwen3.7-flash 单一价 0.6/2.4 提到 vision-exp 之前；doubao-seed-2-1-turbo
- *   官方价 3/15/0.6 全时段不低于 deepseek（输出贵 67%、缓存读贵 6 倍），
- *   维持在 deepseek 之后，仅作末位兜底。
- * - 豆包临时禁用（owner 2026-10-05）：生产工具型交互中作为末位兜底仍会重复完整
- *   工具轮并产生高额费用；保留历史计价与目录信息，但不参与新调用。
- * - DeepSeek 4.1 换挡（owner 2026-09-10）：上游 V4.1-Flash 以新 ID
- *   deepseek-flash 上线（全模态），顶替 vision-exp 的链内位置与计价档
- *   （峰2/8、闲1/4，工作日峰谷，较旧档整体更便宜）。
- * - 同日二次裁决（owner）：统一合并——上游 DeepSeek 只剩 deepseek-flash
- *   一个模型，本系统不再保留旧 ID 桥接位，链内仅 deepseek-flash；中转
- *   网关通道就位前它探针失败即降级跳过（glm/doubao 承接），就位后
- *   探针转绿自动恢复，无需发版。pro 同日从选择器下线（上游
- *   2026-09-14 12:00 退役该 ID）。
- * - qwen3.7-flash 下线（owner 2026-09-11）：文本/图片双链移除、选择器
- *   出册（9-9/9-10 行业复盘参数字符串化事故档，lenient 矫正只是止血）。
- * - qwen3.8-flash 回归（owner 2026-09-11 深夜）：上游开放替代档，网关
- *   探针 HTTP 200，顶回原 qwen 链位（glm 与 deepseek 之间）。3.7 维持
- *   出册不再使用。
- * - 同日深夜二次调整（owner）：deepseek 前置于 qwen3.8——首夜实测
- *   qwen3.8 在重载定时任务上空响应（MASTRA_EMPTY_RESPONSE，探针正常），
- *   deepseek 接管完成实际工作；峰时价差（deepseek 峰 2/8 vs qwen 0.8/2.7）
- *   让位于可靠性。qwen3.8 降为 deepseek 之后的次选。
- * - glm 容忍度放宽（owner 2026-09-18）：glm 国产通道稳定性可靠，偶发空响应/
- *   慢首字（如 9-18 一次空响应+一次 32.6s 首字连续触发降级）不应轻易退出链位
- *   ——坏证据阈值放宽到 3，其余模型维持 2。
- * - GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04）：文本/图片双链移除、
- *   选择器出册，并在运行时拒绝客户端显式选择。计价表保留条目供历史 trace 计价。
- * - 国产链首选换挡（owner 2026-10-17）：上游 DeepSeek V4.1-Flash-1017 快照
- *   上线（模型名 deepseek-flash 不变、价格不变），deepseek-flash 前置
- *   glm-5.3-flash 成为文本/图片双链国产首选；glm 降为次选承接降级。glm
- *   容忍度（阈值 3）与思考深度路由（glm 专属 -high 别名机制）不随链位调整。
- * - GLM 临时停用（owner 2026-12-03）：网关 GLM 系（glm-5.3-flash/-high）余额
- *   不足（上游 code 1113）并引发路由 429，文本/图片双链移除、选择器出册，运行
- *   时显式选择回落自动链；计价与容忍度条目保留，充值恢复后回链即可。思考深度
- *   路由与裁判固定用 glm-5.3-flash，但触发条件是回合落点为 glm——glm 出链后
- *   二者休眠，回链时自动恢复。
- * - qwen3.8 停用 + gpt-6-luna 入链（owner 2026-12-03）：qwen3.8-flash 出链、
- *   选择器出册（计价条目保留）；gpt-6-luna 顶替其次选链位，双链入位并注册
- *   选择器，走既有 GPT 探针门禁（最近 2h 内 ≤10s 快探针才可自动路由，探针
- *   每小时自动覆盖链内模型）。官方牌价 $0.10/$0.50（gpt-5.6-luna 的一半）。
+ * - 思考深度路由与裁判固定用 glm-5.3-flash，该模型停用期间路由不调用裁判。
  */
 
 export interface AutoChainEntry {
   model: string;
-  /** 仅作为能力兜底档（true = 仅图片轮可选）。 */
-  imageTier?: boolean;
-  /** 纯文本模型（true = 图片轮不可选）。当前链内无纯文本模型。 */
-  textOnly?: boolean;
 }
 
-/** 当前生产端不可用的模型。历史 trace/计价仍保留，但不得进入路由或新调用。 */
+/** 当前生产端不可用的模型；历史 trace/计价仍保留。 */
 export const DISABLED_MODELS = new Set([
   "gpt-5.6-terra",
   "gpt-5.6-luna",
   "doubao-seed-2-1-turbo-260628",
-  // GLM 临时停用（owner 2026-12-03）：网关余额不足；含思考深度别名 -high
+  // 含思考深度别名 -high
   "glm-5.3-flash",
   "glm-5.3-flash-high",
-  // qwen3.8 停用（owner 2026-12-03）：gpt-6-luna 递补其次选链位
   "qwen3.8-flash",
 ]);
 
@@ -85,24 +33,15 @@ export function isModelDisabled(model: string | undefined): boolean {
 export const AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
   { model: "gpt-6-luna" },
-  { model: "doubao-seed-2-1-turbo-260628" },
 ];
 
-/** 图片优先使用国产全模态模型；GPT 仅作为通过探针门禁后的后备。
- * deepseek-flash 双链首选（owner 2026-10-17，V4.1-Flash-1017 快照，全模态）；
- * glm 临时停用后 qwen3.8 递补次选（owner 2026-12-03）；同日 qwen3.8 停用，
- * gpt-6-luna 递补次选（探针门禁失败自动跳过，不阻塞国产链）。 */
+/** 图片轮优先国产全模态模型；GPT 仅作为通过探针门禁后的后备。 */
 export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
   { model: "gpt-6-luna" },
-  { model: "doubao-seed-2-1-turbo-260628" },
 ];
 
-/** UI 展示用的一句话定位说明（W2）。不在此列的模型不进入选择器。
- * deepseek 4.1 统一合并（owner 2026-09-10 二次裁决）：全系统只保留
- * deepseek-flash 一个 DeepSeek 模型，旧 ID 全部出册。
- * qwen3.7-flash 出册（owner 2026-09-11）；qwen3.8-flash 同日深夜回归
- * 顶替其链位。GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04，见文件头注）。 */
+/** UI 展示用的一句话定位说明。 */
 export const MODEL_DESCRIPTIONS: Record<string, string> = {
   "deepseek-flash": "DeepSeek V4.1 Flash 全模态档，支持图片理解与工具调用，国产首选",
   "gpt-6-luna": "GPT-6 轻量档，自动路由需通过探针门禁",
@@ -116,7 +55,7 @@ const GPT_PROBE_MAX_LATENCY_MS = 10_000;
 const GPT_PROBE_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 const MAX_ERROR_RATE = 0.2;
 const DEGRADE_EVIDENCES = 2;
-/** 按模型前缀差异化的降级坏证据阈值（owner 2026-09-18：glm 放宽到 3，见文件头）。 */
+/** 按模型前缀差异化的降级坏证据阈值：glm 放宽到 3。 */
 const DEGRADE_EVIDENCES_BY_PREFIX: Array<[prefix: string, evidences: number]> = [["glm-", 3]];
 const RECOVERY_COOLDOWN_MS = 30 * 60 * 1000;
 const PROBATION_GOOD_EVIDENCES = 2;
@@ -355,7 +294,6 @@ export function resolveAutoModel(input: { hasImage: boolean; exclude?: string[] 
   const chain = autoChainFor(input);
   const excluded = new Set(input.exclude ?? []);
   const capable = chain
-    .filter((entry) => (input.hasImage ? entry.textOnly !== true : entry.imageTier !== true))
     .filter((entry) => !excluded.has(entry.model))
     .filter((entry) => !isModelDisabled(entry.model));
   const skipped: AutoRouteResult["skipped"] = [];

@@ -119,7 +119,6 @@ export function WechatBindingPanel({ compact = false }: { compact?: boolean }) {
     return (
       <div className={`flex flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-300 p-4 ${compact ? "" : "mt-2"}`}>
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={state.qrcodeDataUrl} alt="微信绑定二维码" className="h-52 w-52" />
         <p className="text-sm text-neutral-700">用你的微信扫码，即完成绑定</p>
         <div className="flex items-center gap-3 text-xs text-neutral-400">

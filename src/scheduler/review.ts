@@ -1,13 +1,7 @@
 /**
- * 复盘调度器。
- *
- * 行为:
- *   - 每分钟扫描所有 schedulable scope 的 workspace/config/schedules.yaml
- *   - 命中 daily_review / weekly_review / monthly_review 时触发对应 generate 函数,推送摘要到 IM
- *   - DEFAULT_USER_ID 无 workspace 时,回退到 settings 表的 review_push_time(默认 21:30,仅 daily)
- *   - 同一 (date, kind, userId, instanceId) 通过 scheduled_task_runs 持久化抢锁,跨进程只跑一次
- *
- * 时间判断一律走北京时间(schedules.yaml 模板默认 Asia/Shanghai)。
+ * 复盘触发入口：triggerReviewNow 按 (date, kind, userId, instanceId) 用
+ * scheduled_task_runs 持久化抢锁，跨进程只跑一次。定时触发由 automation
+ * scheduler 的 typed 任务负责；本模块的循环只做过期运行回收。时间判断一律走北京时间。
  */
 
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
@@ -46,7 +40,7 @@ export interface ReviewScope {
   projectId?: string;
 }
 
-/** 从 settings 表读取 DEFAULT_USER_ID 的兜底日复盘时间(workspace 不存在时使用)。 */
+/** 从 settings 表读取兜底日复盘时间。 */
 export async function getReviewPushTime(): Promise<{ hour: number; minute: number }> {
   const rows = await db.select().from(settings).where(eq(settings.key, PUSH_TIME_KEY)).limit(1);
   if (rows.length > 0) {
@@ -182,12 +176,7 @@ export async function triggerReviewNow(
   }
 }
 
-/**
- * P4b (E4): scheduled reviews fire exclusively as typed automation tasks
- * driven by the automation scheduler. The preference-driven minute loop is
- * retired; this entry keeps the reconcile heartbeat (expired scheduled-task
- * run cleanup).
- */
+/** 只保留 reconcile 心跳（过期 scheduled_task_runs 回收）；参数保留以兼容调用方。 */
 export async function startReviewScheduler(
   _pushFn: PushCallback,
   _getScopes?: () => Promise<ReviewScope[]>,

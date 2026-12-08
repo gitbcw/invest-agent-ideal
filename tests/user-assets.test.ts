@@ -640,3 +640,39 @@ test("an automation finalize callback failure rolls back DB rows, staged file an
   const run = db.sqlite.prepare(`SELECT status FROM automation_task_runs WHERE run_id = ?`).get(runId) as { status: string };
   assert.equal(run.status, "running", "the throwing finalize must not have finalized the run");
 });
+
+test("skill and method content assets stay out of the default library listing but answer an explicit source query", async () => {
+  const { assets } = await fixture;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const scope = { userId: `hidden-user-${suffix}`, projectId: "invest-agent", instanceId: `hidden-instance-${suffix}` };
+  await ensureProjectRegistered(scope);
+  const created = new Map<string, string>();
+  for (const source of ["upload", "skill_content", "method_content"] as const) {
+    const asset = await assets.createUserAsset({ ...scope, source, fileName: `${source}.md`, bytes: Buffer.from(`# ${source}\n`) });
+    created.set(source, asset.assetId);
+  }
+
+  const listed = (await assets.listUserAssets(scope)).map((asset) => asset.assetId);
+  assert.deepEqual(listed, [created.get("upload")]);
+  for (const source of ["skill_content", "method_content"] as const) {
+    assert.deepEqual(
+      (await assets.listUserAssets({ ...scope, source })).map((asset) => asset.assetId),
+      [created.get(source)],
+      source,
+    );
+  }
+});
+
+test("the docx MIME type is spelled identically by the asset library, the attachment store, the parser and the Portal policy", () => {
+  // Four hand-written copies; the Portal module cannot be loaded here, so the literals are compared as source.
+  const wordprocessing = /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.[a-z.]+/g;
+  const expected = ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+  for (const file of [
+    "src/services/user-assets.ts",
+    "src/lib/attachment-store.ts",
+    "src/services/mineru-parse.ts",
+    "apps/portal/src/lib/attachment-policy.ts",
+  ]) {
+    assert.deepEqual([...new Set(readFileSync(file, "utf8").match(wordprocessing) ?? [])], expected, file);
+  }
+});

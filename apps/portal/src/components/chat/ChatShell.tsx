@@ -57,8 +57,7 @@ import {
   resolveConversationNavigation
 } from "./conversation-navigation";
 import { toView, type ArtifactCardView, type ChatMessageView, type ConversationListItem, type WorkStepView } from "./types";
-import { useAppNavigate } from "../../lib/app-navigation";
-import { DEFAULT_MODEL_VALUE } from "@/lib/models";
+import { resetClientState, useAppNavigate } from "../../lib/app-navigation";
 import type { ConversationContextRef } from "@/lib/protocol";
 import { readSemanticContextFromUrl, stripSemanticContextParams } from "@/lib/semantic-context";
 
@@ -102,15 +101,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const [artifactLightbox, setArtifactLightbox] = useState<ArtifactCardView | null>(null);
   const [artifactPanelClosed, setArtifactPanelClosed] = useState(true);
   const [rightPanelWidth, setRightPanelWidth] = useState<number | null>(null);
-  // Attachment opened from a message card via attachment.get → image Lightbox.
   const [attachmentLightbox, setAttachmentLightbox] = useState<{ attachmentId: string; title: string } | null>(null);
-  // 按回合模型选择（D25）：GPT-5.6 Terra/Luna 临时禁用（owner 2026-10-04），默认自动路由。
-  const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_MODEL_VALUE);
-  // Historical artifact cards still accept a deleted-id set, but the current
-  // read-only Portal never mutates it.
-  const deletedArtifactIds = useMemo(() => new Set<string>(), []);
   const cursorRef = useRef<string | null>(null);
-  // T-199：当前等待轮的实时工作过程事件（按 conversationId 分组，尽力而为）。
   const [liveSteps, setLiveSteps] = useState<Record<string, WorkStepView[]>>({});
   // 引导式新建技能：开场白确定，本地渲染不调模型。
   const [guidedStart, setGuidedStart] = useState<string | null>(null);
@@ -284,7 +276,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setRightPanelWidth(clampRightPanelWidth(next));
   }, [clampRightPanelWidth, rightPanelWidth]);
 
-  // ---- 初始化引导状态（2026-10-08）：未完成初始化时顶部常驻引导 ----
+  // ---- 初始化引导状态：未完成初始化时顶部常驻引导 ----
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -299,7 +291,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     return () => { cancelled = true; };
   }, []);
 
-  // ---- 初始化:加载会话列表 + 助手状态 ----
   const refreshStatus = useCallback(async () => {
     const s = await fetchAssistantStatus();
     setStatus(s);
@@ -309,7 +300,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const ensureSessionMatchesPage = useCallback(async () => {
     const user = await fetchCurrentUser();
     if (!user) {
-      window.location.assign("/login");
+      resetClientState("/login");
       return false;
     }
     const sameSession =
@@ -317,7 +308,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       user.assistantId === initialUser.assistantId &&
       user.instanceId === initialUser.instanceId;
     if (!sameSession || user.mustChangePassword) {
-      window.location.reload();
+      resetClientState();
       return false;
     }
     return true;
@@ -367,8 +358,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     try { setLabels(await fetchConversationLabels()); } catch (err) { setFatalError((err as Error).message); }
   }, []);
 
-  // Search debounce: typing updates the input immediately; the list query
-  // fires 300ms after the last keystroke.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), 300);
     return () => window.clearTimeout(timer);
@@ -416,7 +405,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     try { await updateConversation(conversation.conversationId, { labelId: conversation.labelId ?? null, position: target.position ?? 0 }); await refreshConversations(); } catch (err) { setFatalError((err as Error).message); }
   }, [refreshConversations]);
 
-  // ---- 选择会话 / 加载消息 ----
   const loadConversation = useCallback(async (conversationId: string, showLoading = false, syncDepth: "full" | "first" = "full"): Promise<{ processing: boolean }> => {
     if (showLoading) {
       updateConversationView(conversationId, (current) => ({ ...current, loading: true }));
@@ -634,7 +622,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         syncConversationNavigation(null);
         return;
       }
-      // 首页「问一句」等入口：new=1&prompt= 只预填输入框，不自动发送。
       const prefill = url.searchParams.get("prompt");
       if (url.searchParams.get("new") === "1" && prefill?.trim() && !GUIDE_OPENINGS[url.searchParams.get("guide") ?? ""]) {
         setComposerContextRefs([]);
@@ -682,9 +669,8 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setActiveId(null);
     setComposerContextRefs([]);
     setComposerPrefill(null);
-    // 不再整体清空 processingConversations（2026-10-09 回归）：处理中标记以
-    // 服务端 turnActive 为权威，切到新聊天不该把其它会话的「处理中」徽标
-    // 一起抹掉；陈旧标记由 refreshConversations 的对账逻辑纠正。
+    // 处理中标记以服务端 turnActive 为准：切到新聊天不清除其它会话的标记，
+    // 陈旧标记由 refreshConversations 的对账纠正。
     setStoppingConversations({});
     syncConversationNavigation(null);
     setActiveArtifact(null);
@@ -726,18 +712,15 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     setArtifactPanelClosed((prev) => !prev);
   }, [artifactPanelClosed]);
 
-  // T-828：每帧比对消息快照，亲手发起的轮次落定后自动打开新产物。
+  // 每帧比对消息快照，亲手发起的轮次落定后自动打开新产物。
   useEffect(() => {
     const decision = observeAutoOpenFrame(autoOpenRef.current, activeId, messages, window.innerWidth);
     if (decision.action === "open") void handleOpenArtifact(decision.artifact, "auto");
   }, [activeId, messages, handleOpenArtifact]);
 
-  // User clicked an active image attachment in a message → open the Lightbox.
   const handleAttachmentImageOpen = useCallback((attachmentId: string, title: string) => {
     setAttachmentLightbox({ attachmentId, title });
   }, []);
-
-  // Restore scroll position when the panel collapses/expand toggles back open.
 
   // Resolve a legacy `/home/claude/.../reports/...` link to a first-class
   // artifact descriptor via the runtime's legacy publish path, then open the
@@ -777,7 +760,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     [handleOpenArtifact]
   );
 
-  // ---- 发送消息 ----
   const handleSend = useCallback(
     async (text: string, attachments: ComposerAttachment[] = [], contextRefs: ConversationContextRef[] = []): Promise<ComposerSendResult> => {
       if (guidedStart) {
@@ -845,7 +827,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       }));
       setConversationProcessing(conversationId, true);
       writeProcessingStartedAt(conversationId, processingStartedAt);
-      // 新一轮开始前清掉上一轮残留的实时步骤（集中式订阅见下方 effect）。
       setLiveSteps((current) => {
         if (!(conversationId in current)) return current;
         const next = { ...current };
@@ -859,15 +840,13 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           {
             text,
             attachments: attachments.map(({ id: _id, previewUrl: _previewUrl, ...item }) => item),
-            contextRefs,
-            model: selectedModel || undefined
+            contextRefs
           },
           localUserMessage.messageId
         );
         const assistantView = result.ok && result.assistantMessage
           ? { ...toView(result.assistantMessage), traceId: result.traceId ?? undefined, processedDurationMs: Date.now() - Date.parse(clientSentAt) }
           : null;
-        // 替换 user 消息为后端持久化版本
         updateConversationView(conversationId, (current) => {
           const next: ChatMessageView[] = current.messages.map((m) => {
             if (m.messageId === localUserMessage.messageId) {
@@ -979,7 +958,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         }, 1200);
       }
     },
-    [activeId, guidedStart, initialUser.assistantId, initialUser.id, initialUser.instanceId, selectedModel, setConversationProcessing, status, syncConversationNavigation, updateConversationView, writeProcessingStartedAt]
+    [activeId, guidedStart, initialUser.assistantId, initialUser.id, initialUser.instanceId, setConversationProcessing, status, syncConversationNavigation, updateConversationView, writeProcessingStartedAt]
   );
 
   useEffect(() => {
@@ -1002,7 +981,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const handleCancelConversation = useCallback(async () => {
     const conversationId = activeIdRef.current ?? activeId;
     if (!conversationId || stoppingConversations[conversationId]) return;
-    // 用户主动停止：本轮即使已带出产物也不再自动打开。
     autoOpenRef.current.armed.delete(conversationId);
     setStoppingConversations((current) => ({ ...current, [conversationId]: true }));
     setFatalError(null);
@@ -1027,13 +1005,10 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     }
   }, [activeId, loadConversation, stoppingConversations]);
 
-  // ---- 重试 ----
   const handleRetry = useCallback(
     (failedAssistantMessage: ChatMessageView) => {
-      // 找到它前一条 user 消息重新发送
       const idx = messages.findIndex((m) => m.messageId === failedAssistantMessage.messageId);
       if (idx <= 0) return;
-      // 向前找一条 user 消息
       let userText: string | null = null;
       let userContextRefs: ConversationContextRef[] = [];
       for (let i = idx - 1; i >= 0; i--) {
@@ -1045,7 +1020,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         }
       }
       if (!userText) return;
-      // 删掉 failed assistant 消息
       if (!activeId) return;
       updateConversationView(activeId, (current) => ({
         ...current,
@@ -1056,7 +1030,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     [activeId, messages, handleSend, updateConversationView]
   );
 
-  // ---- 重新生成（owner 2026-08-26）：最后一条已送达回答不满意时重放该轮 ----
+  // 重新生成：最后一条已送达回答不满意时重放该轮
   const handleRegenerate = useCallback(
     (assistantMessage: ChatMessageView) => {
       if (!activeId) return;
@@ -1091,7 +1065,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       });
       void (async () => {
         try {
-          const result = await regenerateMessage(activeId, assistantMessage.messageId, selectedModel || undefined);
+          const result = await regenerateMessage(activeId, assistantMessage.messageId);
           const assistantView = result.ok && result.assistantMessage
             ? { ...toView(result.assistantMessage), traceId: result.traceId ?? undefined, processedDurationMs: Date.now() - processingStartedAt }
             : null;
@@ -1125,10 +1099,9 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         }
       })();
     },
-    [activeId, status, selectedModel, updateConversationView, setConversationProcessing, writeProcessingStartedAt]
+    [activeId, status, updateConversationView, setConversationProcessing, writeProcessingStartedAt]
   );
 
-  // ---- 【喜欢/不喜欢】标注（owner 2026-08-26）：再次点击同一按钮撤销 ----
   // comment（owner 2026-08-28 点踩弹窗）：undefined = 按钮点击走 toggle；
   // 显式传入（含 null）= 设置语义——弹窗提交时 dislike 已在点踩那一下生效，
   // 若再走 toggle 会被当成撤销。
@@ -1165,7 +1138,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     [activeId, updateConversationView]
   );
 
-  // ---- 加载更多会话 ----
   const handleLoadMore = useCallback(async () => {
     if (!cursorRef.current) return;
     try {
@@ -1221,7 +1193,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
     }
   }, [activeId, handleNewConversation, refreshConversations]);
 
-  // ---- 折叠 / 滚动到底部 ----
   useEffect(() => {
     if (!messagesRef.current) return;
     messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
@@ -1293,7 +1264,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         onOpenManual={() => appNavigate("/manual")}
         onOpenUsage={() => appNavigate("/usage")}
         onChangePassword={() => setChangePasswordOpen(true)}
-        onLogout={() => void apiLogout().then(() => window.location.assign("/login"))}
+        onLogout={() => void apiLogout().then(() => resetClientState("/login"))}
       />
       <main className="flex min-w-0 flex-1 flex-col bg-white">
         <div className="flex h-14 items-center justify-between border-b border-black/10 bg-white px-3 sm:px-5">
@@ -1416,7 +1387,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
                       onArtifactLegacyPath={handleArtifactLegacyPath}
                       attachmentGetEnabled={capabilities.attachmentGet}
                       onAttachmentImageOpen={handleAttachmentImageOpen}
-                      deletedArtifactIds={deletedArtifactIds}
                       liveSteps={isWaiting && message.role === "assistant" && message.status === "pending" ? liveSteps[message.conversationId] : undefined}
                     />
                     </Fragment>

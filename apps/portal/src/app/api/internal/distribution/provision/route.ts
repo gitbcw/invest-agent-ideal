@@ -6,12 +6,14 @@ import { AuditRepository, UserRepository } from "@/lib/db/users";
 import { badRequest, forbidden, ok } from "@/lib/http";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth";
 
+/* eslint-disable no-restricted-syntax -- 分发接口的职责就是为新账号指定实例，调用方持分发令牌而非会话 */
 const ProvisionSchema = z.object({
   username: z.string().trim().min(2).max(64).regex(/^[a-zA-Z0-9_-]+$/),
   displayName: z.string().trim().max(80).optional(),
   assistantId: z.string().trim().min(1).max(128),
   instanceId: z.string().trim().min(1).max(128)
-});
+}).strict();
+/* eslint-enable no-restricted-syntax */
 
 function bearerToken(request: Request): string {
   const auth = request.headers.get("authorization") ?? "";

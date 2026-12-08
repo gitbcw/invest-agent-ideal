@@ -16,7 +16,7 @@ const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: z.string().min(1).max(128),
   confirmNewPassword: z.string().min(1).max(128)
-});
+}).strict();
 
 export async function POST(request: Request) {
   const session = await getCurrentSession();

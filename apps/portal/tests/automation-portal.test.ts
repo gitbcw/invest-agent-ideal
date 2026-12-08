@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 import { sanitizeAutomationTask, sanitizeAutomationRun } from "../src/lib/automation-api";
 import { normalizeAutomationSchedule } from "../src/components/automation/api";
@@ -229,4 +230,15 @@ test("automation template presets are valid create requests and contain no calle
     assert.equal("projectId" in template.preset, false);
     assert.equal("instanceId" in template.preset, false);
   }
+});
+
+test("设置页推送任务按运行时播种任务的 taskType 后缀识别，四个后缀一一对应", () => {
+  // 运行时预置任务 id 形如 preset_<userId>_<presetId>_<taskType>；运行时模块在导入时
+  // 打开业务库，这里只读源码取字面量。
+  const presets = readFileSync(new URL("../../../src/services/presets.ts", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../src/components/settings/SettingsShell.tsx", import.meta.url), "utf8");
+  const seeded = [...presets.matchAll(/taskType: "([^"]+)"/g)].map((match) => match[1]);
+  const recognized = [...settings.matchAll(/suffix: "([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(seeded.length, 4);
+  assert.deepEqual([...new Set(recognized)].sort(), [...new Set(seeded)].sort());
 });

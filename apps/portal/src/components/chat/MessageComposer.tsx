@@ -416,7 +416,6 @@ function AttachmentChip({ attachment, onRemove }: { attachment: AttachmentView; 
   if (attachment.previewUrl) {
     return (
       <div className="group relative h-20 w-20 overflow-hidden rounded-2xl border border-black/10 bg-[#f7f7f8] shadow-sm">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={attachment.previewUrl} alt={attachment.fileName} className="h-full w-full object-cover" />
         <button
           type="button"

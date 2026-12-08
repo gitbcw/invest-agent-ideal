@@ -152,7 +152,7 @@ function renderAuditItem(item){
   const tech=renderAuditTechExtras(item);
   return '<div class="audit-item"><div class="audit-rail"><div><div class="audit-time">'+esc(when.time)+'</div><div class="audit-date">'+esc(when.date)+'</div></div><div class="audit-status">'+kindBadge(item.kind)+badge(item.status||'-',statusKind)+'</div></div><div class="audit-main"><div class="audit-head"><div class="audit-title"><div class="audit-title-row"><strong>'+esc(auditItemTitle(item))+'</strong><span class="mono">'+esc(item.mode||'-')+'</span></div><div class="audit-summary">'+esc(summary)+'</div></div><div class="audit-meta">'+meta.map((pair)=>'<span title="'+esc(pair[0]+'='+pair[1])+'">'+esc(pair[0]+'='+pair[1])+'</span>').join('')+'</div></div>'+(item.errorMessage?auditSection('错误',item.errorMessage,'audit-error'):'')+visibleBody+tech+renderAuditUsage(item)+renderAuditIds(item)+details+'</div></div>';
 }
-// 卡片新增技术区块：工具调用清单（可折叠）+ 上下文窗口占用条。
+// 非 trace / push_run 的条目只有上下文窗口占用条。
 function renderAuditTechExtras(item){
   if(item.kind!=='trace'&&item.kind!=='push_run')return fmtCtxWindow(item);
   const calls=parseToolCalls(item.toolCalls);

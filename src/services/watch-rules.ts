@@ -6,10 +6,8 @@ import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { getRulePrices, type RulePriceFact } from "./rule-price-facts.js";
 import { computeBOLL, computeKDJ, computeMA, computeMACD, computeRSI, computeWR } from "./indicators.js";
 
-// WP8 曾把非价格规则退役；2026-08-15 ma_cross、2026-08-20 五类技术指标
-// (macd_cross/kdj_cross/rsi_threshold/boll_break/wr_threshold) 经 market-data
-// MCP 复活 (K线由 MCP 提供,服务不再有自有行情 provider)。volume_ratio 与
-// near_plan_level 仍未复活,按摩擦驱动原则等真实需求再动。
+// 非价格规则的技术指标（均线与 macd/kdj/rsi/boll/wr 五类）经 market-data MCP 求值，
+// K 线由 MCP 提供。volume_ratio 与 near_plan_level 已退役，不再求值。
 export type WatchRuleType =
   | "price_cross"
   | "ma_cross"
@@ -48,7 +46,10 @@ export interface WatchRuleRecord {
   instanceId: string;
   stockCode: string;
   stockName: string;
-  ruleType: WatchRuleType;
+  /** `retired` 表示该行是已退役类型的残留：不求值、不可更新，只能列出与删除。 */
+  ruleType: WatchRuleType | "retired";
+  /** 仅 ruleType 为 `retired` 时存在：行里记录的原始类型（params.ruleType 或 indicator_key 原文）。 */
+  retiredRuleType?: string;
   targetScope: WatchRuleTargetScope;
   params: Record<string, unknown>;
   cooldown: Record<string, unknown>;
@@ -359,7 +360,7 @@ export async function createWatchRule(input: CreateWatchRuleInput): Promise<Watc
 
   const now = new Date().toISOString();
   const normalized = validation.normalized;
-  const schedule = scheduleForRule(normalized.ruleType);
+  const schedule = scheduleForRule();
   const severity = severityFromPriority(normalized.notification.priority);
 
   const inserted = await db.insert(alertRules).values({
@@ -396,7 +397,7 @@ export function insertValidatedWatchRule(input: CreateWatchRuleInput, normalized
     normalized.userId, normalized.instanceId, normalized.stockCode, normalized.stockName,
     RULE_TYPE_TO_INDICATOR_KEY[normalized.ruleType], ruleTypeCondition(normalized.ruleType),
     JSON.stringify({ ...normalized.params, ruleType: normalized.ruleType, targetScope: normalized.targetScope, notification: normalized.notification, source: input.source ?? { kind: "service_api" } }),
-    scheduleForRule(normalized.ruleType), JSON.stringify(normalized.cooldown), severityFromPriority(normalized.notification.priority),
+    scheduleForRule(), JSON.stringify(normalized.cooldown), severityFromPriority(normalized.notification.priority),
     WATCH_RULE_RELATION, normalized.enabled ? 1 : 0, now, now,
   );
 }
@@ -429,6 +430,9 @@ export async function validateWatchRuleUpdate(
 ): Promise<WatchRuleUpdateValidation> {
   const existing = await getWatchRuleById(id, userId, instanceId);
   if (!existing) return { ok: false, errors: ["规则不存在"] };
+  if (existing.ruleType === "retired") {
+    return { ok: false, errors: [`规则类型 ${existing.retiredRuleType ?? ""} 已退役，不能更新；如不再需要请删除该规则`], existing };
+  }
 
   if (!UPDATE_INPUT_FIELDS.some((field) => input[field] !== undefined)) {
     return { ok: false, errors: ["没有可更新字段：至少提供 stockName/targetScope/params/cooldown/notification/enabled 之一"], existing };
@@ -495,7 +499,6 @@ export async function validateWatchRule(input: ValidateWatchRuleInput): Promise<
   const instanceId = (input.instanceId ?? DEFAULT_INSTANCE_ID).trim();
   const stockCode = String(input.stockCode ?? "").trim();
   const stockName = String(input.stockName ?? input.stockCode ?? "").trim();
-  // F4: 规范代码验证 —— 必须是纯 6 位数字（不含 sh/sz 前缀）
   if (stockCode && !/^\d{6}$/.test(stockCode)) {
     errors.push("stockCode 必须是 6 位数字代码（如 600519），不带 sh/sz 前缀");
   }
@@ -503,7 +506,7 @@ export async function validateWatchRule(input: ValidateWatchRuleInput): Promise<
   const catalog = ruleType ? getWatchRuleCatalogItem(ruleType) : null;
   const targetScope = normalizeTargetScope(input.targetScope);
   const enabled = input.enabled ?? true;
-  const notification = normalizeNotification(input.notification, undefined, ruleType);
+  const notification = normalizeNotification(input.notification);
   const cooldown = normalizeCooldown(input.cooldown);
 
   if (!stockCode) errors.push("缺少股票代码");
@@ -513,7 +516,6 @@ export async function validateWatchRule(input: ValidateWatchRuleInput): Promise<
 
   const params = input.params ?? {};
   if (catalog) {
-    // WP6: 退役的规则禁止新建 (存量保留,生产零启用无影响;彻底删除留 WP8)
     if (catalog.status === "deprecated") {
       errors.push(`规则 ${catalog.key} 已退役，不再支持新建。后续将通过外部量化选股工具实现。`);
     }
@@ -547,11 +549,7 @@ export async function validateWatchRule(input: ValidateWatchRuleInput): Promise<
       };
 }
 
-/**
- * WP5: 用窄事实 RulePriceFact 判定 price_cross。
- * 产出与旧 quote 路径兼容的 facts 结构 (currentPrice/operator/threshold/sourceProvider/warnings)。
- * 不可用 (usable=false) 时不触发,留下最小诊断。
- */
+/** 用窄事实 RulePriceFact 判定 price_cross；事实不可用时不触发，留下最小诊断。 */
 function evaluatePriceCrossFromFact(rule: WatchRuleRecord, fact: RulePriceFact | null): DryRunWatchRuleResult {
   const operator = String(rule.params.operator);
   const value = Number(rule.params.value);
@@ -662,7 +660,20 @@ function klineMetaFacts(klines: DailyKlines): Record<string, unknown> {
   return { marketTime: klines.fetchedAt, sourceProvider: klines.provider };
 }
 
+export function isActiveWatchRule(rule: WatchRuleRecord): rule is WatchRuleRecord & { ruleType: WatchRuleType } {
+  return rule.ruleType !== "retired";
+}
+
 export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePriceFact | null): Promise<DryRunWatchRuleResult> {
+  if (!isActiveWatchRule(rule)) {
+    return {
+      ok: true,
+      triggered: false,
+      rule,
+      facts: {},
+      reason: `规则类型 ${rule.retiredRuleType ?? "(未知)"} 已退役，不再求值`,
+    };
+  }
   if (rule.ruleType === "price_cross") {
     const fact = priceFact === undefined
       ? (await getRulePrices([rule.stockCode])).get(rule.stockCode) ?? null
@@ -945,7 +956,8 @@ function deserializeWatchRule(row: typeof alertRules.$inferSelect): WatchRuleRec
   const params = parseJson(row.params);
   const cooldown = parseJson(row.dedupePolicy);
   const notification = normalizeNotification(params.notification as Record<string, unknown> | undefined, row.severity);
-  const ruleType = normalizeRuleType(String(params.ruleType ?? row.indicatorKey));
+  const recordedRuleType = String(params.ruleType ?? row.indicatorKey);
+  const ruleType = matchRuleType(recordedRuleType);
   const targetScope = normalizeTargetScope(String(params.targetScope ?? "manual")) ?? "manual";
   const source = parseJsonObject(params.source);
   const cleanParams = { ...params };
@@ -960,7 +972,8 @@ function deserializeWatchRule(row: typeof alertRules.$inferSelect): WatchRuleRec
     instanceId: row.instanceId,
     stockCode: row.stockCode,
     stockName: row.stockName,
-    ruleType,
+    ruleType: ruleType ?? "retired",
+    ...(ruleType ? {} : { retiredRuleType: recordedRuleType }),
     targetScope,
     params: cleanParams,
     cooldown,
@@ -988,12 +1001,12 @@ function parseJsonObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
 }
 
-function normalizeRuleType(value: string): WatchRuleType {
+/** 识别现行规则类型（接受类型名或 indicator_key）；已退役类型（如 volume_ratio、near_plan_level）与无法识别的值返回 null。 */
+function matchRuleType(value: string): WatchRuleType | null {
   for (const [ruleType, indicatorKey] of Object.entries(RULE_TYPE_TO_INDICATOR_KEY)) {
     if (value === indicatorKey || value === ruleType) return ruleType as WatchRuleType;
   }
-  // WP8: volume_ratio/near_plan_level 已退役,反序列化时归一为 price_cross 避免 DB 残留行报错
-  return "price_cross";
+  return null;
 }
 
 function normalizeTargetScope(value?: string | null): WatchRuleTargetScope | null {
@@ -1004,11 +1017,10 @@ function normalizeTargetScope(value?: string | null): WatchRuleTargetScope | nul
 function normalizeNotification(
   value?: { priority?: string; push?: boolean } | Record<string, unknown>,
   fallbackSeverity?: string,
-  fallbackRuleType?: WatchRuleType
 ): { priority: WatchRulePriority; push: boolean } {
   const priority = value?.priority === "P0" || value?.priority === "P1" || value?.priority === "P2"
     ? value.priority
-    : priorityFromSeverity(fallbackSeverity, fallbackRuleType);
+    : priorityFromSeverity(fallbackSeverity);
   return {
     priority,
     push: typeof value?.push === "boolean" ? value.push : true,
@@ -1092,15 +1104,14 @@ function severityFromPriority(priority: WatchRulePriority): "high" | "medium" | 
   return "low";
 }
 
-function priorityFromSeverity(severity?: string, _ruleType?: WatchRuleType): WatchRulePriority {
+function priorityFromSeverity(severity?: string): WatchRulePriority {
   if (severity === "high") return "P0";
   if (severity === "medium") return "P1";
   if (severity === "low") return "P2";
-  // 缺省级别为中等：显式传入的 severity/notification.priority 始终优先。
   return "P1";
 }
 
-function scheduleForRule(_ruleType: WatchRuleType) {
+function scheduleForRule() {
   return "intraday";
 }
 

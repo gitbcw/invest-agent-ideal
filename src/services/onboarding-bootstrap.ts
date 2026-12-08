@@ -1,12 +1,10 @@
 /**
- * 初始化向导的投资者档案落地（2026-10-08 重设计；2026-10-09 owner 裁决修订）：
+ * 初始化向导的投资者档案落地：
  * 风格选择 → 主策略落地（kind=strategy，首个自动成为主策略）。
- * 自述文本（customText）优先于预设风格：直接作为主策略正文（用户自己写的
- * 打法就是他的主策略）。
- * 投资框架不再预置分析方法四件套——分析方法（基本面/技术面/宏观/风控）
- * 属于技能域（系统预置、按需触发注入），框架只承载用户个性化的常驻纪律
- * （从对话中沉淀），初始为空。此前四件套与技能双份常驻是播种设计错误。
- * 幂等：按名称查重跳过，重跑不重复写入。
+ * 自述文本（customText）优先于预设风格：直接作为主策略正文。
+ * 分析方法（基本面/技术面/宏观/风控）属于技能域，不在这里播种；投资框架只承载
+ * 用户个性化的常驻纪律，初始为空。
+ * 已有主策略时跳过，重跑不重复写入。
  */
 import { Buffer } from "node:buffer";
 import { sqlite } from "../db/index.js";
@@ -92,8 +90,6 @@ export interface BootstrapInvestorProfileInput {
 }
 
 export interface BootstrapInvestorProfileResult {
-  /** 2026-10-09 起恒为 0：框架不再预置（分析方法归属技能域），保留字段兼容旧调用方。 */
-  frameworksSeeded: number;
   strategy: { methodId: string; name: string; becamePrimary: boolean } | null;
 }
 
@@ -129,5 +125,5 @@ export async function bootstrapInvestorProfile(input: BootstrapInvestorProfileIn
     }
     strategy = { methodId: method.method_id, name, becamePrimary };
   }
-  return { frameworksSeeded: 0, strategy };
+  return { strategy };
 }

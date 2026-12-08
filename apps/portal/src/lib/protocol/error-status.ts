@@ -64,12 +64,6 @@ export const PORTAL_ERROR_STATUS: Record<PortalErrorCode, number | undefined> = 
   ARTIFACT_EXPIRED: 410,
   ARTIFACT_DELETED: 410,
   ARTIFACT_NOT_DELETABLE: 405,
-  // Delete confirmation: required/expired/conflict are all 409-style client
-  // state problems. We use 409 for conflict and 400 for the missing/expired
-  // token so the modal can route to "re-prepare" vs "cancel".
-  ARTIFACT_DELETE_CONFIRMATION_REQUIRED: 400,
-  ARTIFACT_DELETE_CONFIRMATION_EXPIRED: 400,
-  ARTIFACT_DELETE_CONFLICT: 409,
   AUTOMATION_INVALID_SCOPE: 400,
   AUTOMATION_SCOPE_MISMATCH: 403,
   AUTOMATION_TASK_NOT_FOUND: 404,

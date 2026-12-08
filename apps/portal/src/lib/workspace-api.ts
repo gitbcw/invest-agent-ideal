@@ -5,11 +5,8 @@ import { statusForCode } from "@/lib/protocol/error-status";
 import { sendConnectorRequest } from "@/lib/relay/server";
 
 /**
- * Workspace methods & skills forwarding (T-538).
- *
- * 与 automation-api 同一纪律：浏览器载荷永远不携带 userId/instanceId/
- * projectId——scope 由 runtime connector 从注册 scope 派生；schema 层用
- * strict() 拒绝多余字段（见 lib/workspace-schemas.ts）。
+ * Workspace methods & skills forwarding：scope 由 runtime connector 从注册 scope 派生，
+ * 浏览器载荷不带 scope 字段。
  */
 
 export interface MethodAgentBindingView {

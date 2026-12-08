@@ -197,3 +197,34 @@ test("F4: validateWatchRule accepts clean 6-digit codes", async () => {
   });
   assert.equal(ok.ok, true, "clean 6-digit code should be accepted");
 });
+
+test("rule price facts never throw into the patrol loop: usable is true exactly when a finite positive price exists", async () => {
+  const { getRulePrices } = await import("../src/services/rule-price-facts.js");
+  const facts = [100.5, null, Number.NaN, 0, -1].map((price) => toRulePriceFact("600519", makeQuote({ price }) as never, "test"));
+  for (const fact of facts) {
+    assert.equal(fact.usable, fact.price !== null && Number.isFinite(fact.price) && fact.price > 0);
+    if (!fact.usable) assert.ok(fact.failureCode, "an unusable fact carries a failure code");
+  }
+  assert.deepEqual(facts.map((fact) => fact.usable), [true, false, false, false, false]);
+
+  // The market-data MCP being unconfigured is a degraded fact, not an exception.
+  const names = ["MARKET_DATA_MCP_URL", "MARKET_DATA_MCP_TOKEN"] as const;
+  const saved = names.map((name) => process.env[name]);
+  names.forEach((name) => { delete process.env[name]; });
+  try {
+    const code = `60${String(process.pid).slice(-4).padStart(4, "0")}`;
+    const degraded = await getRulePrices([code, "000001"]);
+    assert.equal(degraded.size, 2);
+    for (const fact of degraded.values()) {
+      assert.equal(fact.usable, false);
+      assert.equal(fact.price, null);
+      assert.equal(fact.asOf, null);
+      assert.equal(fact.failureCode, "MARKET_DATA_MCP_NOT_CONFIGURED");
+    }
+  } finally {
+    names.forEach((name, index) => {
+      if (saved[index] === undefined) delete process.env[name];
+      else process.env[name] = saved[index];
+    });
+  }
+});

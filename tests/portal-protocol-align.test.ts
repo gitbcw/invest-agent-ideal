@@ -52,8 +52,6 @@ test("PORTAL_TYPES and connector TYPES stay aligned (new type on one side must r
     "connector.unregister",
     "conversation.sync",
     "dashboard.snapshot",
-    "artifact.delete.prepare",
-    "artifact.delete.confirm",
   ]);
   for (const value of portalValues) {
     if (portalOnlyAllowed.has(value)) continue;

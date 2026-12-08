@@ -133,7 +133,7 @@ export async function handleQqInboundMessage(input: {
   const { binding, event } = input;
   try {
     if (event.author.id !== binding.userOpenid) {
-      // 专属机器人理论上只有绑定者关注；他人消息忽略并留痕。
+      // 专属机器人只有绑定者会发来消息。
       logger.warn(`QQ 入站消息丢弃：发送者不是绑定者 instance=${binding.instanceId}`);
       return;
     }
@@ -152,7 +152,7 @@ export async function handleQqInboundMessage(input: {
       logger.info(`QQ 入站消息携带附件，暂忽略 instance=${binding.instanceId}`);
     }
 
-    // 入站幂等：平台会重推同一 msg_id；已完成轮次直接跳过。
+    // 平台会重推同一 msg_id。
     const existing = getConversationMessageByIdempotencyKey({
       idempotencyKey: event.id,
       scope: inbound.scope,

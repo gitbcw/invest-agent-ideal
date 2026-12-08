@@ -16,8 +16,7 @@ import { recordFileLifecycleEvent } from "./file-lifecycle-audit.js";
 /**
  * User-initiated artifact deletion. Implements the two-step
  * prepare/confirm flow, the 30-day hidden trash window, and the path-version
- * tombstone rule from
- * `docs/portal-file-retention-and-library-governance-work-package.md` §8.
+ * tombstone rule.
  *
  * Safety invariants enforced here, not in the Portal:
  *  - The browser never submits userId / instanceId / relativePath / trash path.

@@ -9,7 +9,6 @@ import { dirname, join } from "node:path";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
 import { hashPlatformPassword } from "../lib/platform-password.js";
 
-// 确保数据库目录存在
 mkdirSync(dirname(config.db.path), { recursive: true });
 
 export const sqlite: any = new Database(config.db.path);
@@ -18,7 +17,6 @@ sqlite.pragma("foreign_keys = ON");
 
 export const db = drizzle(sqlite, { schema });
 
-// 初始化表
 export function initDb() {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1981,8 +1979,6 @@ function ensureUserAssetFoldersMigration() {
 function ensureGenericAutomationTaskMigration() {
   const migrationKey = "automation_generic_tasks_v1";
   if (hasMigration(migrationKey)) return;
-  // Generic revision columns are additive. Existing CSV/XLSX revisions keep
-  // their legacy source/working fields and remain readable by old callers.
   markMigration(migrationKey);
 }
 
@@ -2361,9 +2357,8 @@ function ensureAgentSpaceTables() {
   markMigration(migrationKey);}
 
 /**
- * T-539：服务拥有的失败告知事实（attention_items）与通知偏好
- * （notification_preferences）。写入只发生在自动化终态钩子；首版不向用户
- * 暴露事项状态机（Portal 只读列表 + resolved 归档展示）。
+ * 失败告知事实与通知偏好。事项由服务拥有、只在自动化终态钩子写入；
+ * 用户侧只读，resolved 归档展示。
  */
 function ensureAttentionAndPreferenceTables() {
   const migrationKey = "attention_items_v1";

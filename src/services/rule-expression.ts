@@ -6,11 +6,8 @@
  *     ||  →  &&  →  == !=  →  < <= > >=  →  + -  →  * / %  →  一元 -!  →  primary
  *   primary: 数字字面量 / 字段引用 / (expr)
  *
- * 严格禁止:
- *   - eval / new Function
- *   - 函数调用语法 ident(...)
- *   - 字符串字面量(避免字符串拼接绕过白名单)
- *   - 不在白名单里的标识符
+ * 只接受数字字面量、标识符与运算符：函数调用语法、字符串字面量（避免字符串拼接绕过白名单）、
+ * 白名单之外的标识符一律拒绝。源码里同样不出现 eval / new Function（ESLint no-eval）。
  *
  * 超时熔断:evaluate 接受 startedAt,若超出 timeoutMs 抛错。
  */
@@ -73,7 +70,6 @@ function tokenize(source: string): Token[] {
   return tokens;
 }
 
-// AST 节点
 type Node =
   | { kind: "num"; value: number }
   | { kind: "ident"; name: string }
@@ -198,7 +194,6 @@ class Parser {
       return { kind: "num", value: parseFloat(t.value) };
     }
     if (t.type === "IDENT") {
-      // 拒绝函数调用语法:ident(...)
       const next = this.peek();
       if (next.type === "LPAREN") {
         throw new RuleExpressionError(
@@ -206,7 +201,7 @@ class Parser {
           t.pos,
         );
       }
-      // 保留字:true / false
+      // true / false 即 1 / 0
       if (t.value === "true") return { kind: "num", value: 1 };
       if (t.value === "false") return { kind: "num", value: 0 };
       return { kind: "ident", name: t.value };
@@ -234,9 +229,6 @@ export function compileExpression(source: string): Node {
   return parser.parseExpr();
 }
 
-/**
- * 求值。whitelist 必须涵盖所有引用的 ident,否则报错。
- */
 export function evaluateExpression(
   ast: Node,
   whitelist: Set<string>,

@@ -1,19 +1,21 @@
 /**
- * MCP 控制面 (T-243 Phase 2)。
+ * MCP 控制面。
  *
- * 职责:把 per-server 的运行时启停覆盖 (mcp_server_overrides) 应用到 McpRegistry。
+ * 职责:per-server 的运行时启停覆盖 (mcp_server_overrides):写入并应用到 McpRegistry。
  *
  * 启停模型 (借鉴 ToolRegistry disable(name, reason) 语义):
- *   - env 是启动时基线 (由 activateIf 规则求值,registerExternalMcpServers 决定是否注册)。
+ *   - env 是启动时基线 (由 activateIf 规则求值,决定 server 是否注册)。
  *   - DB 覆盖是运行时层,优先级高于 env 基线:存在覆盖行时按覆盖值启停,不存在时保持 env 基线。
  *   - 覆盖只作用于"已注册"的 server;未注册的 (env 未激活) 写覆盖无效 (避免凭空启用未配置的 server)。
  *
- * 安全约束:
- *   - 覆盖不得绕过 activation 的注册门:未注册的 server_id 拒绝写覆盖 (返回 false)。
- *   - 覆盖不影响 trustClass / 安全边界 (这些在注册时由 validateRegistration 固化)。
+ * 安全约束:覆盖不得绕过 activation 的注册门,未注册的 server_id 拒绝写覆盖 (返回 false)。
+ *
+ * 会话侧消费:src/mastra/external-mcp.ts 的 listActivatedExternalMcps 按同一模型求值
+ * 有效启停 (env 激活 + 覆盖未禁用),管理接口与 Agent 会话读的是同一份覆盖。
  */
 
 import { sqlite } from "../db/index.js";
+import { logger } from "../lib/logger.js";
 import { getMcpRegistry } from "../mcp/mcp-registry.js";
 
 export type McpServerOverride = {
@@ -46,14 +48,21 @@ export function readAllMcpServerOverrides(): McpServerOverride[] {
 }
 
 /**
- * 写一条覆盖 (upsert) 并立即应用到 registry。
+ * 会话侧读取被覆盖禁用的 server id 集合。
  *
- * 返回值:
- *   - true: 覆盖已写入并应用。
- *   - false: server 未注册 (env 未激活),拒绝写覆盖 —— 启停不能凭空启用未配置的 server。
- *
- * reason 可选,记录启停理由 (审计);为空时存 null。
+ * 表不存在 (进程未建表) 或数据库不可读时返回空集并退回 env 基线:读取失败不能让
+ * 外部 MCP 接入整体失败,也不能被当成"全部禁用"。
  */
+export function readDisabledMcpServerOverrideIds(): Set<string> {
+  try {
+    return new Set(readAllMcpServerOverrides().filter((override) => !override.enabled).map((override) => override.serverId));
+  } catch (error) {
+    logger.warn(`读取 MCP 启停覆盖失败,按 env 基线处理: ${(error as Error).message}`);
+    return new Set();
+  }
+}
+
+/** 写一条覆盖 (upsert) 并立即应用到 registry;server 未注册时不写并返回 false。reason 记录启停理由,为空存 null。 */
 export function applyMcpServerOverride(
   serverId: string,
   enabled: boolean,
@@ -61,7 +70,7 @@ export function applyMcpServerOverride(
 ): boolean {
   const registry = getMcpRegistry();
   const reg = registry.getRegistration(serverId);
-  if (!reg) return false; // 未注册的 server 拒绝覆盖
+  if (!reg) return false;
   const now = new Date().toISOString();
   sqlite
     .prepare(
@@ -86,7 +95,7 @@ export function clearMcpServerOverride(serverId: string): boolean {
 
 /**
  * 启动时把 DB 覆盖应用到 registry 单例。
- * 在 getMcpRegistry() 构造 + registerExternalMcpServers 之后调用一次。
+ * 在 getMcpRegistry() 首次构造之后调用一次。
  * 幂等:每条覆盖只在 server 已注册时生效。
  */
 export function applyMcpServerOverridesOnStartup(): void {

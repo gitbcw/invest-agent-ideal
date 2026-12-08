@@ -159,7 +159,6 @@ export function summaryMetricCards(summary: Record<string, unknown> | null): Met
   if (!summary) return [];
   const cards: MetricCard[] = [];
   const push = (key: string, label: string, value: string, tone: MetricCard["tone"] = "flat", hint?: string) => {
-    // 调用点都先判过存在性；带 "—" 占位的卡片（如胜率无样本）是有意保留的口径说明
     cards.push({ key, label, value, tone, hint });
   };
   const totalReturn = ratioLike(summary.total_return);

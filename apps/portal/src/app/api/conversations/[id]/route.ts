@@ -13,6 +13,7 @@ import { PORTAL_TYPES, type ConversationGetResult } from "@/lib/protocol";
 import { sendConnectorRequest } from "@/lib/relay/server";
 import { syncConversationDetail } from "@/lib/conversation-detail-sync";
 
+// eslint-disable-next-line no-restricted-syntax -- 只校验 URL 查询参数，多余参数不进入任何写入
 const GetSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().optional(),
@@ -132,7 +133,9 @@ const PatchSchema = z.object({
   archived: z.boolean().optional(),
   labelId: z.string().trim().min(1).nullable().optional(),
   position: z.number().int().min(0).optional()
-}).refine((value) => value.title !== undefined || value.pinned !== undefined || value.archived !== undefined || value.labelId !== undefined || value.position !== undefined);
+})
+  .strict()
+  .refine((value) => value.title !== undefined || value.pinned !== undefined || value.archived !== undefined || value.labelId !== undefined || value.position !== undefined);
 
 export async function PATCH(request: Request, { params }: Params) {
   const session = await getCurrentSession();

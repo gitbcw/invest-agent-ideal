@@ -16,7 +16,7 @@ export type WeixinDeliveryResult = {
   reason: WeixinDeliveryReason;
   errorMessage?: string;
   conversationId?: string;
-  /** 本 job 已成功发出的分片数（T-452）：失败返回时 >0 = 部分成功，重试应跳过。 */
+  /** 本 job 已成功发出的分片数：失败返回时 >0 = 部分成功，重试应跳过。 */
   sentChunks?: number;
 };
 
@@ -94,8 +94,7 @@ export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId:
       eq(pushJobs.status, "awaiting_user"),
       lte(pushJobs.expiresAt, now),
     ));
-  // A new inbound message establishes a fresh WeChat conversation. Resume only
-  // messages that still have an explicit, unexpired business validity window.
+  // 新入站消息建立了新的微信会话：只恢复业务有效期未过期的挂起消息。
   const resumed = await db
     .update(pushJobs)
     .set({ status: "retry", nextRetryAt: now, terminalReason: null, updatedAt: now })

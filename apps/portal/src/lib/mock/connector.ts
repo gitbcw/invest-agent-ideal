@@ -11,10 +11,6 @@ import {
   makeError,
   PORTAL_PROTOCOL_VERSION,
   PORTAL_TYPES,
-  type ArtifactDeleteConfirmResult,
-  type ArtifactDeletePrepareResult,
-  type ArtifactLibraryItem,
-  type ArtifactLibraryListResult,
   type AttachmentGetResult,
   type ConnectorHeartbeatPayload,
   type ConnectorRegisterPayload,
@@ -40,8 +36,7 @@ import { MOCK_REVIEW_PRESETS } from "./review-presets";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
-  MOCK_LIBRARY_ITEMS,
-  mockDeleteImpactNotes
+  MOCK_LIBRARY_ITEMS
 } from "./retention-fixtures";
 
 export interface MockConnectorOptions {
@@ -226,9 +221,7 @@ export class MockConnector {
   }
 
   private handleInbound(envelope: PortalEnvelope | PortalResponse) {
-    // 我们发出请求后,relay 回的是 PortalResponse(envelope.requestId + ok)
     if ("ok" in envelope && typeof envelope.ok === "boolean") {
-      // 注册响应、心跳响应,我们当前不打日志
       return;
     }
     const env = envelope as PortalEnvelope;
@@ -244,9 +237,6 @@ export class MockConnector {
         break;
       case PORTAL_TYPES.CONVERSATION_CANCEL:
         this.handleCancel(env);
-        break;
-      case PORTAL_TYPES.ARTIFACT_LIBRARY_LIST:
-        this.handleLibraryList(env);
         break;
       case PORTAL_TYPES.ARTIFACT_GET:
         this.handleArtifactGet(env);
@@ -296,12 +286,6 @@ export class MockConnector {
         // it in the mock so browser acceptance does not leave relay requests
         // pending until shutdown.
         this.sendResponse(PORTAL_TYPES.ARTIFACT_EVENT, env.requestId, {});
-        break;
-      case PORTAL_TYPES.ARTIFACT_DELETE_PREPARE:
-        this.handleDeletePrepare(env);
-        break;
-      case PORTAL_TYPES.ARTIFACT_DELETE_CONFIRM:
-        this.handleDeleteConfirm(env);
         break;
       case PORTAL_TYPES.REVIEW_TABLES_LIST:
         this.sendResponse(env.type, env.requestId, { tables: buildMockReviewTables() });
@@ -435,8 +419,7 @@ export class MockConnector {
       this.pendingChats.delete(req.conversationId);
       if (this.closed || !this.socket || this.socket.readyState !== WebSocket.OPEN) return;
 
-      // 维护 fixture:让本地立刻"看到"这条新消息
-      const now = new Date().toISOString();
+        const now = new Date().toISOString();
       const userMsg: ConversationMessage = {
         messageId: req.userMessageId,
         conversationId: req.conversationId,
@@ -490,8 +473,7 @@ export class MockConnector {
         metadata: chatArtifacts.length > 0 ? { artifacts: chatArtifacts.map((item) => item.descriptor) } : undefined
       };
 
-      // 维护内存 fixture,这样后续 list/get 能看到新会话与消息
-      const existingConv = this.currentFixture.conversations.find(
+        const existingConv = this.currentFixture.conversations.find(
         (c) => c.conversationId === req.conversationId
       );
       if (!existingConv) {
@@ -564,17 +546,8 @@ export class MockConnector {
 
   // ---- File-retention governance handlers (mock) ----
   // The mock mirrors the runtime contract from user-portal-protocol.md so the
-  // Portal can exercise attachment preview, lightbox and delete flows
-  // end-to-end. State is per-connector-instance and resets on restart.
-
-  private deletedArtifactIds = new Set<string>();
-  private deleteTokens = new Map<string, { artifactId: string; path: string; expiresAt: number }>();
-
-  private handleLibraryList(env: PortalEnvelope) {
-    const items = MOCK_LIBRARY_ITEMS.filter((item) => !this.deletedArtifactIds.has(item.artifactId));
-    const result: ArtifactLibraryListResult = { items };
-    this.sendResponse(PORTAL_TYPES.ARTIFACT_LIBRARY_LIST, env.requestId, result);
-  }
+  // Portal can exercise attachment preview and lightbox flows end-to-end.
+  // State is per-connector-instance and resets on restart.
 
   private handleAssetList(env: PortalEnvelope) {
     const payload = env.payload as { source?: unknown; folderId?: unknown };
@@ -713,14 +686,6 @@ export class MockConnector {
 
   private handleArtifactGet(env: PortalEnvelope) {
     const req = env.payload as { artifactId: string };
-    if (this.deletedArtifactIds.has(req.artifactId)) {
-      this.sendErrorResponse(PORTAL_TYPES.ARTIFACT_GET, env.requestId, {
-        code: "ARTIFACT_DELETED",
-        message: "mock: artifact deleted",
-        retryable: false
-      });
-      return;
-    }
     // Artifacts produced by mock chat replies (prompt marker `mock:artifact=`).
     const chatArtifact = this.chatArtifacts.get(req.artifactId);
     if (chatArtifact) {
@@ -795,60 +760,6 @@ export class MockConnector {
       base64: record.base64
     };
     this.sendResponse(PORTAL_TYPES.ATTACHMENT_GET, env.requestId, result);
-  }
-
-  private handleDeletePrepare(env: PortalEnvelope) {
-    const req = env.payload as { artifactId: string };
-    const item = MOCK_LIBRARY_ITEMS.find((i) => i.artifactId === req.artifactId);
-    if (!item || this.deletedArtifactIds.has(req.artifactId)) {
-      this.sendErrorResponse(PORTAL_TYPES.ARTIFACT_DELETE_PREPARE, env.requestId, {
-        code: "ARTIFACT_NOT_DELETABLE",
-        message: "mock: artifact not deletable",
-        retryable: false
-      });
-      return;
-    }
-    const tokenId = `mock_del_${nanoid(12)}`;
-    this.deleteTokens.set(tokenId, {
-      artifactId: req.artifactId,
-      path: item.displayPath,
-      expiresAt: Date.now() + 10 * 60 * 1000
-    });
-    const result: ArtifactDeletePrepareResult = {
-      tokenId,
-      artifactId: item.artifactId,
-      title: item.title,
-      fileName: item.fileName,
-      displayPath: item.displayPath,
-      sizeBytes: item.sizeBytes,
-      category: item.category,
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-      impactNotes: mockDeleteImpactNotes(item.category)
-    };
-    this.sendResponse(PORTAL_TYPES.ARTIFACT_DELETE_PREPARE, env.requestId, result);
-  }
-
-  private handleDeleteConfirm(env: PortalEnvelope) {
-    const req = env.payload as { tokenId: string };
-    const token = this.deleteTokens.get(req.tokenId);
-    if (!token || Date.now() > token.expiresAt) {
-      this.deleteTokens.delete(req.tokenId);
-      this.sendErrorResponse(PORTAL_TYPES.ARTIFACT_DELETE_CONFIRM, env.requestId, {
-        code: "ARTIFACT_DELETE_CONFIRMATION_EXPIRED",
-        message: "mock: token expired or unknown",
-        retryable: false
-      });
-      return;
-    }
-    this.deleteTokens.delete(req.tokenId);
-    this.deletedArtifactIds.add(token.artifactId);
-    const result: ArtifactDeleteConfirmResult = {
-      artifactId: token.artifactId,
-      deletedVersions: 1,
-      trashRelativePath: `.trash/artifacts/mock/${token.artifactId}`,
-      purgeAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-    };
-    this.sendResponse(PORTAL_TYPES.ARTIFACT_DELETE_CONFIRM, env.requestId, result);
   }
 
   private sendResponse<T>(type: string, requestId: string, data: T) {

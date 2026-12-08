@@ -5,8 +5,7 @@ import { rm } from "node:fs/promises";
 import { and, count, desc, eq, gte, inArray, not, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { parse as parseYaml } from "yaml";
-import { renderPlatformPage } from "../admin/platform-page.js";
-import { renderPartnerPlatformPage } from "../admin/partner-platform-page.js";
+import { renderPlatformPage, renderLoginShell } from "../admin/platform-ui/unified-app.js";
 import { buildRunDiagnostic, loadDiagnosticCoverage, parseDiagnosticEntryType } from "../services/run-diagnostic.js";
 import { db, sqlite } from "../db/index.js";
 import {
@@ -33,8 +32,7 @@ import { beijingDayOf } from "../lib/beijing-day.js";
 import { createInvestAgentInstance, deleteInvestAgentInstance, getProjectRuntimeContext, listProjectRuntimeContexts, type AiProjectRuntimeContext } from "../platform/project-registry.js";
 import { WeixinMobileManager } from "../channels/weixin-mobile.js";
 import { config } from "../lib/config.js";
-import { ensureWorkspace, resolveWorkspacePath, workspaceExists } from "../lib/workspace.js";
-import { ACTIVE_BACKEND, planBackend, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
+import { planBackend, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { reviewViewpointBackend } from "../lib/review-viewpoint-backend.js";
 import { listWatchRules } from "../services/watch-rules.js";
@@ -249,13 +247,13 @@ async function loadAuditTimeline(input: { userId?: string; instanceId?: string; 
   if (input.userId) pushConditions.push(eq(pushJobs.userId, input.userId));
   if (input.instanceId) pushConditions.push(eq(pushJobs.instanceId, input.instanceId));
   if (input.sinceIso) pushConditions.push(gte(pushJobs.createdAt, input.sinceIso));
-  // 推送终态失败枚举与 push-queue 一致（failed/dead/expired）；retry/sent/pending 不算异常。
+  // 推送侧只有 failed/dead/expired 算异常。
   if (input.issuesOnly) pushConditions.push(inArray(pushJobs.status, ["failed", "dead", "expired"]));
   const taskConditions = [];
   if (input.userId) taskConditions.push(eq(scheduledTaskRuns.userId, input.userId));
   if (input.instanceId) taskConditions.push(eq(scheduledTaskRuns.instanceId, input.instanceId));
   if (input.sinceIso) taskConditions.push(gte(scheduledTaskRuns.createdAt, input.sinceIso));
-  // 调度运行成功态口径含 success/succeeded/skipped，其余终态视为异常。
+  // 调度运行侧 success/succeeded/skipped 之外都算异常（含仍在执行的 claimed）。
   if (input.issuesOnly) {
     taskConditions.push(sql`${scheduledTaskRuns.status} IS NOT NULL AND ${scheduledTaskRuns.status} NOT IN ('success', 'succeeded', 'skipped')`);
   }
@@ -888,10 +886,7 @@ async function summarizeInstance(project: AiProjectRuntimeContext) {
     displayName: project.ownerUserId,
     status: "unknown",
   };
-  const projectRoot = ACTIVE_BACKEND === "mastra"
-    ? await mastraWorkspaceRegistry.resolve({ userId: project.ownerUserId, projectId: project.projectId, instanceId: project.instanceId })
-    : undefined;
-  const workspacePath = ACTIVE_BACKEND === "mastra" ? undefined : resolveWorkspacePath(project.ownerUserId);
+  const projectRoot = await mastraWorkspaceRegistry.resolve({ userId: project.ownerUserId, projectId: project.projectId, instanceId: project.instanceId });
   return {
     projectId: project.legacyProjectId,
     aiProjectId: project.projectId,
@@ -910,7 +905,7 @@ async function summarizeInstance(project: AiProjectRuntimeContext) {
     workspace: {
       // Project roots are deliberately not disclosed in Platform payloads.
       path: undefined,
-      exists: ACTIVE_BACKEND === "mastra" ? Boolean(projectRoot) : existsSync(workspacePath!),
+      exists: Boolean(projectRoot),
       identity: {
         userId: project.ownerUserId,
         tenantId: project.ownerUserId,
@@ -1042,21 +1037,6 @@ function partnerCustomerLabel(customerKey: string) {
   return "客户 " + customerKey.slice(-6);
 }
 
-function partnerNotificationPreference(workspacePath: string): PartnerNotificationPreference {
-  const filePath = path.join(workspacePath, "config", "notification.yaml");
-  if (!existsSync(filePath)) return "unknown";
-  try {
-    const raw = parseYaml(readFileSync(filePath, "utf8")) as any;
-    const mode = raw?.preference?.mode;
-    if (mode === "active_watch") return "active_watch";
-    if (mode === "evening_summary") return "evening_summary";
-    if (mode === "low_disturbance") return "low_disturbance";
-    return "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
 function partnerOnboardingStatus(input: {
   draftStatus?: string;
   files: Record<string, boolean>;
@@ -1072,9 +1052,7 @@ function partnerOnboardingStatus(input: {
 
 function partnerFailureCategory(status: string | null | undefined, message: string | null | undefined) {
   if (status === "sent") return null;
-  // T-452: 微信错误分类走结构化 code（历史 job 的错误串由 weixinErrorCode
-  // 兜底解析）；context_expired 不再被吞成 session_expired——两者处置语义
-  // 不同（重新扫码 vs 挂起等待用户消息）。
+  // context_expired（挂起等用户消息）与 session_expired（需重新扫码）处置不同，不能合并。
   const weixinCode = weixinErrorCode(message);
   if (weixinCode === "context_expired") return "context_expired";
   if (weixinCode === "session_expired") return "session_expired";
@@ -1104,11 +1082,9 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
   const todayStart = shanghaiDayStartIso(shanghaiDateKey());
   const sevenDaysAgo = shanghaiDayStartIso(shanghaiDateOffset(-7));
   const thirtyDaysAgo = shanghaiDayStartIso(shanghaiDateOffset(-30));
-  const workspacePath = ACTIVE_BACKEND === "mastra" ? undefined : resolveWorkspacePath(project.ownerUserId);
   let mastraPreferences: Record<string, any> | null = null;
   let mastraOnboardingStatus: string | undefined;
-  const files = ACTIVE_BACKEND === "mastra"
-    ? (() => {
+  const files = (() => {
         const scope = [project.ownerUserId, project.projectId, project.instanceId];
         const portfolioProjection = sqlite.prepare("SELECT 1 AS present FROM mastra_portfolio_states WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1").get(...scope) as { present?: number } | undefined;
         const profileProjection = sqlite.prepare("SELECT 1 AS present FROM mastra_project_profiles WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1").get(...scope) as { present?: number } | undefined;
@@ -1131,19 +1107,12 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
           reviewSchedule: Boolean(preferenceProjection),
           notification: Boolean(preferenceProjection),
         };
-      })()
-    : {
-        portfolio: existsSync(path.join(workspacePath!, "config", "portfolio.yaml")),
-        strategy: existsSync(path.join(workspacePath!, "config", "strategy.yaml")),
-        reviewSchedule: existsSync(path.join(workspacePath!, "config", "schedules.yaml")),
-        notification: existsSync(path.join(workspacePath!, "config", "notification.yaml")),
-      };
+      })();
 
   // Counters are aggregated in SQL instead of pulling bounded row pages back
-  // for JS filtering (the old shape fetched 300 traces + 300 messages + 100
-  // push rows per customer on every snapshot). Only the row sets that need
-  // per-row logic keep fetching: today/7d traces (response elapsed series,
-  // success gate, repeat-confirmation detection) stay narrow-columned.
+  // for JS filtering. Only the row sets that need per-row logic keep fetching:
+  // today/7d traces (response elapsed series, success gate, repeat-confirmation
+  // detection) stay narrow-columned.
   const [draftRows, traceAgg, traceDetailRows, messageAgg, pushAgg, latestPush, reviewRows, ruleRows, bindingRows, delivery, weixinState] = await Promise.all([
     db.select({ status: onboardingDrafts.status, updatedAt: onboardingDrafts.updatedAt })
       .from(onboardingDrafts)
@@ -1217,11 +1186,11 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
   ]);
 
   const draftStatus = draftRows[0]?.status;
-  const onboardingStatus = ACTIVE_BACKEND === "mastra" && mastraOnboardingStatus === "completed"
+  const onboardingStatus = mastraOnboardingStatus === "completed"
     ? "completed"
-    : ACTIVE_BACKEND === "mastra" && (mastraOnboardingStatus === "queued" || mastraOnboardingStatus === "committing")
+    : mastraOnboardingStatus === "queued" || mastraOnboardingStatus === "committing"
       ? "committing"
-      : ACTIVE_BACKEND === "mastra" && (mastraOnboardingStatus === "collecting" || mastraOnboardingStatus === "confirmed")
+      : mastraOnboardingStatus === "collecting" || mastraOnboardingStatus === "confirmed"
         ? "drafting"
         : partnerOnboardingStatus({ draftStatus, files });
   const traceToday = traceDetailRows.filter((row) => row.createdAt >= todayStart);
@@ -1271,14 +1240,12 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
     pushAttemptCountToday: Number(pushAgg.pushAttemptCountToday || 0),
     lastPushStatus: latestPush[0]?.status || "none",
     failureCategory,
-    notificationPreference: ACTIVE_BACKEND === "mastra"
-      ? (() => {
-          const mode = mastraPreferences?.notification && typeof mastraPreferences.notification === "object"
-            ? String(mastraPreferences.notification.preference?.mode || mastraPreferences.notification.mode || "")
-            : "";
-          return mode === "active_watch" || mode === "evening_summary" || mode === "low_disturbance" ? mode : "unknown";
-        })()
-      : partnerNotificationPreference(workspacePath!),
+    notificationPreference: (() => {
+      const mode = mastraPreferences?.notification && typeof mastraPreferences.notification === "object"
+        ? String(mastraPreferences.notification.preference?.mode || mastraPreferences.notification.mode || "")
+        : "";
+      return mode === "active_watch" || mode === "evening_summary" || mode === "low_disturbance" ? mode : "unknown";
+    })(),
     enabledRuleCount: Number(ruleRows[0]?.count || 0),
     health,
     portfolioConfigured: files.portfolio,
@@ -1712,14 +1679,14 @@ export function registerPlatformRoutes(app: FastifyInstance) {
           portalPublicUrl: config.portal.publicUrl,
         }));
       }
-      return reply.status(401).type("text/html; charset=utf-8").send(renderPartnerPlatformPage());
+      return reply.status(401).type("text/html; charset=utf-8").send(renderLoginShell());
     }
     const context = await getPlatformAuthContext(request);
     if (context?.authType === "account" && context.role === "partner") {
       return reply.type("text/html; charset=utf-8").send(renderPlatformPage({ role: "partner" }));
     }
     if (context?.authType === "account" && context.role === "owner" && context.mustChangePassword) {
-      return reply.type("text/html; charset=utf-8").send(renderPartnerPlatformPage());
+      return reply.type("text/html; charset=utf-8").send(renderLoginShell());
     }
     if (context?.authType === "account" && context.role === "owner") {
       return reply.type("text/html; charset=utf-8").send(renderPlatformPage({
@@ -1737,7 +1704,7 @@ export function registerPlatformRoutes(app: FastifyInstance) {
         portalPublicUrl: config.portal.publicUrl,
       }));
     }
-    return reply.status(401).type("text/html; charset=utf-8").send(renderPartnerPlatformPage());
+    return reply.status(401).type("text/html; charset=utf-8").send(renderLoginShell());
   });
 
   app.get("/api/platform/instances", safe(async () => {
@@ -1828,14 +1795,19 @@ export function registerPlatformRoutes(app: FastifyInstance) {
   }));
 
   app.get<{ Querystring: { userId?: string; instanceId?: string; days?: string; groupBy?: string } }>("/api/platform/audit/usage", safe(async (request) => {
-    const userId = request.query.userId?.trim();
-    const instanceId = request.query.instanceId?.trim();
     const days = Math.max(1, Math.min(Number(request.query.days || 30), 365));
-    const groupBy =
+    const requestedGroupBy =
       request.query.groupBy === "user" ||
-      request.query.groupBy === "instance"
+      request.query.groupBy === "instance" ||
+      request.query.groupBy === "day"
         ? request.query.groupBy
         : "day";
+    // Partner 只能按客户（实例）看拆分：明文 userId / instanceId 既不回显也不作为筛选条件，
+    // 否则可以拿来探测某个账号或实例是否存在。
+    const isPartner = (request as any).platformAuth?.role === "partner";
+    const userId = isPartner ? undefined : request.query.userId?.trim();
+    const instanceId = isPartner ? undefined : request.query.instanceId?.trim();
+    const groupBy = isPartner && requestedGroupBy === "user" ? "instance" : requestedGroupBy;
     const agentGroupBy: AgentUsageGroupBy = groupBy === "instance" || groupBy === "user" ? groupBy : "day";
     const instances = await listProjectRuntimeContexts({ ownerUserId: userId || undefined });
     const agentUsage = loadAgentUsageSummary({
@@ -1845,10 +1817,7 @@ export function registerPlatformRoutes(app: FastifyInstance) {
       days,
       groupBy: agentGroupBy,
     });
-    // Partner 脱敏：按客户拆分时把明文 instanceId 桶替换为 cus_xxx 标识，
-    // 并隐藏 userId 维度（partner 不应按用户拆分）。保护脱敏边界。
-    const authRole = (request as any).platformAuth?.role;
-    if (authRole === "partner") {
+    if (isPartner) {
       const maskedGroups = (agentUsage.groups || []).map((group: any) => {
         if (agentGroupBy === "instance" && group.bucket) {
           const customerKey = partnerCustomerKey(group.bucket);
@@ -1859,8 +1828,8 @@ export function registerPlatformRoutes(app: FastifyInstance) {
       return {
         ok: true,
         updatedAt: new Date().toISOString(),
-        filters: { userId: "", instanceId: "", days, groupBy: agentGroupBy === "user" ? "instance" : groupBy },
-        agentUsage: { ...agentUsage, groups: maskedGroups },
+        filters: { userId: "", instanceId: "", days, groupBy },
+        agentUsage: { ...agentUsage, filters: { ...agentUsage.filters, userId: "", instanceId: "" }, groups: maskedGroups },
       };
     }
     return {
@@ -1908,8 +1877,7 @@ export function registerPlatformRoutes(app: FastifyInstance) {
     };
   }));
 
-  // T-243: 把 observer 写入的 external_mcp_tool_calls 接通成可见。
-  // 此前该表 src 内零读取 (只写不读);本路由是首个聚合 read API。
+  // 读取 observer 写入的 external_mcp_tool_calls。
   app.get<{ Querystring: { days?: string } }>("/api/platform/mcp-tools/status", safe(async (request) => {
     const summary = readExternalMcpToolCallStats({ days: Number(request.query.days) || undefined });
     return { ok: true, ...summary };

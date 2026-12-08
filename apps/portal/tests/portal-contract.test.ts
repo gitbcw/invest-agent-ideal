@@ -29,13 +29,13 @@ import {
 import { assetConvertToXlsxSchema, assetFolderRenameSchema, assetListQuerySchema, assetUploadSchema } from "../src/lib/asset-schemas";
 import { PORTAL_TYPES } from "../src/lib/protocol";
 import { validatePortalTimeoutRelation } from "../src/lib/config";
+import { generateTemporaryPassword, validatePasswordPolicy } from "../src/lib/auth/passwords";
 import { readSemanticContextFromUrl, semanticContextChatUrl, stripSemanticContextParams } from "../src/lib/semantic-context";
 import { normalizeContextRefs } from "../src/components/chat/types";
 
 test("portal error mapping keeps scope and lifecycle statuses stable", () => {
   assert.equal(statusForCode("ATTACHMENT_NOT_FOUND"), 404);
   assert.equal(statusForCode("ARTIFACT_SCOPE_MISMATCH"), 403);
-  assert.equal(statusForCode("ARTIFACT_DELETE_CONFLICT"), 409);
   assert.equal(statusForCode("CONCURRENT_TASK_LIMIT"), 429);
   assert.equal(statusForCode("UPLOAD_REQUEST_TOO_LARGE"), 413);
   assert.equal(statusForCode("USER_STORAGE_QUOTA_EXCEEDED"), 409);
@@ -585,3 +585,14 @@ function makeMessage(messageId: string, conversationId: string, createdAt: strin
     createdAt
   };
 }
+
+test("generated temporary passwords always satisfy the password policy", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const password = generateTemporaryPassword();
+    assert.equal(password.length, 12);
+    assert.equal(validatePasswordPolicy(password, "owner").ok, true, password);
+    seen.add(password);
+  }
+  assert.ok(seen.size > 190, "临时密码不是常量");
+});

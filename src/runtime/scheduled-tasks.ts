@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { buildAgentPromptContext } from "../runtime/prompt-context-builder.js";
 import { recordAgentTrace } from "../runtime/trace.js";
 import { extractFinalCustomerReply, sanitizeCustomerText, sanitizeWeixinCustomerText } from "../lib/customer-output.js";
 import { logger } from "../lib/logger.js";
 import { sqlite } from "../db/index.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import type { UserContext } from "../lib/user-context.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID } from "../lib/user-context.js";
 import { ACTIVE_BACKEND } from "../lib/data-backend.js";
@@ -14,9 +11,6 @@ import { formatUnknownError } from "../lib/errors.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { periodicReviewBackend } from "../lib/periodic-review-backend.js";
 import {
-  buildDailyReviewContext,
-  buildMonthlyReviewContext,
-  buildWeeklyReviewContext,
   localDateString,
   weekRangeForDate,
   monthRangeForDate,
@@ -32,13 +26,6 @@ import { buildAgentSpaceTurnOptions, isAgentSpaceAssemblyModeEnabled } from "./a
 
 const SCHEDULED_AGENT_TIMEOUT_MS =
   Number(process.env.SCHEDULED_AGENT_TIMEOUT_MS) || 600_000;
-
-
-export function isLegacyReviewOrch(): boolean {
-  // E8: the workspace rollback backend is removed; legacy orchestration is
-  // permanently off.
-  return false;
-}
 
 export interface ScheduledScope {
   userId: string;
@@ -177,7 +164,7 @@ export async function runScheduledReviewTask(
   kind: ScheduledReviewKind,
   correlation?: { runId?: string },
 ): Promise<string | null> {
-  // F1: taskType 驱动最小权限授权 (daily = reads + reviews.save; weekly/monthly = reads only)
+  // taskType 驱动最小权限授权：三类复盘都是 reads + reviews.save（发布是唯一完成路径）。
   const userContext = { ...await buildScheduledUserContext(scope, `${kind}-review`), taskType: `scheduled-${kind}-review` };
 
   if (kind === "daily") {
@@ -193,21 +180,16 @@ export async function runScheduledReviewTask(
 
 /**
  * 日复盘: reviews.save 是唯一完成路径,回读校验四元组 (publicationAt/convId/scheduled/pushBrief)。
- * WP4 新路径不预聚合注入、不禁工具; flag=true 时走旧编排 (buildDailyReviewContext + 禁工具 prompt)。
+ * 不预聚合注入行情上下文、不禁研究工具。
  */
 async function runScheduledDailyReview(userContext: UserContext, runId?: string): Promise<string | null> {
   const publicationStartedAt = Date.now();
-  const legacy = isLegacyReviewOrch();
-  const reviewContext = legacy
-    ? await buildDailyReviewContext({ userId: userContext.userId, instanceId: userContext.instanceId })
-    : null;
-  const reviewDate = reviewContext?.date ?? localDateString();
+  const reviewDate = localDateString();
   userContext.expectedReviewKind = "daily";
   userContext.expectedReviewKey = reviewDate;
 
   const promptContext = await buildAgentPromptContext({
     userText: buildDailyReviewTaskPrompt(),
-    ...(legacy ? { reviewContext, allowReviewPublication: true } : {}),
     userContext,
   });
   await runScheduledAgentTask({
@@ -217,7 +199,6 @@ async function runScheduledDailyReview(userContext: UserContext, runId?: string)
     messageId: randomUUID(),
     mode: "scheduled-daily-review",
     runId,
-    reviewContextSummary: promptContext.reviewContextSummary,
     sandboxTokenId: promptContext.sandboxContext.tokenId,
     sandboxPermissions: promptContext.sandboxContext.permissions,
   });
@@ -244,34 +225,17 @@ async function runScheduledDailyReview(userContext: UserContext, runId?: string)
 }
 
 /**
- * 周复盘: WP4 新路径不预聚合注入 context; flag=true 时走旧编排。
- * F2: 新路径改为受控保存——Agent 调 reviews.save(kind/reportKey)，服务回读校验四元组。
+ * 周/月复盘：受控保存——Agent 调 reviews.save(kind/reportKey)，服务回读校验四元组。
  */
 async function runScheduledPeriodicReview(userContext: UserContext, kind: "weekly" | "monthly", runId?: string): Promise<string | null> {
-  const legacy = isLegacyReviewOrch();
   const reportKey = kind === "weekly"
     ? `${weekRangeForDate().weekStart}_weekly`
     : monthRangeForDate().monthKey;
   userContext.expectedReviewKind = kind;
   userContext.expectedReviewKey = reportKey;
 
-  if (legacy) {
-    if (kind === "weekly") {
-      const context = await buildWeeklyReviewContext({ userId: userContext.userId, instanceId: userContext.instanceId });
-      const content = await runStructuredReviewPrompt(userContext, "weekly", context, undefined, runId);
-      await writeWorkspaceReview(userContext.userId, "weekly", `${context.weekStart}_weekly`, content);
-      return sanitizeWeixinCustomerText(buildScheduledReviewPush("周复盘", content));
-    }
-    const context = await buildMonthlyReviewContext({ userId: userContext.userId, instanceId: userContext.instanceId });
-    const content = await runStructuredReviewPrompt(userContext, "monthly", context, undefined, runId);
-    await writeWorkspaceReview(userContext.userId, "monthly", context.monthKey, content);
-    return sanitizeWeixinCustomerText(buildScheduledReviewPush("月复盘", content));
-  }
-
-  // F2 新路径: 受控保存。prompt 要求 Agent 调 reviews.save(kind/reportKey)，
-  // 服务回读 periodicReviewBackend 校验四元组（publicationAt/convId/scheduled/pushBrief）。
   const publicationStartedAt = Date.now();
-  await runStructuredReviewPrompt(userContext, kind, null, reportKey, runId);
+  await runStructuredReviewPrompt(userContext, kind, reportKey, runId);
   const published = await periodicReviewBackend.get(userContext.userId, userContext.instanceId!, kind, reportKey);
   const publishedAt = published?.generatedAt ? Date.parse(published.generatedAt) : Number.NaN;
   const publication = published?.data && typeof published.data === "object"
@@ -321,8 +285,7 @@ async function buildScheduledUserContext(scope: ScheduledScope, taskName: string
 async function runStructuredReviewPrompt(
   userContext: UserContext,
   kind: "weekly" | "monthly",
-  context: unknown,
-  reportKey?: string,
+  reportKey: string,
   runId?: string,
 ) {
   const label = kind === "weekly" ? "周复盘" : "月复盘";
@@ -334,28 +297,22 @@ async function runStructuredReviewPrompt(
     "数据来源只写可读来源摘要，禁止展示原始 URL、endpoint 或接口路径；完整来源链接只保存在网页/Markdown artifact/Audit。",
     "必须区分事实、推断、行动建议、后续验证点；不要承诺收益；数据不足要明确说明。",
   ];
-  // WP4: 新路径 (context=null) 不注入预聚合数据,开放研究交还 Mastra runtime
-  if (context) {
-    promptLines.push(`复盘上下文 JSON：${JSON.stringify(context)}`);
-  }
-  // F2: reviews.save 是唯一完成路径（受控保存）
-  if (reportKey) {
+  // reviews.save 是唯一完成路径（受控保存）。
+  promptLines.push(
+    `发布是本任务唯一完成路径：完成研究后必须调用 reviews.save，kind 传 "${kind}"，reportKey 传 "${reportKey}"，content 放完整 Markdown，pushBrief 放独立的微信简报。`,
+    "pushBrief 会直接作为微信消息发送给用户，必须使用适合微信阅读且可由微信渲染的简洁 Markdown；使用 `**重点**` 和清晰分段，并按内容需要使用列表或短标题，不要写成无格式的连续纯文本。",
+  );
+  if (kind === "weekly") {
     promptLines.push(
-      `发布是本任务唯一完成路径：完成研究后必须调用 reviews.save，kind 传 "${kind}"，reportKey 传 "${reportKey}"，content 放完整 Markdown，pushBrief 放独立的微信简报。`,
-      "pushBrief 会直接作为微信消息发送给用户，必须使用适合微信阅读且可由微信渲染的简洁 Markdown；使用 `**重点**` 和清晰分段，并按内容需要使用列表或短标题，不要写成无格式的连续纯文本。",
-    );
-    if (kind === "weekly") {
-      promptLines.push(
-        "报告必须包含「策略进化建议」区块：基于本周复盘与观点回测，给出对主策略规则的具体调整建议（每条建议含理由与失效信号）；无建议也要明确说明。",
-      );
-    }
-    // 报告格式偏好（owner 2026-10-12）：注入当前格式偏好行引导模型生成
-    //（html 时要求 htmlReport；prompt 层指令，无服务端契约强制）
-    promptLines.push(describeReviewReportFormat(await readReviewReportFormat(userContext.userId, userContext.instanceId, kind, userContext.projectId)));
-    promptLines.push(
-      "若 reviews.save 未成功，停止，不得输出任何面向用户的复盘内容。仅在 reviews.save 返回成功后，才可给出最终回复，且最终回复必须逐字使用该次成功保存的 pushBrief。",
+      "报告必须包含「策略进化建议」区块：基于本周复盘与观点回测，给出对主策略规则的具体调整建议（每条建议含理由与失效信号）；无建议也要明确说明。",
     );
   }
+  // 报告格式偏好（owner 2026-10-12）：注入当前格式偏好行引导模型生成
+  //（html 时要求 htmlReport；prompt 层指令，无服务端契约强制）
+  promptLines.push(describeReviewReportFormat(await readReviewReportFormat(userContext.userId, userContext.instanceId, kind, userContext.projectId)));
+  promptLines.push(
+    "若 reviews.save 未成功，停止，不得输出任何面向用户的复盘内容。仅在 reviews.save 返回成功后，才可给出最终回复，且最终回复必须逐字使用该次成功保存的 pushBrief。",
+  );
   const promptContext = await buildAgentPromptContext({
     userText: promptLines.join("\n"),
     userContext,
@@ -379,7 +336,6 @@ interface ScheduledAgentTaskInput {
   conversationId: string;
   messageId: string;
   mode: string;
-  reviewContextSummary?: Record<string, unknown>;
   sandboxTokenId?: string;
   sandboxPermissions?: string[];
   runId?: string;
@@ -478,7 +434,6 @@ async function runScheduledAgentTask(input: ScheduledAgentTaskInput) {
         replyTextRaw: reply,
         replyTextSanitized: sanitizeCustomerText(reply),
         mode: input.mode,
-        reviewContextSummary: input.reviewContextSummary,
         status: "success",
         elapsedMs: Date.now() - startedAt,
         firstTokenMs: mastraResult.firstTokenMs,
@@ -564,18 +519,5 @@ export function sanitizeScheduledReply(reply: string) {
   if (/^NO_PUSH[。.!！\s]*$/i.test(cleaned)) return "NO_PUSH";
   if (/NO_PUSH[。.!！\s]*$/i.test(cleaned) && !/^#{1,3}\s/m.test(cleaned)) return "NO_PUSH";
   if (/^(当前无提醒|暂无提醒|无提醒|无需推送|没有需要推送)/.test(cleaned)) return "NO_PUSH";
-  return cleaned;
-}
-
-async function writeWorkspaceReview(userId: string, kind: "weekly" | "monthly", key: string, content: string) {
-  const wsRoot = resolveWorkspacePath(userId);
-  const dir = join(wsRoot, "reports", kind);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, `${key}.md`), content, "utf-8");
-}
-
-export function buildScheduledReviewPush(label: string, content: string) {
-  const cleaned = content.trim();
-  if (!cleaned) return `【${label}已生成】\n完整内容已保存到复盘记录。`;
   return cleaned;
 }

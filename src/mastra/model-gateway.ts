@@ -5,10 +5,8 @@
  * resolve a real language model instance instead of a bare config object:
  * Mastra's OpenAICompatibleConfig only consumes id/url/apiKey/headers and its
  * model router rebuilds the provider without any custom `fetch`, so transport
- * guards attached to a config object never execute (T-600 production proof:
- * 0fce96a shipped a config-level guard and the reasoning_content 400s kept
- * recurring on 10-22/10-23). Instances with `specificationVersion` are adopted
- * by Mastra as-is, guard included.
+ * guards attached to a config object never execute. Instances with
+ * `specificationVersion` are adopted by Mastra as-is, guard included.
  */
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -90,10 +88,6 @@ export function createModelGateway(options: ModelGatewayOptions = {}): MastraMod
       const modelName = model.trim();
       if (!modelName) throw new Error("MASTRA_MODEL_CONFIG_INVALID: model must not be empty");
       const descriptor: MastraModelConfig = { id: `${provider}/${modelName}`, url: baseUrl, apiKey };
-      // T-600 治本（2026-10-24）：DeepSeek 的 reasoning_content wire 契约必须在
-      // 真实 transport 上强制——挂在配置对象上的 fetch 会被 Mastra model router
-      // 丢弃（0fce96a 的生产实证），所以这里直接构造带守卫的模型实例。无 baseUrl
-      // （未配置网关）时退回纯描述符，保持原解析语义。
       if (baseUrl && modelName.toLowerCase().includes("deepseek")) {
         const chatModel = createOpenAICompatible({
           name: provider,

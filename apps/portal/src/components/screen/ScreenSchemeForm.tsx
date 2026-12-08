@@ -127,7 +127,6 @@ export function ScreenSchemeForm({ task, mode, onSaved, onCancel }: { task: Auto
   // 提交先预检：建一个临时任务跑一次，让助手整理条件并判断能否运行；结果给用户确认后才建真正的方案。
   async function submit(event: FormEvent) {
     event.preventDefault();
-    // 方案名可以不填：默认用所选策略的名字。
     const finalParams = { ...params, title: params.title.trim() || pickedStrategy?.name || DEFAULT_SCREEN_PARAMS.title };
     if (!creating) {
       await saveScheme(finalParams);

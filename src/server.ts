@@ -21,7 +21,6 @@ import { qqGatewayManager } from "./channels/qq-gateway.js";
 import { ensureBuiltInAiProjects } from "./platform/project-registry.js";
 import { DEFAULT_PROJECT_ID, instanceIdFromRequest, userIdFromRequest } from "./lib/user-context.js";
 import { ensureDefaultProjectForUser } from "./platform/project-registry.js";
-import { ACTIVE_BACKEND } from "./lib/data-backend.js";
 import { db } from "./db/index.js";
 import { agentTraces, pushJobs, scheduledTaskRuns } from "./db/schema.js";
 import { and, desc, eq } from "drizzle-orm";
@@ -168,7 +167,6 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     return job.id;
   });
 
-  // 健康检查
   app.get("/health", async () => {
     return {
       status: "ok",
@@ -176,37 +174,18 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     };
   });
 
-  // 旧微信管理页重定向到 Platform 实例入口(Dashboard 退役前过渡兼容)
+  // 旧入口，301 到 Platform 实例入口。
   app.get("/admin/weixin", async (_request, reply) => {
     reply.statusCode = 301;
     return reply.redirect("/platform#instances");
   });
 
-  // Dashboard 已退役,旧入口 301 到 Platform;兼容期结束后移除该路由
+  // 旧入口，301 到 Platform。
   app.get("/dashboard", async (_request, reply) => {
     reply.statusCode = 301;
     return reply.redirect("/platform");
   });
 
-  app.post("/api/alerts/mock-and-push", async () => {
-    const text = [
-      "⏰ 行情提醒",
-      "",
-      "【测试】",
-      "  测试标的(000000) 触发模拟提醒，现价 10.00",
-      "  与昨晚预案关系: 测试消息，不写入真实提醒记录",
-      "  风险提示: 该消息仅用于验证提醒推送链路",
-    ].join("\n");
-    const pushed = await weixinMobileManager.pushText(text);
-    return {
-      ok: pushed,
-      pushed,
-      text,
-      state: weixinMobileManager.getState(),
-    };
-  });
-
-  // Agent discovery information.
   app.get("/.well-known/agent.json", async () => ({
     agent_id: agent.agentId,
     name: agent.agentName,
@@ -226,10 +205,7 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     }
   );
 
-  // O1 onboarding wizard completion: silently apply the default usage mode for
-  // scopes that own no typed scheduled tasks, and return the notify copy the
-  // Portal wizard shows in step 4.
-  // 用户侧微信绑定（2026-10-09 重做：接实例微信管理器的真实扫码通道）。
+  // 用户侧微信绑定：接实例微信管理器的真实扫码通道。
   // 绑定 = startLogin 生成的动态二维码被该用户的微信扫下：凭据落盘到实例
   // 专属 stateDir，监听自动启动，扫码微信即该实例的通道对端。
   const wechatBindingManager = async (query: { instanceId?: string; userId?: string }) => {
@@ -337,7 +313,7 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
   );
 
   app.post<{ Body: {
-      userId?: string; projectId?: string; instanceId?: string; strategyPackId?: string;
+      userId?: string; projectId?: string; instanceId?: string;
       style?: "trend" | "value" | "balanced" | "skip"; customText?: string; portfolioText?: string;
       notify?: {
         dailyReview?: { enabled: boolean; time?: string };
@@ -348,9 +324,8 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     } }>(
     "/api/onboarding/wizard/complete",
     async (request, reply) => {
-      const { userId: rawUserId, projectId, instanceId, strategyPackId, style, customText, notify, portfolioText } = request.body ?? {};
-      // username != runtime userId 的部署（镜像 mirror-* 登录名）按 instanceId
-      // 反查 owner，避免写错 scope（2026-10-08）。
+      const { userId: rawUserId, projectId, instanceId, style, customText, notify, portfolioText } = request.body ?? {};
+      // username != runtime userId 的部署按 instanceId 反查 owner，避免写错 scope。
       let userId = rawUserId?.trim() || "";
       if (!userId && instanceId?.trim()) {
         const row = sqlite.prepare("SELECT owner_user_id AS ownerId FROM ai_instances WHERE id=?").get(instanceId.trim()) as { ownerId?: string } | undefined;
@@ -377,20 +352,16 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
           portfolioDraft = { parsed: holdings.length };
         }
       }
-      // 2026-10-08 重设计：风格 → 两层模型（投资框架播种 + 主策略）；旧
-      // strategyPackId 仍兼容（映射到 style）。
-      const effectiveStyle = style ?? (strategyPackId === "strategy-trend-following" ? "trend" : strategyPackId === "strategy-value-reversion" ? "value" : undefined);
+      // 风格 → 两层模型（投资框架播种 + 主策略）。
       const { bootstrapInvestorProfile } = await import("./services/onboarding-bootstrap.js");
       const profile = await bootstrapInvestorProfile({
         scope,
-        ...(effectiveStyle ? { style: effectiveStyle } : {}),
+        ...(style ? { style } : {}),
         ...(customText ? { customText } : {}),
       });
       const { ensureDefaultUsageMode } = await import("./services/presets.js");
       const applied = await ensureDefaultUsageMode(scope);
-      // 第三屏「推送与提醒」落地（2026-10-09）：对照系统真实推送任务逐项
-      // 应用勾选与时间；任务由 preset 创建（active），未勾选项停用，时间
-      // 变更走任务修订服务（保留 revision 链）。
+      // 逐项应用勾选与时间：未勾选项停用，时间变更走任务修订（保留 revision 链）。
       const { updateAutomationTask, pauseAutomationTask, activateAutomationTask } = await import("./services/automation-tasks.js");
       const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
       const appliedNotify: string[] = [];
@@ -418,8 +389,7 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
             schedule.time = choice.time;
           }
           await updateAutomationTask({ ...scope, taskId, schedule: schedule as never });
-          // schedule 修订会把任务重置为 paused（等确认语义）——向导场景用户
-          // 已在勾选框上明确选择，直接激活。
+          // schedule 修订会把任务重置为 paused；向导里用户已明确选择，直接激活。
           await activateAutomationTask({ ...scope, taskId });
         };
         if (notify.dailyReview) await adjust("scheduled-daily-review", notify.dailyReview, "time");
@@ -428,8 +398,6 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
         if (notify.monthlyReview) await adjust("scheduled-monthly-review", notify.monthlyReview, "time");
       }
       const parts: string[] = [];
-      // 2026-10-09：框架不再预置分析方法（与技能重复且双份常驻烧 token），
-      // 向导完成语不再播报框架件数。
       if (profile.strategy) parts.push(profile.strategy.becamePrimary ? `已把「${profile.strategy.name}」设为你的主策略（每轮生效）` : `已保存「${profile.strategy.name}」`);
       if (applied) {
         parts.push("已按你的勾选配置推送：复盘与盯盘会在对应时间主动推给你（微信未绑定时先在对话里看），随时可以在任务页调整");
@@ -448,22 +416,18 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     },
   );
 
-  // Simple local chat endpoint.
-  app.post<{ Body: { message: string; userId?: string; workspacePath?: string; channel?: "weixin-mobile" | "api" } }>(
+  app.post<{ Body: { message: string; userId?: string; channel?: "weixin-mobile" | "api" } }>(
     "/api/chat",
     async (request, reply) => {
-      const { message, userId, workspacePath, channel } = request.body;
+      const { message, userId, channel } = request.body;
       if (!message) {
         return reply.status(400).send({ error: "message is required" });
       }
       const normalizedChannel: "weixin-mobile" | "api" = channel === "weixin-mobile" ? "weixin-mobile" : "api";
 
-      let resolvedWorkspacePath: string | undefined;
       let projectId = DEFAULT_PROJECT_ID;
       let instanceId: string | undefined;
-      if (ACTIVE_BACKEND === "mastra" && userId) {
-        // A request-provided workspacePath must never select a Mastra project
-        // root. Bootstrap resolves the authenticated user's service-owned scope.
+      if (userId) {
         const project = await ensureDefaultProjectForUser(userId);
         projectId = project.projectId;
         instanceId = project.instanceId;
@@ -474,12 +438,11 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
         from: userId || "test",
         timestamp: Date.now(),
         content: { type: "text", text: message },
-        ...(userId || resolvedWorkspacePath || normalizedChannel
+        ...(userId || normalizedChannel
           ? {
               context: {
                 userId: userId || "test",
                 ...(instanceId ? { projectId, instanceId } : {}),
-                ...(resolvedWorkspacePath ? { workspacePath: resolvedWorkspacePath } : {}),
                 ...(normalizedChannel ? { channel: normalizedChannel } : {}),
               },
             }
@@ -546,23 +509,6 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
       };
     }
   );
-
-  // 手动触发巡检（测试用）
-  app.post<{ Body: { userId?: string; instanceId?: string } }>("/api/alerts/check", async (request) => {
-    const userId = userIdFromRequest(request);
-    const instanceId = instanceIdFromRequest(request, userId);
-    const { runAlertCheck, formatAlerts } = await import(
-      "./scheduler/alert-check.js"
-    );
-    const items = await runAlertCheck({ userId, instanceId });
-    return {
-      userId,
-      instanceId,
-      count: items.length,
-      alerts: items,
-      text: items.length > 0 ? formatAlerts(items) : "当前无提醒",
-    };
-  });
 
   app.post<{ Body: { userId?: string; instanceId?: string } }>("/api/alerts/check-and-push", async (request) => {
     const userId = userIdFromRequest(request);

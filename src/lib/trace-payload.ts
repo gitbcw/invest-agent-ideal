@@ -1,10 +1,6 @@
 import { redactSensitiveText } from "./customer-output.js";
 
-/**
- * T-459 TRACE 载荷落盘的截断策略：自动化 run 的工具输入/输出选择性持久化，
- * 单载荷上限 32KB；超限时保留头 75% + 尾 25% 与总量标记，绝不静默丢弃后
- * 声称已落盘（反作弊条款）。
- */
+/** 自动化 run 的工具输入/输出截断策略：超限时保留头尾并标记 truncated 与总量，不静默丢弃后声称已落盘。 */
 export const TRACE_PAYLOAD_MAX_CHARS = 32_768;
 
 export type TracePayloadText = {

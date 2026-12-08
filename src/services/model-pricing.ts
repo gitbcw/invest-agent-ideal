@@ -1,38 +1,29 @@
 /**
- * Per-model pricing registry (E10 / D24, cost-statistics-design.md).
+ * Per-model pricing registry (cost-statistics-design.md).
  *
- * Prices are product configuration data (D9): versioned in Git, changed by
- * commit. Costs are computed at trace-write time so historical rows keep the
- * price they were billed at; re-pricing is an explicit backfill decision.
+ * Prices are product configuration data: versioned in Git, changed by commit.
+ * Costs are computed at trace-write time so historical rows keep the price they
+ * were billed at; re-pricing is an explicit backfill decision.
  *
- * 2026-08-16 重述（用户裁决）：计价币种改为人民币（CNY）。国产模型按官方
- * 人民币牌价；GPT 系列按 OpenAI 官方美元价 × 记账汇率换算。换内核
- * （Mastra）之前的历史成本数据已归档清空，全部 trace 按本表重算。
+ * 计价币种为人民币（CNY）。国产模型按官方人民币牌价；GPT 系列按 OpenAI 官方美元价
+ * 经中转折算（GATEWAY_USD_RELAY_RATE）记账。
  *
  * Rate units: price per one million tokens, CNY (元).
  *
- * Sources (2026-08-16 检索):
- *   - OpenAI pricing: gpt-5.6-sol $5/$30, terra $2/$12, luna $0.2/$1.2
- *   - DeepSeek API 官方: v4-flash 输入1元(缓存命中0.02元)/输出2元;
- *     v4-pro 输入3元(缓存命中0.025元)/输出6元（2026-08-17 起峰谷价未采用，
- *     按当前单一价记账）; v4-flash-vision-exp 2026-08-21 上线即峰谷价，
- *     与 v4-flash 同牌价：输入峰3/闲1.5、输出峰9/闲4.5（检索 2026-08-21）
- *   - DeepSeek 4.1（检索 2026-09-10）：V4.1-Flash 以新 ID deepseek-flash 上线
- *     （全模态），输入峰2/闲1、输出峰8/闲4、缓存命中峰0.04/闲0.02，峰谷窗口
- *     为「工作日」9-12 / 14-18 点；旧 ID v4-flash/vision-exp 上游已改路由 4.1
- *     并按 4.1 价计费，v4-pro 2026-09-14 12:00 起同样改路由。同日二次裁决
- *     （owner）：统一合并——注册表只保留 deepseek-flash 一个条目，旧 ID 经
- *     MODEL_ALIASES 并轨计价（与上游对旧名的现行实收一致）；历史 trace
- *     金额以写入时落库为准，仅未来重算按并轨价（4.1 生效前日期走 tier
- *     占位=空闲价）。
- *   - 火山方舟: Doubao-Seed-2.1-turbo 官方牌价（检索 2026-09-02）输入3元/输出15元/
- *     缓存命中0.6元；lite 未获官方精确牌价前按主力档 6/30 保守上界占位
- *   - 记账汇率 USD→CNY = 6.75（2026-08-16 中间价 6.7878 / 市场价 6.74 区间取整）
+ * Sources:
+ *   - OpenAI pricing: gpt-5.6-sol $5/$30, terra $2.5/$15, luna $0.2/$1.2
+ *   - DeepSeek API 官方: deepseek-flash 输入峰2/闲1、输出峰8/闲4、缓存命中峰0.04/闲0.02，
+ *     峰谷窗口为「工作日」9-12 / 14-18 点；旧 ID 经 MODEL_ALIASES 并轨计价
+ *   - 阿里云百炼（北京区域）: qwen3.7-flash 输入0.6/输出2.4；qwen3.8-flash
+ *     输入 0.8 / 输出 2.7 / 缓存命中 0.1
+ *   - glm-5.3-flash：按 glm-5.3 牌价（输入 8 / 输出 28 / 缓存命中 2）的 1/10
+ *   - 火山方舟: Doubao-Seed-2.1-turbo 输入3元/输出15元/缓存命中0.6元；
+ *     lite 未获官方精确牌价前按 6/30 保守上界占位
  *
  * Conventions (provider-aligned defaults):
  *   - thought tokens are generated tokens -> priced at the output rate
  *   - cached reads -> 10% of the input rate unless the provider publishes one
- *   - cached writes -> v1 records tokens but prices at 0 (registry slot kept)
+ *   - cached writes -> records tokens but prices at 0 (registry slot kept)
  */
 
 export interface ModelPriceTier {
@@ -103,7 +94,6 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     // DeepSeek V4.1-Flash（2026-09-10 上线，官方新 ID，全模态文本+图片）。
     // 官方峰谷窗口为「工作日」9-12 / 14-18（weekdaysOnly），周末恒空闲价。
     // 发布即峰谷价、无旧单一价适用期，tier 按空闲价占位（生效期后仅走 timeTiered）。
-    // 同日二次裁决（owner）：统一合并，此为注册表内唯一的 DeepSeek 条目，
     // 旧 v4 系列 ID 经 MODEL_ALIASES 并轨到此计价。
     model: "deepseek-flash", currency: "CNY",
     tier: { input: 1, output: 4, cacheRead: 0.02 },

@@ -16,7 +16,7 @@ const FeedbackSchema = z.object({
   rating: z.union([z.literal("like"), z.literal("dislike"), z.null()]),
   // 点踩弹窗文字反馈（owner 2026-08-28）：缺省 = 不动；null/空 = 清除；否则覆盖。
   comment: z.string().max(500).nullish()
-});
+}).strict();
 
 type Params = { params: { id: string } };
 

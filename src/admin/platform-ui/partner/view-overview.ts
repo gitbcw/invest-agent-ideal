@@ -1,7 +1,6 @@
 // Partner 视图：经营总览。
 // 数据源：GET /api/platform/partner/overview
-// 现状对等：4 统计卡 + 今日经营信号（6 项）+ 需要关注异常列表 + 「不含投资明细」声明。
-// 增强（设计方案 §5.2）：异常区排序条（按 affectedCustomers 排序的可视化条）。
+// 异常区按 affectedCustomers 排序；只含运营状态，不含投资明细。
 
 // 视图 DOM 骨架（服务端拼装，客户端填充 #partner-overview）。
 export const OVERVIEW_HTML = `

@@ -4,11 +4,6 @@
  *   - src/mastra/tools/registry.ts：Mastra in-process agent 工具面（精选子集）
  *   - src/mcp/invest-agent-service-tools.ts：MCP stdio server（全集减 spreadsheet 桥接对）
  * 任何工具参数/描述/枚举改动只改这里；两轨暴露面由各自的 id 过滤决定。
- * 2026-09-01 收敛裁决（T-451）：共有工具 description/annotations 以 MCP 版为
- * 基准、assets.version.* 与 spreadsheet 工作流文案/schema 以 Mastra 版为基准
- * （stage/filePath 超集）、confirmations.request 与 artifacts.publish 取 MCP
- * 新语义、automation 调度常量含 monthly/monthlyDay/windows（Mastra 版）、
- * 写工具 readOnlyHint=false、research.news_search openWorldHint=true。
  */
 
 import { z } from "zod/v4";

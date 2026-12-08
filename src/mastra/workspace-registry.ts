@@ -56,8 +56,7 @@ export class MastraWorkspaceRegistry {
 
   /**
    * Create the minimal, non-legacy project skeleton below the dedicated root.
-   * There is no source Workspace copy in this operation: importing user files
-   * remains a later snapshot-only migration phase.
+   * No source Workspace is copied in this operation.
    */
   async bootstrap(scopeInput: MastraWorkspaceScope): Promise<RegisteredMastraProject> {
     const scope = normalizeScope(scopeInput);
@@ -232,7 +231,7 @@ export function workspaceToolPolicy(scope: MastraWorkspaceScope, options: { file
     mastra_workspace_list_files: { enabled: true },
     mastra_workspace_grep: { enabled: true },
     mastra_workspace_search: { enabled: true },
-    // Per docs/mastra-workspace-exit-mapping.md §8.1: ordinary writes are
+    // Ordinary writes are
     // audited (hooks below) + read-before-write; conversational confirmation
     // is the product-level gate for user assets. Tool-level approval has no
     // interactive surface in the runtime and would suspend writes forever

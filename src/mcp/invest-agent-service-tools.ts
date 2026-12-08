@@ -23,9 +23,7 @@ const allowedTools = new Set(
     .filter(Boolean)
 );
 
-// spreadsheet 桥接对服务 Mastra 面的 workbook 工作流（assets.version.read
-// stage → spreadsheet.transform → assets.version.commit），不属于外部 MCP
-// 通道的工具面；排除以保持 MCP 暴露集合与收敛前一致（T-451）。
+// spreadsheet 桥接对只服务 Mastra 面的 workbook 工作流，不属于外部 MCP 的工具面。
 const MCP_EXCLUDED_TOOLS = new Set(["spreadsheet.create", "spreadsheet.transform"]);
 
 async function main() {
@@ -35,9 +33,6 @@ async function main() {
     name: "invest-agent-service-tools",
     version: "1.0.0",
   });
-
-  // market_watch.snapshot 已摘除（2026-08-28）：WP7 起快照写入冻结，读取只会
-  // 返回 2026-07-31 前的历史行；实时行情走外部 market-data MCP。
 
   for (const spec of ALL_SERVICE_TOOL_SPECS) {
     if (MCP_EXCLUDED_TOOLS.has(spec.id)) continue;

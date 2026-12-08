@@ -22,6 +22,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { validateAcknowledgement } from "./indicator-acknowledgement.js";
 import {
   compileExpression,
   evaluateExpression,
@@ -59,6 +60,8 @@ export interface CompositeIndicatorConfig {
   schedule?: CompositeSchedule;
   user_acknowledged: boolean;
   acknowledged_at?: string;
+  /** 告知协议的签署渠道；experimental 指标求值前必须与 acknowledged_at 一并提供。 */
+  acknowledged_via?: string;
 }
 
 export interface CompositeIndicatorContext {
@@ -161,6 +164,8 @@ export function parseCompositeYaml(text: string): CompositeIndicatorConfig[] {
       current.user_acknowledged = strippedValue(trimmed.slice("user_acknowledged:".length)) === "true";
     } else if (indent === 2 && trimmed.startsWith("acknowledged_at:")) {
       current.acknowledged_at = strippedValue(trimmed.slice("acknowledged_at:".length));
+    } else if (indent === 2 && trimmed.startsWith("acknowledged_via:")) {
+      current.acknowledged_via = strippedValue(trimmed.slice("acknowledged_via:".length));
     } else if (indent === 2 && trimmed === "inputs:") {
       inInputs = true;
       inThresholds = false;
@@ -286,6 +291,9 @@ export class CompositeIndicatorEngine {
   /**
    * 对单条规则求值。
    *
+   * 告知门禁在求值入口强制：experimental 指标未签告知协议（或签署记录不完整）
+   * 直接拒绝求值并抛 CompositeIndicatorError，不会以"未触发"或带备注的结果放行。
+   *
    * 返回 { triggered, score?, notes }。
    * triggered 由 combine 模式 + thresholds.trigger 表达式共同决定:
    *   - 先按 combine 算出 combineTriggered 和 score
@@ -296,6 +304,13 @@ export class CompositeIndicatorEngine {
     config: CompositeIndicatorConfig,
     ctx: CompositeIndicatorContext,
   ): CompositeIndicatorResult {
+    const acknowledgement = validateAcknowledgement(config);
+    if (!acknowledgement.passed) {
+      throw new CompositeIndicatorError(
+        `acknowledgement gate rejected: ${acknowledgement.reasons.join("; ")}`,
+        config.key,
+      );
+    }
     const startedAt = Date.now();
     const notes: string[] = [];
 
@@ -374,12 +389,6 @@ export class CompositeIndicatorEngine {
           `thresholds.trigger 表达式为 false (expr: ${config.thresholds.trigger.expr})`,
         );
       }
-    }
-
-    if (config.reliability === "experimental" && !config.user_acknowledged) {
-      notes.push(
-        "experimental 指标未签告知协议,即使 triggered=true 也不应被主链路采用",
-      );
     }
 
     return { triggered, score, notes };

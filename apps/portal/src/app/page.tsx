@@ -4,7 +4,7 @@ import { getCurrentSession } from "@/lib/auth";
 import LoginPage from "./login/page";
 import { DecisionHome } from "@/components/home/DecisionHome";
 
-// 决策首页（方案一，2026-12-04 用户裁决）：登录后先落在首页，对话在 /chat（问股）。
+// 决策首页，只按地址访问（无菜单入口）；登录后落在问股 /chat。
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {

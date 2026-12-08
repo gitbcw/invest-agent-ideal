@@ -470,9 +470,8 @@ export const externalMcpToolCalls = sqliteTable("external_mcp_tool_calls", {
 });
 
 /**
- * T-459 TRACE 载荷：自动化 run 终态工具调用的输入/输出截断全文。只在
- * runId 存在（自动化 run）时写入——交互会话不落（owner 2026-09-03 隐私
- * 裁决）。90 天滚动清理（scheduler/trace-payload-retention）。
+ * 自动化 run 终态工具调用的输入/输出截断全文。交互会话（无 runId）不落载荷；
+ * 由 scheduler/file-retention.ts 滚动清理。
  */
 export const automationToolPayloads = sqliteTable("automation_tool_payloads", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -605,10 +604,7 @@ export const pendingSandboxConfirmations = sqliteTable("pending_sandbox_confirma
   updatedAt: text("updated_at").notNull(),
 });
 
-/** T-506 P2：确认流拒绝账本（结构化原因，owner 2026-09-15 排定）。注册端契约/
- * 业务校验拒绝与执行端比对拒绝各记一行（stage+reason_code），供巡查与周评按
- * 原因码统计趋势（取代 9-13 排查时的人肉 grep 计数）。尽力而为写入：账本失败
- * 不阻塞原错误路径。 */
+/** 确认流拒绝账本：按 stage + reason_code 各记一行，供按原因码统计。写入尽力而为，失败不阻塞原错误路径。 */
 export const confirmationRejections = sqliteTable("confirmation_rejections", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
@@ -669,11 +665,7 @@ export const conversationTasks = sqliteTable("conversation_tasks", {
   updatedAt: text("updated_at").notNull(),
 });
 
-/**
- * T-539 服务拥有的失败告知事实。写入只发生在自动化终态钩子；首版不向用户
- * 暴露状态机（Portal 只读列表 + resolved 归档展示）。运行时 DDL 见
- * src/db/index.ts 的 attention_items_v1 迁移块。
- */
+/** 失败告知事实。写入点只有 src/services/attention-items.ts；运行时 DDL 在 src/db/index.ts。 */
 export const attentionItems = sqliteTable("attention_items", {
   itemId: text("item_id").primaryKey(),
   userId: text("user_id").notNull(),
@@ -714,6 +706,7 @@ export const notificationPreferences = sqliteTable("notification_preferences", {
   quietHoursStart: text("quiet_hours_start"),
   quietHoursEnd: text("quiet_hours_end"),
   categoriesJson: text("categories_json"),
+  defaultDeliveryMode: text("default_delivery_mode").notNull().default("none"),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -918,8 +911,7 @@ export const conversationArtifacts = sqliteTable("conversation_artifacts", {
  * Authoritative index for Portal/WeChat user uploads. Replaces the previous
  * "guess TTL from `attachments/YYYY-MM-DD/` directory name" approach: every
  * stored upload gets one row here, and the cleanup job deletes bytes only for
- * rows whose `expires_at` has passed. See
- * `docs/portal-file-retention-and-library-governance-work-package.md` §5.
+ * rows whose `expires_at` has passed.
  */
 export const conversationAttachments = sqliteTable("conversation_attachments", {
   attachmentId: text("attachment_id").primaryKey(),
@@ -1135,6 +1127,8 @@ export const automationTaskRevisions = sqliteTable("automation_task_revisions", 
   deliveryJson: text("delivery_json"),
   sourceAssetId: text("source_asset_id"),
   workingAssetId: text("working_asset_id"),
+  editSource: text("edit_source"),
+  editSourceRef: text("edit_source_ref"),
   createdAt: text("created_at").notNull(),
 });
 

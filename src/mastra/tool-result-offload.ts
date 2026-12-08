@@ -1,19 +1,13 @@
 /**
- * 工具结果暂存与分片读取（2026-10-09 owner 裁决：截断升级为「预览 + 引用」）。
+ * 工具结果暂存与分片读取：超阈值的外部 MCP 结果改写为「预览 + result_ref」，
+ * 模型用 toolresult.read 按分片读取。保留头部预览、全量数据放在上下文外，
+ * 避免模型对超限结果盲重查。
  *
- * 此前 tool-result-budget 对超预算结果是「全量丢弃 + 要求缩小重查」——预览
- * 都不给，模型只能盲重查一次（浪费步数与调用）。行业对照（Anthropic 上下文
- * 工程 just-in-time 检索 / MCP reference-URI 模式 / Claude Code head-tail）：
- * 保留头部预览，全量数据放上下文外按需分片拉取。
+ * 进程内暂存库（非持久化）：全量结果本就随轮次历史存在于内存与 trace，
+ * 暂存只服务本轮与同会话短窗内的分片复读；TTL 过期后模型按指引缩小查询重取。
  *
- * 本模块提供进程内暂存库：外部 MCP observer 包装层（external-mcp.ts）在审计
- * 记录全量后，把超阈值结果改写为「预览 + result_ref」；模型用 toolresult.read
- * 按分片读取。条目按 scope 绑定（userId/instanceId/conversationId），跨会话
- * 不可读——这是安全边界，不是优化项。
- *
- * 进程内存储（非持久化）是有意选择：全量结果本就随轮次历史存在于内存与
- * trace，暂存只为「本轮与同会话短窗内」的分片复读；TTL 过期后模型按指引
- * 缩小查询重取，行为与升级前一致。
+ * 条目按 scope 绑定（userId/instanceId/conversationId），跨会话不可读。
+ * 任一侧未带 conversationId 时只按 user/instance 校验（自动化等无会话场景）。
  */
 import { createHash } from "node:crypto";
 import { z } from "zod/v4";

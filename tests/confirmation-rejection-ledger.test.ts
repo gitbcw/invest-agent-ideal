@@ -5,11 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-/** T-506 P2（owner 2026-09-15 排定）：①登记后立即可执行性检查——watch_rules.create
- * 业务校验、watchlist.add 重复拒绝、assets.delete 资产存在性，让「用户确认过的
- * 草案必然能落地」；②确认流拒绝账本 confirmation_rejections——注册端契约/业务
- * 拒绝与执行端比对拒绝按 stage+reason_code 结构化落库，取代 9-13 排查时的
- * 人肉 grep 计数。 */
+/** ①登记后立即可执行性检查（watch_rules.create 业务校验、watchlist.add 重复拒绝、
+ * assets.delete 资产存在性）；②确认流拒绝账本：注册端与执行端的拒绝按
+ * stage + reason_code 落库，账本写不进去也不影响原拒绝。 */
 
 const tempRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-rejection-ledger-"));
 process.env.NODE_ENV = "test";
@@ -64,6 +62,35 @@ test("contract rejection is ledgered; valid registration writes no ledger rows",
   assert.equal((ok as { ok: boolean }).ok, true);
   rows = await ledger();
   assert.equal(rows.length, 1, "valid registration must not add ledger rows");
+});
+
+test("a ledger write failure never blocks the original rejection", async () => {
+  const { sqlite } = await import("../src/db/index.js");
+  const { callServiceTool, context, ledger } = await setup(`ledger-failure-${process.pid}-${Date.now()}`);
+  const parked = `confirmation_rejections_parked_${process.pid}_${Date.now()}`;
+  sqlite.exec(`ALTER TABLE confirmation_rejections RENAME TO ${parked}`);
+  try {
+    const { recordConfirmationRejection } = await import("../src/lib/sandbox-confirmation.js");
+    await assert.doesNotReject(() => recordConfirmationRejection({
+      scope: context,
+      operation: "method_changes.propose",
+      stage: "register",
+      reasonCode: "contract_invalid",
+      detail: "账本不可用时的拒绝",
+    }));
+    await assert.rejects(
+      () => callServiceTool("confirmations.request", {
+        operation: "method_changes.propose",
+        payload: { change_type: "replace", title: "畸形草案" },
+        summary: "probe",
+      }, context),
+      /字段契约/,
+      "账本失败时原始拒绝照常抛出",
+    );
+  } finally {
+    sqlite.exec(`ALTER TABLE ${parked} RENAME TO confirmation_rejections`);
+  }
+  assert.equal((await ledger()).length, 0);
 });
 
 test("watch_rules.create draft fails fast on invalid ruleType (business_invalid)", async () => {

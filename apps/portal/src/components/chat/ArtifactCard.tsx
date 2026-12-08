@@ -8,12 +8,6 @@ interface ArtifactCardProps {
   artifact: ArtifactCardView;
   onOpen: (artifact: ArtifactCardView) => void;
   onSave?: (artifact: ArtifactCardView) => Promise<{ ok: boolean; message?: string }>;
-  /**
-   * When true the underlying library file was deleted by the user. The card
-   * becomes non-interactive and shows "文件已删除" so history stays consistent
-   * with the file tree (work package §8.2).
-   */
-  deleted?: boolean;
 }
 
 const KIND_LABEL: Record<ArtifactCardView["kind"], string> = {
@@ -38,7 +32,7 @@ const MODE_LABEL: Record<ArtifactCardView["previewMode"], string> = {
  * The actual preview is rendered in the right-hand ArtifactViewer; this card
  * only triggers `onOpen`.
  */
-export function ArtifactCard({ artifact, onOpen, onSave, deleted = false }: ArtifactCardProps) {
+export function ArtifactCard({ artifact, onOpen, onSave }: ArtifactCardProps) {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveMessage, setSaveMessage] = useState("");
   const [saveToastVisible, setSaveToastVisible] = useState(false);
@@ -47,22 +41,6 @@ export function ArtifactCard({ artifact, onOpen, onSave, deleted = false }: Arti
     const timer = window.setTimeout(() => setSaveToastVisible(false), 3200);
     return () => window.clearTimeout(timer);
   }, [saveToastVisible]);
-  if (deleted) {
-    return (
-      <div
-        className="flex w-full max-w-md items-center gap-3 rounded-xl border border-black/5 bg-[#f7f7f8] px-3 py-2 text-left text-xs text-[#b4b4b8]"
-        aria-label={`制品已删除 ${artifact.title}`}
-      >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#ededed] text-[10px] font-semibold text-[#b4b4b8]">
-          {extensionLabel(artifact.fileName)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{artifact.title}</span>
-          <span className="mt-0.5 block text-[11px]">文件已删除</span>
-        </span>
-      </div>
-    );
-  }
   return <div className="flex w-full max-w-md items-center gap-2 rounded-xl border border-black/10 bg-white/90 px-3 py-2 text-left text-xs transition hover:border-accent-400 hover:bg-accent-50">
     <button type="button" onClick={() => onOpen(artifact)} className="flex min-w-0 flex-1 items-center gap-3 text-left focus:outline-none focus:ring-2 focus:ring-accent-300" aria-label={`打开制品 ${artifact.title}`}>
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent-50 text-[10px] font-semibold text-accent-700">{extensionLabel(artifact.fileName)}</span>

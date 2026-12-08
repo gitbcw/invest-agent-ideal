@@ -1,29 +1,24 @@
 /**
- * 方法变更候选(method_change_candidates)后端抽象(WP4.9,2026-06-21)。
+ * 方法变更候选后端抽象。
  *
- * 与 portfolio/watchlist/plan/daily-plan 同样的双轨模式,通过 WORKSPACE_BACKEND 切换:
- *   - "sqlite"(默认):行为不变,读写 method_change_candidates 表
- *   - "workspace":读写 memory/method_changes.jsonl(append-only 版本快照)
- *
- * 设计:jsonl 是 append-only,每条 append 一个候选的"版本快照"(candidateId+updatedAt 唯一)。
- * decide 操作不修改原记录,而是 append 一条新版本(status/decisionNote/confirmedAt 更新)。
- * list 返回每个候选的最新版本,审计可通过 listMethodChangeVersions 看全部历史。
+ * mastra 后端把每个候选的版本快照写入 mastra_review_memory_records:
+ * decide 不修改原记录,而是 append 一条新版本(status/decisionNote/confirmedAt 更新),
+ * list 返回每个候选的最新版本。
  */
+
+
 
 import { and, desc, eq, gte, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/index.js";
 import { methodChangeCandidates } from "../db/schema.js";
-import { ensureWorkspace } from "./workspace.js";
-import { WorkspaceStore } from "./workspace-store.js";
-import { ACTIVE_BACKEND, type BackendKind } from "./data-backend.js";
 import { sqlite } from "../db/index.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 
 export type MethodChangeStatus = "proposed" | "confirmed" | "rejected";
 
 export interface MethodChangeRecord {
-  /** sqlite 路径有(rowId),workspace 路径用 uuid。 */
+  /** sqlite 路径为自增 rowId,mastra 路径为 uuid。 */
   id: string;
   userId: string;
   instanceId: string;
@@ -157,62 +152,6 @@ export const sqliteMethodChangeBackend: MethodChangeBackend = {
   },
 };
 
-// ============ Workspace 实现 ============
-
-let workspaceInitialized = false;
-
-interface MethodChangeYamlRecord {
-  candidate_id: string;
-  user_id: string;
-  instance_id: string;
-  source_review_id?: string | null;
-  source_type: string;
-  proposed_change: string;
-  reason: string;
-  affected_resource: string;
-  status: MethodChangeStatus;
-  decision_note?: string | null;
-  confirmed_at?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-function toYaml(rec: MethodChangeRecord): MethodChangeYamlRecord {
-  return {
-    candidate_id: rec.id,
-    user_id: rec.userId,
-    instance_id: rec.instanceId,
-    source_review_id: rec.sourceReviewId ?? null,
-    source_type: rec.sourceType,
-    proposed_change: rec.proposedChange,
-    reason: rec.reason,
-    affected_resource: rec.affectedResource,
-    status: rec.status,
-    decision_note: rec.decisionNote ?? null,
-    confirmed_at: rec.confirmedAt ?? null,
-    created_at: rec.createdAt,
-    updated_at: rec.updatedAt,
-  };
-}
-
-function fromYaml(rec: MethodChangeYamlRecord): MethodChangeRecord {
-  return {
-    id: rec.candidate_id,
-    userId: rec.user_id,
-    instanceId: rec.instance_id,
-    sourceReviewId: rec.source_review_id ?? null,
-    sourceType: rec.source_type,
-    proposedChange: rec.proposed_change,
-    reason: rec.reason,
-    affectedResource: rec.affected_resource,
-    status: rec.status,
-    decisionNote: rec.decision_note ?? null,
-    confirmedAt: rec.confirmed_at ?? null,
-    createdAt: rec.created_at,
-    updatedAt: rec.updated_at,
-  };
-}
-
 export const mastraMethodChangeBackend: MethodChangeBackend = {
   async propose(input) {
     const now = new Date().toISOString();
@@ -310,14 +249,4 @@ function payloadToMethod(payload: Record<string, any>): MethodChangeRecord {
   return { id: payload.candidate_id, userId: payload.user_id, instanceId: payload.instance_id, sourceReviewId: payload.source_review_id ?? null, sourceType: payload.source_type || "review", proposedChange: payload.proposed_change, reason: payload.reason, affectedResource: payload.affected_resource || "methodology_profile", status: payload.status === "confirmed" || payload.status === "rejected" ? payload.status : "proposed", decisionNote: payload.decision_note ?? null, confirmedAt: payload.confirmed_at ?? null, createdAt: payload.created_at || "", updatedAt: payload.updated_at || "" };
 }
 
-// ============ 出口:由 WORKSPACE_BACKEND 选择 ============
-
-function selectBackend(kind: BackendKind): MethodChangeBackend {
-  return mastraMethodChangeBackend; /* E8: mastra only */
-}
-
-export const methodChangeBackend: MethodChangeBackend = selectBackend(ACTIVE_BACKEND);
-
-export function __resetMethodChangeBackendWorkspaceInitCache(): void {
-  workspaceInitialized = false;
-}
+export const methodChangeBackend: MethodChangeBackend = mastraMethodChangeBackend;

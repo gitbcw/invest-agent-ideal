@@ -176,6 +176,11 @@ test("automation queue jobs go to QQ only for bound scopes, fall back to WeChat 
   const previousChannel = process.env.AUTOMATION_PUSH_CHANNEL;
   delete process.env.AUTOMATION_PUSH_CHANNEL;
 
+  // 测试库跨文件、跨次运行保留：先清掉别的用例遗留的到期任务，下面的计数只对本用例负责。
+  for (let round = 0; round < 20; round++) {
+    const sweep = await processDuePushJobs(async () => ({ ok: true as const, reason: "sent" as const }), { limit: 50 });
+    if (sweep.sent + sweep.retried + sweep.dead + sweep.awaitingUser === 0) break;
+  }
   const unboundJob = await enqueuePushJob({
     userId: "queue-plain-user",
     instanceId: "queue-plain-instance",
@@ -228,6 +233,11 @@ test("automation queue jobs go to QQ only for bound scopes, fall back to WeChat 
 
 test("QQ configuration failure is dead immediately rather than entering the WeChat awaiting-user flow", async () => {
   const { enqueuePushJob, getPushJob, processDuePushJobs } = await import("../src/services/push-queue.js");
+  // 测试库跨文件、跨次运行保留：先清掉别的用例遗留的到期任务，下面的计数只对本用例负责。
+  for (let round = 0; round < 20; round++) {
+    const sweep = await processDuePushJobs(async () => ({ ok: true as const, reason: "sent" as const }), { limit: 50 });
+    if (sweep.sent + sweep.retried + sweep.dead + sweep.awaitingUser === 0) break;
+  }
   const job = await enqueuePushJob({
     userId: "queue-qq-dead-user",
     instanceId: "queue-qq-dead-instance",

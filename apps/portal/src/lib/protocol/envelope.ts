@@ -56,9 +56,6 @@ export type PortalErrorCode =
   | "ARTIFACT_EXPIRED"
   | "ARTIFACT_DELETED"
   | "ARTIFACT_NOT_DELETABLE"
-  | "ARTIFACT_DELETE_CONFIRMATION_REQUIRED"
-  | "ARTIFACT_DELETE_CONFIRMATION_EXPIRED"
-  | "ARTIFACT_DELETE_CONFLICT"
   // Automation task errors are returned by the runtime connector. Keep the
   // public union additive so Portal routes can preserve connector error codes.
   | "AUTOMATION_INVALID_SCOPE"
@@ -167,10 +164,7 @@ export const PORTAL_TYPES = {
   ARTIFACT_EVENT: "artifact.event",
   CONVERSATION_SYNC: "conversation.sync",
   DASHBOARD_SNAPSHOT: "dashboard.snapshot",
-  // Attachment reads remain current. Artifact library list is retained for
-  // historical mock/schema compatibility.
   ATTACHMENT_GET: "attachment.get",
-  ARTIFACT_LIBRARY_LIST: "artifact.library.list",
   AUTOMATION_LIST: "automation.list",
   AUTOMATION_GET: "automation.get",
   AUTOMATION_CREATE: "automation.create",
@@ -211,10 +205,7 @@ export const PORTAL_TYPES = {
   ASSET_CONVERT_TO_XLSX: "asset.convert_to_xlsx",
   ASSET_REFERENCES_LIST: "asset.references.list",
   ASSET_WORKSPACE_USAGE: "asset.workspace_usage",
-  // Workspace methods & skills (T-538): agent-space objects exposed through
-  // the connector with scope derived from the registered connector scope.
-  // Keep the keys aligned with the connector-side TYPES table in
-  // src/portal/connector.ts.
+  // Workspace methods & skills: keys mirror the TYPES table in src/portal/connector.ts.
   METHOD_LIST: "method.list",
   METHOD_ASSET_LIST: "method.asset.list",
   METHOD_WORKING_COPY_GET: "method.working_copy.get",
@@ -271,12 +262,7 @@ export const PORTAL_TYPES = {
   // artifact-bound backtest run, keyed by the conversation artifact id.
   BACKTEST_REPORT_GET: "backtest.report.view",
   // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
-  BACKTEST_RUNS_LIST: "backtest.runs.list",
-  // Retained only so old route modules can return a deterministic disabled
-  // response during the Portal read-only migration. The connector no longer
-  // advertises or handles these commands.
-  ARTIFACT_DELETE_PREPARE: "artifact.delete.prepare",
-  ARTIFACT_DELETE_CONFIRM: "artifact.delete.confirm"
+  BACKTEST_RUNS_LIST: "backtest.runs.list"
 } as const;
 
 export type PortalType = (typeof PORTAL_TYPES)[keyof typeof PORTAL_TYPES];

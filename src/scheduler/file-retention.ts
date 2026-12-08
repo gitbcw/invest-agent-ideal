@@ -56,9 +56,8 @@ export function stopFileRetentionScheduler(): void {
 }
 
 /**
- * T-459：TRACE 载荷 90 天滚动清理。与上面两个文件级清理不同，它只删
- * automation_tool_payloads 观测行，非破坏性，默认启用；kill switch 为
- * TRACE_PAYLOAD_RETENTION_ENABLED=false。
+ * TRACE 载荷滚动清理。只删 automation_tool_payloads 观测行，非破坏性，
+ * 因此与上面两个文件级清理不同，默认启用；TRACE_PAYLOAD_RETENTION_ENABLED=false 关闭。
  */
 export async function runTracePayloadRetention(input: { now?: Date; limit?: number } = {}): Promise<{
   ran: boolean;

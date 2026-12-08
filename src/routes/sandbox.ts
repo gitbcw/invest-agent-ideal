@@ -940,7 +940,6 @@ export function registerSandboxRoutes(app: FastifyInstance) {
         db.select().from(alertRules).where(and(eq(alertRules.userId, ctx.userId), eq(alertRules.instanceId, ctx.instanceId))),
         db.select().from(indicatorResults).where(and(eq(indicatorResults.userId, ctx.userId), eq(indicatorResults.instanceId, ctx.instanceId))).orderBy(desc(indicatorResults.calculatedAt)).limit(50),
         db.select().from(alertEvents).where(and(eq(alertEvents.userId, ctx.userId), eq(alertEvents.instanceId, ctx.instanceId))).orderBy(desc(alertEvents.createdAt)).limit(50),
-        // WP4.7:daily_plans 走 backend
         (async () => {
           const todayDate = new Date();
           const endDate = beijingDateKey(todayDate);
@@ -949,7 +948,6 @@ export function registerSandboxRoutes(app: FastifyInstance) {
           return all.slice(0, 5);
         })(),
         db.select().from(agentTraces).where(and(eq(agentTraces.userId, ctx.userId), eq(agentTraces.instanceId, ctx.instanceId))).orderBy(desc(agentTraces.createdAt)).limit(20),
-        // WP4.9:method_change_candidates 走 backend。
         // 只回最近 7 天的 proposed 候选,避免老候选当作"待确认操作"污染 agent 上下文。
         methodChangeBackend.list(ctx.userId, ctx.instanceId, { status: "proposed", limit: 20, maxAgeDays: 7 }),
         loadMethodologyProfile(ctx),
@@ -1055,7 +1053,6 @@ export function registerSandboxRoutes(app: FastifyInstance) {
       watchlist: watchInputs,
       notes: request.body?.notes,
     });
-    // (E8) workspace change-log append retired; the audit entry is the record.
     await audit(ctx, {
       operation: "onboarding.confirm_portfolio",
       resourceType: "onboarding_state",
@@ -1275,7 +1272,7 @@ export function registerSandboxRoutes(app: FastifyInstance) {
     return { ok: true, userId: ctx.userId, message: `已删除 ${existing.name}(${stockCode}) 的预案` };
   }));
 
-  // ─── 交易策略 CRUD(workspace/config/trading_strategies.yaml) ───
+  // ─── 交易策略 CRUD ───
 
   app.get("/api/sandbox/strategies", sandboxSafe("invest.strategy.read", async (ctx) => {
     return { ok: true, userId: ctx.userId, projectId: ctx.projectId, instanceId: ctx.instanceId, strategies: readMastraTradingStrategies(ctx) };

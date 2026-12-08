@@ -460,8 +460,7 @@ export class WeixinMobileManager {
       }
 
       const chunks = splitWeixinText(sanitizeWeixinCustomerText(message));
-      // T-452: a retried job skips the chunks that already reached the user,
-      // so a mid-message failure never re-delivers earlier chunks.
+      // 重试时跳过已送达的分片，半途失败不重投前段。
       const skip = Math.max(0, Math.min(options.skipChunks ?? 0, chunks.length));
       logger.info(
         `微信主动推送命中 account=${account.accountId} user=${options.userId || DEFAULT_USER_ID} instance=${options.instanceId || "-"} conversation=${target.conversationId} contextToken=${target.contextToken ? "yes" : "no"} chunks=${chunks.length} skip=${skip}`

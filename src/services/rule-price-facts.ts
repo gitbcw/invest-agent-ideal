@@ -18,7 +18,7 @@ import type { StockQuote } from "./market-types.js";
 export interface RulePriceFact {
   /** 规范证券代码 (6 位字符串)。 */
   code: string;
-  /** 当前价格;不可用时为 null。 */
+  /** 当前价格;usable 为 true 时是有限正数，否则为 null。 */
   price: number | null;
   /** 行情时点 (marketTime);不可用时为 null。 */
   asOf: string | null;
@@ -30,7 +30,7 @@ export interface RulePriceFact {
   failureCode?: string;
 }
 
-/** 短 TTL 缓存（5 秒），避免同一 tick 内重复打 provider。 */
+/** 短 TTL 缓存，避免同一 tick 内重复打 provider。 */
 const CACHE_TTL_MS = 5_000;
 let cache: { codesKey: string; facts: Map<string, RulePriceFact>; expiresAt: number } | null = null;
 
@@ -44,7 +44,6 @@ export async function getRulePrices(codes: string[]): Promise<Map<string, RulePr
   const uniqueCodes = [...new Set(codes.filter((c) => c && c.trim()))];
   if (uniqueCodes.length === 0) return new Map();
 
-  // TTL 缓存命中
   const codesKey = uniqueCodes.sort().join(",");
   const now = Date.now();
   if (cache && cache.codesKey === codesKey && cache.expiresAt > now) {
@@ -53,14 +52,12 @@ export async function getRulePrices(codes: string[]): Promise<Map<string, RulePr
 
   const facts = await fetchRulePricesFromProviders(uniqueCodes);
 
-  // 写缓存
   cache = { codesKey, facts, expiresAt: now + CACHE_TTL_MS };
   return facts;
 }
 
 async function fetchRulePricesFromProviders(codes: string[]): Promise<Map<string, RulePriceFact>> {
-  // 服务自有行情 provider 已退役 (WP5/F4)；价格事实经 market-data MCP 获取。
-  // 任何失败都降级为 usable=false + failureCode，绝不抛进巡检循环。
+  // 任何失败都降级为 usable=false + failureCode，不向巡检循环抛异常。
   const result = new Map<string, RulePriceFact>();
   try {
     const { mcpRealtimeQuotes } = await import("./market-data-mcp.js");

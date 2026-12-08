@@ -1,20 +1,15 @@
-import { logger } from "../lib/logger.js";
+import { isModelDisabled } from "./model-health.js";
 
 /**
- * 共创期思考深度路由（owner 2026-08-27 裁决）：交互轮落点为 glm-5.3-flash 时，
- * 用 glm-flash(low) 作裁判模型按下面这份版本化规则集判 low/high，high 时主轮
- * 换深度别名 glm-5.3-flash-high（new-api 双渠道实现，渠道级 param_override）。
+ * 思考深度路由：交互轮落点为 glm-5.3-flash 时，用 glm-flash(low) 作裁判模型
+ * 按下面这份版本化规则集判 low/high，high 时主轮换深度别名 glm-5.3-flash-high
+ * （new-api 双渠道实现，渠道级 param_override）。只有两档，裁判输出 max 时收敛到 high
+ * （裁撤记录见 docs/model-routing-and-context-governance-roadmap.md）。
  *
  * 为什么是「裁判模型 + 规则文档」而不是写死的代码分支：渠道/长度/动词等启发式
- * 各自都有反例（微信也有复杂问题，短提示也可能是追问），owner 明确要求路由判
- * 断本身交给模型。规则集是给裁判模型读的——bad case 反哺 = 修订本规则集 +
- * 提交部署，裁判行为随之进化，代码不动。裁判成本 ~¥0.0014/次（flash low），
+ * 各自都有反例（微信也有复杂问题，短提示也可能是追问）。规则集是给裁判模型读的：
+ * bad case 反哺即修订规则集并部署，代码不动。裁判成本约 ¥0.0014/次（flash low），
  * 失败一律 fail-open 回 low（宁可快，用户会追问）。
- *
- * 2026-08-28 裁撤 max 档（owner 依据 Z.ai Code Bench v1.0 官方数据）：Flash
- * High→Max 准确率仅 +约1pp（28.0%→29.0%）而平均输出 token 从 ≈70K 翻到
- * ≈140K（比 GLM-5.3 Max ≈75K 还啰嗦）；实盘 8-27 上线至 8-28 max 零命中。
- * 路由收窄为两档，裁判仍输出 max 时降档收敛到 high（保留高深度意图）。
  */
 
 export type ThinkingDepth = "low" | "high";
@@ -30,9 +25,8 @@ export const THINKING_DEPTH_MODELS: Record<ThinkingDepth, string> = {
   high: "glm-5.3-flash-high",
 };
 
-/** 交互轮规则集 v3（2026-08-28）：v2 基础上裁撤 max 档（Z.ai Code Bench：Flash
- * High→Max 仅 +约1pp 而 token 近乎翻倍；实盘零命中），极限深度请求归 high。
- * v2 源自 14 天真实交互分类（docs/model-evaluation-2026-08-27-glm-qwen.md）。 */
+/** 交互轮规则集 v3（两档，极限深度请求归 high）；源自 14 天真实交互分类
+ * （docs/model-evaluation-2026-08-27-glm-qwen.md）。 */
 export const THINKING_DEPTH_ROUTING_RULES = `你是思考深度路由器。判断这条用户消息需要哪种思考深度，只输出一个 JSON 对象：{"depth":"low"或"high","reason":"不超过20字的理由"}，不要输出其他内容。
 
 low（默认档；执行、查询、格式化产出类）：
@@ -53,16 +47,13 @@ high（需要多步推理、权衡、推算或批判性判断）：
 
 拿不准时选 low（宁可快，用户会追问）。`;
 
-/** 定时任务规则集 v2.1（2026-08-28）：v1 基础上裁撤 max 档，研究设计类归 high；
- * v2.1 移除临时例句锚定（T-396 根因已定位为 runtime 层规则集错配而非规则集缺陷，
- * 架构修复后契约任务由确定性守卫拦截，不再依赖例句）。
- * judge 对象是任务指令（每轮运行重复判定，规则集修订下一次运行即生效）。
- * 核心实验教训（论文 F1）：严格表格契约类任务思考越深输出违约率越高
- * （列数/文件名错误），low 是契约任务最优解。 */
+/** 定时任务规则集。judge 对象是任务指令（每轮运行重复判定，规则集修订下一次
+ * 运行即生效）。输出策略为 update/create 的契约任务由 runner 直接判 low、不进入
+ * 本规则集；实验事实（论文 F1）：严格表格契约类任务思考越深输出违约率越高
+ *（列数/文件名错误）。 */
 export const THINKING_DEPTH_AUTOMATION_RULES = `你是定时任务的思考深度路由器。下面是一条定时任务的定义（指令），判断它需要哪种思考深度，只输出一个 JSON 对象：{"depth":"low"或"high","reason":"不超过20字的理由"}，不要输出其他内容。
 
-low（默认档；产出有严格格式契约的任务）：
-- 【最高优先级条款】凡任务输出策略为 update 或 create（写入工作簿、追加表格行、产出文件或结构化 JSON）的，一律判 low——即使任务描述含「推算/加权/评分/估算」等字样：数值推算由工具完成，模型只负责调用工具与整理结果；深度思考只留给叙述型产出任务。此条款优先于其他一切条款（2026-08-27 实盘教训：控盘度复盘被判 high 后 570s 超时）
+low（默认档）：
 - 结构化数据采集与表尾追加（表格类复盘、扫描表、台账）
 - 按既有模板/既定规则的复盘、选股、盯盘快照
 - 简报/摘要推送（早报、盘中快报、涨跌汇总）
@@ -82,9 +73,14 @@ export async function classifyThinkingDepth(input: {
   text: string;
   /** interactive=用户消息走交互规则集；automation=任务指令走自动化规则集。 */
   mode?: "interactive" | "automation";
+  /** 裁判模型，默认 THINKING_DEPTH_ROUTER_MODEL。 */
+  routerModel?: string;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
 }): Promise<ThinkingDepthDecision> {
+  if (isModelDisabled(input.routerModel ?? THINKING_DEPTH_ROUTER_MODEL)) {
+    return { depth: "low", reason: "router-model-disabled" };
+  }
   const env = input.env ?? process.env;
   const doFetch = input.fetchImpl ?? fetch;
   const base = (env.MASTRA_GATEWAY_BASE_URL || env.GATEWAY_BASE_URL || env.OPENAI_BASE_URL || "").replace(/\/$/, "");
@@ -99,7 +95,7 @@ export async function classifyThinkingDepth(input: {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: THINKING_DEPTH_ROUTER_MODEL,
+        model: input.routerModel ?? THINKING_DEPTH_ROUTER_MODEL,
         messages: [
           { role: "system", content: rules },
           { role: "user", content: text.slice(0, ROUTER_MAX_INPUT_CHARS) },

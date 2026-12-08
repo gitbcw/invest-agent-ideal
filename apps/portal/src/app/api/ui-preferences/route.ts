@@ -5,6 +5,7 @@ import { badRequest, ok, unauthorized } from "@/lib/http";
 import { getUiPreferenceRepository } from "@/lib/ui-preferences";
 
 /** 选股表单上次保存的取值，新建方案时作为默认值。字段与 ScreenSchemeParams 对齐，由页面负责校验形状。 */
+// eslint-disable-next-line no-restricted-syntax -- 选股表单默认值的字段由页面负责校验，这里只存取
 const screenDefaultsSchema = z.object({}).passthrough();
 
 const patchSchema = z

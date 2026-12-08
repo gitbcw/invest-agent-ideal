@@ -114,7 +114,7 @@ export function UsageShell({ username }: { username: string }) {
 
   const maxDayCost = Math.max(0.000001, ...(summary?.byDay ?? []).map((d) => d.cost));
   const maxModelCost = Math.max(0.000001, ...(summary?.byModel ?? []).map((m) => m.cost));
-  // 补齐区间内每一天（无数据的天按 0 画基线），否则稀疏数据只剩孤柱。
+  // 无数据的天按 0 画基线，避免稀疏数据只剩孤柱。
   const daySeries: Array<{ day: string; calls: number; cost: number }> = [];
   {
     const byDayMap = new Map((summary?.byDay ?? []).map((d) => [d.day, d]));

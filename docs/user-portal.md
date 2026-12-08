@@ -84,11 +84,24 @@ File, strategy, installed Skill, automation task and actionable reminder views e
 
 The Portal label is display-only. Before a turn reaches the Agent, the connector resolves every reference again within the authenticated `userId` / `projectId` / `instanceId` scope, replaces the label with canonical metadata and rejects missing, cross-scope or stale-version references. Object bytes and full content remain behind the existing controlled tools; selecting a reference grants no extra read or write permission and never implies adoption, modification, enablement or execution.
 
+## Per-Turn Model Selection (Retired)
+
+Portal chat requests never send `model`; the runtime treats an absent value the same as `"auto"` (`src/runtime/agent.ts`, `requestedModel === "auto"`). The per-turn `ModelPicker`, `/api/models` and the Portal fallback model list were removed on 2026-12-08 because nothing rendered the picker. `models.state` is still a connector command, and `UsageShell` keeps display names for historical usage rows.
+
+Owner decisions that shaped the removed picker, in case manual selection is restored:
+
+- 2026-08-17: two-line options with input/output prices in CNY per million tokens; peak/off-peak models shown at peak price.
+- 2026-08-26 (revised the same day): GPT `sol` and `5.5` disabled; `terra` and `luna` usable with `terra` first.
+- 2026-09-10 (second ruling the same day): one DeepSeek model system-wide, `deepseek-flash` (V4.1-Flash); `v4-pro`, `v4-flash` and `vision-exp` removed from every picker mapping.
+- 2026-09-11: `qwen3.7-flash` retired with no alias kept, replaced by `qwen3.8-flash` at 0.8 / 2.7 CNY per million tokens.
+- 2026-10-04: GPT-5.6 Terra/Luna temporarily disabled and removed from the picker; default is the automatic domestic chain.
+- 2026-10-17: V4.1-Flash-1017 snapshot released; the automatic domestic chain prefers `deepseek-flash`, with `glm-5.3-flash` as fallback.
+
 ## Protocol And Lifecycle
 
 Standalone webpage reports explicitly requested by a user are stored under `reports/html/` and published in the same Agent turn. They are permanent `durable_library` assets when they satisfy the existing MIME and 1 MiB limits. Existing semantic reports remain under their daily, weekly, monthly or company directories regardless of whether their rendering format is Markdown or HTML.
 
-The historical `artifact.library.list` and `artifact.delete.prepare/confirm` commands no longer define the Portal file browser. The connector does not advertise deletion capabilities, and legacy Portal delete routes return `405`. Artifact retention, attachment expiry and hidden trash remain runtime lifecycle concerns; they do not grant browser-side file management.
+The historical `artifact.library.list` and `artifact.delete.prepare/confirm` commands no longer define the Portal file browser. The connector does not advertise deletion capabilities; the Portal client functions, routes, command types and mock handlers for that flow were removed on 2026-12-08. Artifact retention, attachment expiry and hidden trash remain runtime lifecycle concerns; they do not grant browser-side file management.
 
 Exact envelope types, errors and command schemas are in [user-portal-protocol.md](./user-portal-protocol.md). Production deployment and health checks are in `.codex/skills/volcano-ops/references/server-deployment.md`.
 

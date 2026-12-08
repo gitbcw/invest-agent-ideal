@@ -461,10 +461,8 @@ export class ConversationMirrorRepository {
       input.channel, input.role, input.content, input.status,
       input.traceId ?? null, input.requestId ?? null, input.createdAt, metadataJson
     );
-    // T-448: the conversation_sessions.updated_at touch used to run per
-    // message, so a full-history sync pass fired one redundant UPDATE per
-    // row on the shared portal db. Callers that need the session stamped
-    // now do it once per page via touchConversation / touchConversationPreview.
+    // Callers stamp the session once per page via touchConversation /
+    // touchConversationPreview; upsertMessage never touches it.
   }
 
   touchConversation(conversationId: string, updatedAt: string): void {

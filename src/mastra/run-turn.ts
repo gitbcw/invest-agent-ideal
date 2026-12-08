@@ -485,10 +485,7 @@ function textFromChunk(chunk: unknown): string {
   return candidates.find((candidate): candidate is string => typeof candidate === "string") ?? "";
 }
 
-/** 思考流增量（reasoning-start/-delta/-end）。只计首字活性，不得进入面向
- * 用户的文本缓冲——失败兜底的 partialText 若混入思考叙述，会把模型内部
- * 推理当「阶段性回复」发给用户（2026-10-18 111 两次泄漏事故：deepseek/qwen
- * 中文思考通过汉字占比防线，isPartialTextUsableReply 放行）。 */
+/** 思考流增量（reasoning-start/-delta/-end）：只计首字活性，不进文本缓冲与 partialText。 */
 function isReasoningChunk(chunk: unknown): boolean {
   if (typeof chunk === "string" || !isRecord(chunk)) return false;
   const type = typeof chunk.type === "string" ? chunk.type : "";
@@ -515,17 +512,13 @@ async function collectStream(value: unknown, onFirstText?: () => void, onChunk?:
       firstTextAtMs = Date.now();
       onFirstText?.();
     }
-    // 思考流只作首字活性信号（2026-10-18 保持「思考流即计入首字」语义），
-    // 不进文本缓冲与 partialText——失败兜底不得把思考叙述发给用户。
     if (chunkText && !isReasoningChunk(chunk)) {
       onText?.(chunks.join("") + chunkText);
       chunks.push(chunkText);
     }
     if (isRecord(chunk)) {
       const type = typeof chunk.type === "string" ? chunk.type : "";
-      // tool-error 是可恢复的工具执行失败：模型读到错误文本后可以自纠并继续。
-      // 只有非工具类 error 块才是流级失败。8-19 的 ENOENT/429 硬崩死点就在
-      // 这里——把 tool-error 误判为流级错误，单次工具失败就杀掉了整轮。
+      // tool-error 是可恢复的工具执行失败；只有非工具类 error 块才是流级失败。
       if ((type === "error" || type.includes("error")) && !type.includes("tool")) {
         const errorValue = chunk.error ?? (isRecord(chunk.payload) ? chunk.payload.error : undefined);
         throw errorValue instanceof Error
@@ -679,7 +672,6 @@ export async function runMastraTurn(
   const active = dependencies.activeConversations ?? activeConversations;
   if (active.has(conversationId)) throw new MastraTurnBusyError(conversationId);
   active.add(conversationId);
-  // T-199 工作过程事件：seq 严格递增，尽力而为投递，回调异常不得影响轮次。
   let progressSeq = 0;
   const emitProgress = params.onProgress
     ? (event: Omit<import("../runtime/protocol.js").AgentTurnProgressEvent, "seq">) => {
@@ -784,10 +776,6 @@ export async function runMastraTurn(
     }
     if (params.toolsets && Object.keys(params.toolsets).length > 0) streamOptions.toolsets = params.toolsets;
     if (params.model && gateway) streamOptions.model = gateway.resolve(params.model);
-    // GPT 系列默认思考深度（owner 2026-08-26）：gpt-* 轮次统一携带 reasoningEffort=high，
-    // 命名空间键取模型描述符的 provider 前缀（默认 gateway），无 UI 入口、可用环境变量覆盖。
-    // GLM-5.3 系列（owner 2026-08-27）：官方不支持关思考，统一调至 high 档
-    //（glm-5.3 默认 max，重负载思考量约为输入 1.5-2 倍会超出自动化窗口）。
     const effectiveModel = params.model ?? gateway?.defaultModel;
     if (effectiveModel && gateway && (isGptSeriesModel(effectiveModel) || isGlmSeriesModel(effectiveModel))) {
       const providerName = gateway.resolve(effectiveModel).id.split("/")[0];

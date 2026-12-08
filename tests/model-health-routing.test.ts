@@ -187,15 +187,20 @@ test("model catalog keeps gpt-6-luna as the only GPT tier; qwen3.8 disabled (own
   assert.equal(isModelDisabled("qwen3.8-flash"), true);
   assert.equal(MODEL_DESCRIPTIONS["gpt-6-luna"] !== undefined, true);
   assert.equal(isModelDisabled("gpt-6-luna"), false);
+  // 自动链内不得有 DISABLED_MODELS 中的模型。
   assert.equal(MODEL_DESCRIPTIONS["doubao-seed-2-1-turbo-260628"] !== undefined, true);
-  // qwen3.8 停用后双链同序：deepseek → gpt-6-luna（豆包禁用在册）。
+  assert.equal(isModelDisabled("doubao-seed-2-1-turbo-260628"), true);
+  for (const chain of [AUTO_MODEL_CHAIN, IMAGE_AUTO_MODEL_CHAIN]) {
+    assert.equal(chain.some((entry) => isModelDisabled(entry.model)), false);
+  }
+  // 双链同序：deepseek → gpt-6-luna。
   assert.deepEqual(
     AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "gpt-6-luna", "doubao-seed-2-1-turbo-260628"],
+    ["deepseek-flash", "gpt-6-luna"],
   );
   assert.deepEqual(
     IMAGE_AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "gpt-6-luna", "doubao-seed-2-1-turbo-260628"],
+    ["deepseek-flash", "gpt-6-luna"],
   );
   assert.equal(DISABLED_MODELS.has("glm-5.3-flash"), true);
   assert.equal(DISABLED_MODELS.has("qwen3.8-flash"), true);

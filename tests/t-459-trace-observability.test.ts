@@ -175,6 +175,22 @@ test("90 天滚动清理：只删过期载荷行，不碰主体记录", async ()
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces WHERE trace_id = 'keep-trace'").get().n, 1);
 });
 
+test("TRACE_PAYLOAD_RETENTION_ENABLED=false 时不清理也不 claim 运行记录", async () => {
+  const { sqlite } = await fixture.then((value) => value.db);
+  const { runTracePayloadRetention } = await import("../src/scheduler/file-retention.js");
+  const previous = process.env.TRACE_PAYLOAD_RETENTION_ENABLED;
+  process.env.TRACE_PAYLOAD_RETENTION_ENABLED = "false";
+  const countClaims = () => (sqlite.prepare("SELECT COUNT(*) AS n FROM scheduled_task_runs WHERE task_key LIKE 'trace-payload-retention:%'").get() as { n: number }).n;
+  try {
+    const before = countClaims();
+    assert.deepEqual(await runTracePayloadRetention({ now: new Date("2001-02-03T04:05:06.000Z") }), { ran: false, summary: null });
+    assert.equal(countClaims(), before);
+  } finally {
+    if (previous === undefined) delete process.env.TRACE_PAYLOAD_RETENTION_ENABLED;
+    else process.env.TRACE_PAYLOAD_RETENTION_ENABLED = previous;
+  }
+});
+
 test("runner→trace 接线：generic automation message.context 必须携带 runId/taskId（2026-09-04 首个真实 run 载荷零落库事故）", async () => {
   // recordAgentTrace 以 input.runId 为载荷落库门槛，而 agent.ts 从
   // message.context.runId 读取。首个生产 run 暴露 runner 构造 message 时

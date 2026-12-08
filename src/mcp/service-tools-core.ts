@@ -273,7 +273,6 @@ async function dispatchServiceTool(
       if (!isMineruAvailable()) {
         throw new Error("file.parse 不可用:MINERU_API_TOKEN 未配置。请让用户通过其他方式提供文件内容,或联系运营配置 MinerU。");
       }
-      // 读附件字节 (scope 绑定 userId/instanceId,防越权读取)
       const { bytes, record } = await readAttachmentBytes({
         attachmentId,
         userId: context.userId,
@@ -304,12 +303,6 @@ async function dispatchServiceTool(
         markdown: result.markdown,
         taskId: result.taskId,
       };
-    }
-    case "market_watch.snapshot": {
-      // 2026-08-28 摘除：读取入口只返回 WP7 冻结前（≤2026-07-31）的历史行，
-      // 会误导盘中任务把过期事实当行情。保留此分支仅为了给旧调用方一个
-      // 明确错误而不是 unknown tool。
-      throw new Error("MARKET_WATCH_SNAPSHOT_RETIRED: 快照读取已下线，实时行情请使用外部 market-data MCP 工具");
     }
     case "research.news_search": {
       const query = stringInput(input?.query);
@@ -584,8 +577,6 @@ async function dispatchServiceTool(
       return { ok: true, userId: context.userId, instanceId: context.instanceId, result };
     }
     case "watch_rules.update": {
-      // 2026-10-27：对齐 Portal 巡检页/沙盒 REST 已有的 update 能力，对话 Agent
-      // 走同一服务函数与确认流（含 enabled:false 停用，不删除）。
       const confirmation = await prepareBoundConfirmation(input, context, "watch_rules.update");
       const id = requirePositiveInteger(confirmation.payload.id ?? input?.id, "id");
       const { id: _id, ...updates } = confirmation.payload;
@@ -627,8 +618,7 @@ async function dispatchServiceTool(
     }
     case "state.candidate.propose":
     case "state.candidate.revise": {
-      // T-540：owner 由请求上下文强制派生（conversation 优先，其次 task run），
-      // 模型不可自报——无会话且无任务的调用被结构性拒绝（不存在自主反思入口）。
+      // owner 由请求上下文强制派生（conversation 优先，其次 task run），模型不可自报。
       const scope = {
         userId: context.userId,
         projectId: context.projectId || DEFAULT_PROJECT_ID,
@@ -711,9 +701,8 @@ async function dispatchServiceTool(
       };
     }
     case "skill.create": {
-      // 只允许交互会话（要求 conversation 上下文）：与 state.candidate 同一
-      // 纪律，不存在脱离会话的自主创建。创建结果是私有 Skill 草案；用户在
-      // 对话中明确要求「做成技能」时，由 agent 同轮编排 skill.install 启用。
+      // 创建结果是私有 Skill 草案；用户在对话中明确要求「做成技能」时，
+      // 由 agent 同轮编排 skill.install 启用。
       if (!context.conversationId) {
         return {
           ok: false,
@@ -769,8 +758,7 @@ async function dispatchServiceTool(
       return editSkillTool(input, context);
     case "strategy.list": {
       const items = listStrategies(strategyScope(context));
-      // 两层裁决（2026-10-08）：返回必须分组——投资框架不是策略，计数与
-      // 陈述只算 strategies；frameworks 仅供完整呈现。
+      // 投资框架不是策略：计数与陈述只算 strategies，frameworks 仅供完整呈现。
       const frameworks = items.filter((item) => item.kind === "framework");
       const strategies = items.filter((item) => item.kind !== "framework");
       const primary = strategies.find((item) => item.isPrimary) ?? null;
@@ -1324,8 +1312,8 @@ function skillGuardRejection(
   };
 }
 
-/** 只允许 user 域：存在性 + domain + 墓碑判定（不校验 scope 归属，跨 scope 由服务层拒绝）。
- * status='deleted' 的技能已按 2026-10-08 裁决彻底移除，所有技能操作一律拒绝。 */
+/** 只允许 user 域：存在性 + domain + 墓碑判定（不校验 scope 归属，跨 scope 由服务层拒绝）；
+ * status='deleted' 的技能所有操作一律拒绝。 */
 function userDomainSkillRow(skillId: string): { domain: string; status: string } | undefined {
   return sqlite
     .prepare("SELECT domain, status FROM agent_space_skills WHERE skill_id=?")
@@ -1365,8 +1353,6 @@ async function installSkillTool(input: Record<string, unknown> | undefined, cont
   }
   let versionId = stringInput(input?.versionId) || undefined;
   if (!versionId) {
-    // 无显式版本：最新草稿版本优先（skill.create/skill.edit 后一轮启用生效）；
-    // 无草稿时回退当前已批准版本。
     const skill = sqlite
       .prepare(
         `SELECT current_private_version_id FROM agent_space_skills
@@ -1419,7 +1405,6 @@ async function setSkillEnabledTool(input: Record<string, unknown> | undefined, c
   const scope = skillToolScope(context);
   const ctx = skillToolCtx(context, "set-enabled");
   if (input.enabled) {
-    // 启用直接生效，无需确认（裁决 2/4）。
     const row = userDomainSkillRow(skillId);
     if (!isAgentManageableSkill(row)) return skillGuardRejection(skillId, context, "启用");
     const agent = resolvePortalAgent(scope, stringInput(input?.agentId) || undefined);
@@ -1433,7 +1418,6 @@ async function setSkillEnabledTool(input: Record<string, unknown> | undefined, c
     });
     return { ok: true, userId: context.userId, instanceId: context.instanceId, agent, result, note: "技能已启用，立即生效（无需确认）。" };
   }
-  // 停用：走确认流（裁决 2）。
   const confirmation = await prepareBoundConfirmation(input, context, "skill.set_enabled");
   const boundSkillId = stringInput(confirmation.payload.skillId) || skillId;
   const row = userDomainSkillRow(boundSkillId);
@@ -1452,9 +1436,7 @@ async function setSkillEnabledTool(input: Record<string, unknown> | undefined, c
 }
 
 async function uninstallSkillTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  // 卸载（页面语义=删除）：必须走确认流（裁决 2）；任务引用约束由后端
-  // 既有行为保持（removeInstalledSkill 对 taskBindingCount>0 拒绝）。私有技能
-  // 卸载即墓碑（2026-10-08 裁决「删除就消失」），技能本体从列表与目录彻底消失。
+  // 卸载即墓碑：技能本体从列表与目录消失；removeInstalledSkill 对 taskBindingCount>0 拒绝。
   const confirmation = await prepareBoundConfirmation(input, context, "skill.uninstall");
   const skillId = stringInput(confirmation.payload.skillId) || stringInput(input?.skillId);
   if (!skillId) throw new Error("skillId is required");
@@ -1809,10 +1791,8 @@ async function readConversationHistory(input: Record<string, unknown> | undefine
 }
 
 /**
- * 2026-10-19 用户裁决：Agent 对话整理（列表/改名/标签/删除）。会话元数据住在
- * Portal 镜像库，经 connector 反向通道（conversation.organize）由 Portal 侧按
- * connector 注册身份反查 Portal 主体并逐条校验归属后写库；删除走绑定确认
- * （prepareBoundConfirmation），Portal 侧另有 confirm 不变量、单次 20 条上限与软删除。
+ * Agent 对话整理（列表/改名/标签/删除）：会话元数据住在 Portal 镜像库，经 connector
+ * 反向通道（conversation.organize）由 Portal 侧校验归属后写库；删除走绑定确认。
  */
 async function organizeConversationsTool(
   action: "list" | "rename" | "label" | "delete",
@@ -1828,8 +1808,6 @@ async function organizeConversationsTool(
   } else if (action === "rename" || action === "label") {
     payload.items = Array.isArray(input?.items) ? input.items : [];
   } else {
-    // 服务层强制确认（2026-10-19：首轮验证中模型自行 confirm=true 跳过确认，
-    // 改为与 automation.delete 同款的绑定确认——无有效 confirmationId 无法执行）。
     confirmation = await prepareBoundConfirmation(input, context, "conversation.delete");
     const confirmedIds = Array.isArray(confirmation.payload.conversationIds)
       ? (confirmation.payload.conversationIds as unknown[]).map((id) => String(id))
@@ -2659,10 +2637,8 @@ async function saveReview(input: Record<string, unknown> | undefined, context: S
   if (scheduledCompletion) {
     assertScheduledReviewTarget(context, kind, requestedKey);
   }
-  // 可视化报告（owner 2026-10-12 二次裁决：不做服务端契约强制，宽松模式）：
-  // htmlReport 是否生成由运行上下文注入的报告格式偏好引导（prompt 层指令），
-  // 偶发缺失由用户反馈暴露，不整轮拒绝；也不为其他偏好逐项加校验。
-  // 传入时仍做内容安全校验（自包含、禁脚本/外链/iframe，Portal 渲染安全边界）。
+  // htmlReport 是否生成不做服务端强制；传入时仍做内容安全校验
+  // （自包含、禁脚本/外链/iframe，Portal 渲染安全边界）。
   const htmlReport = stringInput(input?.htmlReport);
   if (htmlReport) validateReviewHtmlReport(htmlReport);
   const publicationMeta = {
@@ -2703,10 +2679,6 @@ async function saveReview(input: Record<string, unknown> | undefined, context: S
   const publishedAt = new Date().toISOString();
   {
     const projectId = context.projectId || DEFAULT_PROJECT_ID;
-    // Idempotent memory writes: keys are stable per review resource, and the
-    // whole decision/source set for this resource is replaced in one
-    // transaction, so a retried task run (or a same-day resave with fewer
-    // records) can neither duplicate rows nor leave stale rows behind.
     sqlite.transaction(() => {
       deleteReviewMemoryRecordsByPrefix(
         { userId: context.userId, projectId, instanceId: context.instanceId },
@@ -2819,8 +2791,6 @@ async function publishArtifact(input: Record<string, unknown> | undefined, conte
   const kindRaw = stringInput(input?.kind);
   const kind = isArtifactKind(kindRaw) ? kindRaw : undefined;
   const saveToMyFiles = input?.saveToMyFiles === true;
-  // T-328：用户明确要求交付某个已有文件时的显式声明——服务层默认拒绝轮内发布
-  // 非本轮写入的文件（重试轮遗产文件），这是旧文件交付的唯一放行通道。
   const existingFileRequest = input?.existingFileRequest === true;
   try {
     const published = await publishConversationArtifact({
@@ -3027,8 +2997,8 @@ async function createSpreadsheetTool(input: Record<string, unknown> | undefined,
     noteRow.alignment = { wrapText: true, vertical: "top" };
   }
   const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
-  // Generic automation runs use the narrower `automation-execution` task
-  // type; keep the legacy scheduler marker compatible for older callers.
+  // 自动化运行的任务类型标记是 `automation-execution`；`scheduled-automation`
+  // 是调度器仍在使用的标记，两者都写入自动化暂存工作区。
   if (context.taskType === "scheduled-automation" || context.taskType === "automation-execution") {
     if (!context.workspacePath) throw new Error("spreadsheet.create requires the automation staging workspace");
     const stagingRoot = path.resolve(context.workspacePath);
@@ -3125,8 +3095,7 @@ async function attachPublishedArtifactToUserFiles(
         userId: published.userId,
         instanceId: published.instanceId,
       });
-      // 报告产出默认归组：reports/ 路径的产出保存时进「报告」文件夹，
-      // 不在「我的文件」平铺（2026-10-08）。
+      // reports/ 路径的产出保存时进「报告」文件夹，不在「我的文件」平铺。
       const reportFolderId = isReportRelativePath(published.relativePath)
         ? await ensureDefaultReportFolderId({
             userId: published.userId,
@@ -3229,11 +3198,8 @@ async function planPortfolioChanges(
 ): Promise<PlannedPortfolioChanges> {
   const current = readMastraPortfolioProjection(context.userId, context.instanceId) as PortfolioYaml;
   const currentRevision = getMastraPortfolioRevision(context.userId, context.instanceId);
-  // 2026-10-09 fresh 微信录入回归（登记 6 连拒 → 模型降级 payload 丢股数/成本）：
-  // expectedLastConfirmedAt 不再要求模型从 portfolio.read 回抄。缺省时服务端在规划
-  // 时点绑定当前版本——登记与执行两侧的 canonical 摘要都经此绑定各自时点的版本，
-  // 中途发生其它写入时两侧摘要不一致、执行被 mismatch 拒绝，乐观并发语义不变；
-  // 显式传入时仍按原口径校验（登记时即须与当前版本一致）。
+  // expectedLastConfirmedAt 缺省时服务端在规划时点绑定当前版本，乐观并发语义不变；
+  // 显式传入时登记即须与当前版本一致。
   let expectedLastConfirmedAt: string | null;
   if (Object.prototype.hasOwnProperty.call(input, "expectedLastConfirmedAt")) {
     const rawExpected = input.expectedLastConfirmedAt === null
@@ -3389,8 +3355,6 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
     requestBody: input,
     resultSummary: `removedHoldings=${plan.removedHoldings.length}; upsertedHoldings=${plan.upsertedHoldings.length}; removedWatchlist=${plan.removedWatchlist.length}; totalPercent=${plan.allocation.totalPercent ?? "unknown"}`,
   });
-  // G17: portfolio.yaml snapshot delivery retired with the workspace backend (E8).
-  const artifact: ConversationArtifact | undefined = undefined;
   return portfolioChangeResult(
     context,
     saved,
@@ -3398,7 +3362,6 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
     plan.upsertedHoldings,
     plan.removedWatchlist,
     plan.keptWatchlistCodes,
-    artifact,
   );
 }
 
@@ -3421,7 +3384,6 @@ function portfolioChangeResult(
   upsertedHoldings: PortfolioHolding[],
   removedWatchlist: PortfolioWatchItem[],
   keptWatchlistCodes: string[],
-  artifact?: ConversationArtifact,
 ) {
   const writtenHoldings = upsertedHoldings.map((holding) => ({
     code: holding.code,
@@ -3441,7 +3403,6 @@ function portfolioChangeResult(
     holdings: portfolio.holdings ?? [],
     watchlist: portfolio.watchlist ?? [],
     cash: portfolio.cash ?? null,
-    ...(artifact ? { artifact } : {}),
     applied: {
       removedHoldingCodes: removedHoldings.map((item) => item.code),
       upsertedHoldingCodes: upsertedHoldings.map((item) => item.code),
@@ -3468,9 +3429,7 @@ const PORTFOLIO_HOLDING_ALIASES: Readonly<Record<string, PortfolioHoldingField>>
 };
 
 function normalizePortfolioHoldingChange(raw: Record<string, unknown>): PortfolioHoldingChange {
-  // 2026-10-27 dyk 调仓回归：模型按 symbol/quantity/costPrice 构造持仓项时，此前
-  // 别名被静默丢弃（costPrice 丢失即成本不更新却不报错）、未知键一律不响。常见
-  // 别名归一到契约字段（契约键优先于别名），其余未知键当场打回并列出允许字段。
+  // 常见别名归一到契约字段（契约键优先于别名），其余未知键当场打回并列出允许字段。
   const input: Record<string, unknown> = {};
   const unknownKeys: string[] = [];
   for (const [key, value] of Object.entries(raw)) {
@@ -3653,9 +3612,7 @@ async function prepareBacktestTool(input: Record<string, unknown> | undefined, c
   if (outcome.status === "protocol_draft_required") {
     return { ...base, status: "protocol_draft_required", strategy: outcome.strategy, message: outcome.message, protocolShape: BACKTEST_PROTOCOL_SHAPE };
   }
-  // 用户已确认过同策略版本的协议草案时，以那份草案为准：模型在确认轮习惯性重新
-  // prepare，而它重新起草的协议常与已确认的有细微差异——不能让事后重写的草案取代
-  // 用户确认过的语义，也不该因此再要一次确认（2026-11-30 镜像实测）。
+  // 用户已确认过同策略版本的协议草案时以那份草案为准，本轮重新起草的不作数。
   const latest = await latestUserMessage(context);
   if (latest && isExplicitConfirmationText(latest.content?.trim() || "")) {
     const confirmed = await findExecutablePendingConfirmation(context, "backtest.protocol.freeze", latest.createdAt);
@@ -3685,11 +3642,8 @@ async function prepareBacktestTool(input: Record<string, unknown> | undefined, c
     });
     throw error;
   }
-  // 确认草案由服务端登记（2026-11-30 镜像定性：让模型转述 operation 与 payload 时，
-  // 它凭记忆把草案登记成了 method_changes.propose，费率也被改——草案只能来自持有
-  // 完整信息的服务端，模型只负责展示与等确认）。经 confirmations.request 的入口登记：
-  // 用户已确认后模型仍习惯性重复 prepare，入口会把内容一致的重复登记复用成原草案
-  // （注册早于确认消息），这里据此直接指路冻结，不再要第二次确认（同 09-03 确认死循环）。
+  // 确认草案由服务端登记，模型只负责展示与等确认；入口复用了用户已确认的原草案时
+  // （reused）直接指路冻结。
   const registered = await requestConfirmation(
     { operation: outcome.confirmation.operation, payload: outcome.confirmation.payload, summary: `执行协议草案：${outcome.strategy.strategyId}` },
     context,
@@ -3734,7 +3688,6 @@ async function freezeBacktestProtocolTool(input: Record<string, unknown> | undef
   });
   return {
     ok: true, userId: context.userId, instanceId: context.instanceId, status: frozen.status, protocol: frozen.protocol,
-    // 下一步调用原样给出（2026-11-30 镜像：冻结后模型把协议 id 填进了 replayOfRunId，连拒三次）
     next: { tool: "backtest.run.start", input: { protocolId: frozen.protocol.protocolId } },
     note: `执行协议已冻结，尚未回测。下一步直接调用 backtest.run.start，只传 protocolId="${frozen.protocol.protocolId}"（不要传 confirmationId、strategyId 或 replayOfRunId）。同一策略版本之后的运行不再需要确认协议，也不要再 backtest.prepare。`,
   };
@@ -3750,7 +3703,6 @@ function runInputOf(input: Record<string, unknown> | undefined): BacktestRunInpu
     dataPolicy: (input?.dataPolicy && typeof input.dataPolicy === "object" ? input.dataPolicy : undefined) as BacktestRunInput["dataPolicy"],
     account: (input?.account && typeof input.account === "object" ? input.account : undefined) as Record<string, unknown>,
     judgments: Array.isArray(input?.judgments) ? input.judgments : undefined,
-    // 模型偶尔把空值序列化成字符串 "null"/"undefined"：按未提供处理，不当作一个 runId
     replayOfRunId: cleanOptionalId(input?.replayOfRunId),
   };
 }
@@ -3819,12 +3771,8 @@ function findConfirmedBacktestDataPolicy(
 async function startBacktestRunTool(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const scope = backtestScope(context);
 
-  // 带了确认字段的调用分两种（2026-11-30 镜像：模型在协议冻结后反复把冻结用的
-  // confirmationId 带进这里，一次实测连拒十次也没自纠）：
-  //   · 带的是协议冻结的确认 —— 它在表达“协议已确认，请启动”。运行本身不需要确认
-  //     （只有数据近似需要），所以忽略这两个字段、按普通运行继续。不放宽任何保证：
-  //     协议必须已冻结，数据准入与降级确认照常执行。
-  //   · 带的是同意近似的确认 —— 按已确认的草案执行（唯一的确认场景）。
+  // 带确认字段的调用：协议冻结的确认只用来定位协议，按普通运行继续；
+  // 同意近似的确认按已确认的草案执行。
   if (input?.confirmedByUser === true) {
     const confirmationId = stringInput(input?.confirmationId);
     const owner = confirmationId
@@ -3848,7 +3796,6 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
       });
       return startedBacktestResponse(context, started, STARTED_NOTE);
     }
-    // 冻结的确认只用来定位协议：没带 protocolId 时，用的就是这张确认冻结出的那份协议
     const protocolId = stringInput(input?.protocolId) ?? protocolFrozenBy(scope, confirmationId!);
     if (!protocolId) throw new Error(`这张确认（${confirmationId}）没有冻结出任何协议：请先 backtest.protocol.freeze，再 backtest.run.start。`);
     input = { ...input, protocolId };
@@ -3856,8 +3803,6 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
 
   const run = runInputOf(input);
   if (!run.protocolId) throw new Error("protocolId is required（backtest.prepare 可得）");
-  // id 防呆：首次运行只认协议 id；重放只认已有运行的 runId。形状不对时直接指路，
-  // 不让一个“run 不存在”的查找错误把模型带偏去猜别的 id。
   if (run.replayOfRunId && !run.replayOfRunId.startsWith("brun_")) {
     throw new Error(
       `replayOfRunId 只接受已有运行的 runId（brun_…），收到的是 "${run.replayOfRunId}"。首次回测不要传 replayOfRunId，只传 protocolId（backtest.protocol.freeze 返回的 protocol.protocolId，bproto_…）。`,
@@ -3872,7 +3817,6 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
     return startedBacktestResponse(context, started, REPLAY_NOTE);
   }
 
-  // 首次提交：先做数据准入。需要用户同意近似时不启动、由服务端登记确认草案；其它阻断如实返回、不建运行。
   const protocol = getBacktestProtocol(scope, run.protocolId);
   const request = normalizeRunRequest(run);
   const judgments = normalizeJudgments(run.judgments, scope, canonicalProtocolOf(protocol));
@@ -3880,10 +3824,8 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
     await withBacktestClient(context, (client) => client.preflight(qsseBaseRequest(protocol, request, judgments))),
   );
   if (preflight.status === "blocked" && preflight.degradations_required.length > 0) {
-    // 用户已明确同意过同一协议的近似（草案注册早于那条同意消息）：直接按那份草案启动，
-    // 参数以草案为准。模型重新提交的运行参数常有漂移，不能让漂移的参数另起一份草案、
-    // 再以“同意早于草案”要第二次确认（2026-11-30 镜像实测；涨跌停只能近似是生产常态，
-    // 这一步是必经之路）。执行前的时序与状态校验由 prepareBoundConfirmation 照常完成。
+    // 用户已明确同意过同一协议的近似（草案注册早于那条同意消息）：直接按那份草案
+    // 启动，参数以草案为准。
     const latest = await latestUserMessage(context);
     if (latest && isExplicitConfirmationText(latest.content?.trim() || "")) {
       const agreed = await findExecutablePendingConfirmation(context, "backtest.run.start", latest.createdAt);
@@ -3905,8 +3847,7 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
       }
     }
 
-    // 近似许可属于同协议下的用户授权事实，可跨会话和运行复用；只带许可代码，
-    // 不带历史窗口、账户或判断。每次仍先 preflight，新近似代码必须重新确认。
+    // 同协议下已确认的近似许可可跨会话和运行复用，只带许可代码，不带历史窗口、账户或判断。
     const previousConsent = run.dataPolicy?.mode === "strict"
       ? undefined
       : findConfirmedBacktestDataPolicy(scope, run.protocolId, preflight.degradations_required);
@@ -3922,7 +3863,6 @@ async function startBacktestRunTool(input: Record<string, unknown> | undefined, 
       });
     }
 
-    // 同 backtest.prepare：同意近似的草案由服务端登记（走 confirmations.request 入口），模型不转述 payload
     const registered = await requestConfirmation(
       {
         operation: "backtest.run.start",
@@ -4033,7 +3973,7 @@ async function publishBacktestResultTool(input: Record<string, unknown> | undefi
         : "回测报告已生成本次回复下方的附件卡片（可预览/下载），尚未保存到「我的文件」：用户明确要求保存时才说明已入库。报告里的数字全部来自回测结果，不要在正文重算或改写。",
     },
   });
-  // 同一运行重复发布：返回已有产物，不重新生成（压缩包带生成时刻，重新生成的字节会变；内容本就相同）
+  // 同一运行重复发布：返回已有产物，不重新生成（重新生成的工作簿字节会变）
   if (row.artifactId) {
     const existing = findConversationArtifactById({ userId: context.userId, instanceId: context.instanceId, artifactId: row.artifactId });
     if (existing) {
@@ -4085,9 +4025,7 @@ async function recordOperationTool(input: Record<string, unknown> | undefined, c
   if (input?.confirmedByUser === true) {
     return saveConfirmedOperation(await prepareBoundConfirmation(input, context, "operation.record"), context);
   }
-  // 未带确认，但用户已明确确认过本会话里登记的操盘草案（草案早于那条确认消息）：按用户
-  // 确认过的草案直接保存。模型在确认轮常重新提交一遍记录且内容漂移（把“下午”补成具体
-  // 时刻），内容比对不等就会另起一份草案、再以“确认早于草案”要第二次确认（2026-11-30 镜像）。
+  // 未带确认，但用户已明确确认过登记在前的操盘草案：按用户确认过的草案直接保存。
   const latest = await latestUserMessage(context);
   if (latest && isExplicitConfirmationText(latest.content?.trim() || "")) {
     const agreed = await findExecutablePendingConfirmation(context, "operation.record", latest.createdAt);
@@ -4096,9 +4034,7 @@ async function recordOperationTool(input: Record<string, unknown> | undefined, c
       return saveConfirmedOperation(confirmation, context);
     }
   }
-  // 其余未带确认的调用就是“登记草案”：草案由服务端登记并返回 confirmationId（2026-11-30 镜像：
-  // 让模型自己经 confirmations.request 登记时，它两次把 operation 写成了 method_changes.propose，
-  // 最后只展示内容却没登记，用户确认后又落入“草案晚于确认”的循环）。
+  // 其余未带确认的调用就是“登记草案”：草案由服务端登记并返回 confirmationId。
   const { summary: _summary, ...payload } = stripConfirmationFields(input);
   const registered = await requestConfirmation({ operation: "operation.record", payload, summary: "操盘记录草案" }, context);
   const warning = stringInput((registered as Record<string, unknown>).warning);
@@ -4295,7 +4231,7 @@ async function saveReviewResultTool(input: Record<string, unknown> | undefined, 
   if (!bound) {
     throw new Error("review.result.save 只能在复盘方法的定时运行里调用。用户在对话里要求复盘时，先确认已有方法（review.method.list），再触发该方法的运行任务，不要在对话里直接保存结果。");
   }
-  // 周期以被复盘的日期为准（结果里带日期的表），运行日期只是兜底。
+  // 周期以被复盘的日期为准，运行日期只是兜底。
   const runId = context.runId ?? context.traceId ?? null;
   let periodKey = reviewPeriodKeyForRun(scope, bound.method.method_id, runId);
   try {
@@ -4361,31 +4297,12 @@ async function requestConfirmation(input: Record<string, unknown> | undefined, c
   const payload = asRecord(input?.payload);
   if (!operation || !CONFIRMED_WRITE_OPERATIONS.has(operation)) throw new Error("operation is not confirmable");
   if (!context.conversationId) throw new Error("conversationId is required for confirmation");
-  // 摩擦修复（2026-09-03 用户 111 确认死循环）：兜底模型在用户确认后每轮重复
-  // 注册新草案，注册时间被反复推晚，「确认消息晚于草案注册」的时序校验永远
-  // 不满足；且两轮构造的 payload 会漂移。用户已经确认过一个时序满足的草案
-  // 时，内容一致的重复注册直接复用该草案并把执行路径告诉模型——重复构造
-  // 的参数与注册记录以注册为准。内容不一致的是另一个草案（如新 candidate），
-  // 正常新建并指路旧确认，不劫持。
-  // 口径收窄（2026-09-08 用户 111 三连确认回归）：复用判定与执行校验都只比
-  // 业务核心字段（代码/权重/股数/成本/现金等），持仓 name/notes 这类模型每轮
-  // 必然重写的自由文本不再构成「另一个草案」；业务字段漂移（改权重/改代码/
-  // 丢股数）仍正常新建并要求用户再确认。执行安全不变量不动：显式带上与注册
-  // 记录不一致的业务参数执行仍然被拒。
-  // 前移（2026-10-27 dyk 调仓三连败）：可执行草案的定位必须早于 payload 校验。
-  // 此前契约不过或规划抛错都直接 throw，模型在确认轮送坏 payload 时只收到字段
-  // 错误，永远走不到下方复用短路，连拒三次后放弃并向用户谎报"服务拒绝"。用户
-  // 的确认指向的是已登记草案，与模型此刻送什么无关——payload 无效时同样复用
-  // 并指路执行，原错误随 warning 返回供排查，拒绝账本照记。
+  // 可执行草案的定位必须早于 payload 校验：用户的确认指向已登记草案，与模型此刻送什么无关。
   const latest = await latestUserMessage(context);
   const registeredAfterUserConfirmation = latest ? isExplicitConfirmationText(latest.content?.trim() || "") : false;
   const executable = registeredAfterUserConfirmation && latest
     ? await findExecutablePendingConfirmation(context, operation, latest.createdAt)
     : undefined;
-  // T-506 P0（owner 2026-09-15 审查定案）：登记入口按操作做字段契约校验。此前畸形
-  // 草案（模型自造 schema）能通过登记并进入确认阶段，之后只传 confirmationId 恢复
-  // 出的草案缺字段、重写全字段又永不匹配，形成 A/B 双死路拒收循环。契约错误在
-  // 此当场打回，模型可同轮修正重新登记；执行期比对与安全校验不受影响。
   const contract = validateConfirmationContract(operation, payload);
   if (!contract.ok) {
     await recordConfirmationRejection({
@@ -4462,8 +4379,6 @@ async function registerConfirmationDraft(
   input: Record<string, unknown> | undefined,
   context: ServiceToolContext
 ) {
-  // T-506 P2：登记端业务/可执行性校验拒绝进结构化账本（含 onboarding/portfolio
-  // 等既有深度校验的失败），供按原因码统计趋势。
   let preview: Awaited<ReturnType<typeof validateConfirmationDraft>> = undefined;
   try {
     preview = await validateConfirmationDraft(operation, payload, context);
@@ -4484,9 +4399,6 @@ async function registerConfirmationDraft(
     requestBody: { operation, payload, summary: stringInput(input?.summary) },
     resultSummary: `confirmation requested for ${operation}`,
   });
-  // 摩擦修复（2026-08-26 用户 111 调仓确认循环）：兜底模型常在用户已回复确认后才补注册
-  // 草案，这类注册注定过不了「确认消息必须晚于草案注册」的时序校验。返回值里显式预警，
-  // 引导模型本轮只展示草案、等用户下一条确认，而不是当轮直接写入被拒后让用户反复重确认。
   const latest = await latestUserMessage(context);
   const registeredAfterUserConfirmation = latest ? isExplicitConfirmationText(latest.content?.trim() || "") : false;
   const completenessWarnings = portfolioDraftCompletenessWarnings(operation, preview);
@@ -4572,8 +4484,7 @@ async function validateConfirmationDraft(
   payload: Record<string, unknown>,
   context: ServiceToolContext
 ) {
-  // T-506 P2（owner 2026-09-15）：登记后立即可执行性检查——让「用户确认过的草案
-  // 必然能落地」，而不是确认后才在执行端炸。三个有真实业务状态的契约操作：
+  // 登记时的可执行性检查：让用户确认过的草案必然能落地。
   if (operation === "watch_rules.create") {
     const validation = await validateWatchRule({
       ...(payload as Record<string, unknown>),
@@ -4741,11 +4652,8 @@ async function validateConfirmationDraft(
   return undefined;
 }
 
-// 确认草案的载荷以“语义形态”存储与比对。模型在 confirmations.request 与执行
-// 工具两轮分别构造参数，可能多带 schema 外的键（如 expectedRevision）、省略
-// 可选空字段或调整键序；这些不改变用户确认的交易内容。严格 JSON 相等会把可
-// 消费的确认变成永久 mismatch，表现为微信端“确认死循环”（2026-08-16）。
-// 持仓类操作用规划摘要比对；其余操作做空值裁剪。
+// 确认草案的载荷以“语义形态”存储与比对：多带 schema 外的键、省略可选空字段或
+// 调整键序不改变用户确认的内容。持仓类操作用规划摘要比对；其余操作做空值裁剪。
 function pruneConfirmationPayload(value: unknown): unknown {
   if (Array.isArray(value)) {
     const items = value.map(pruneConfirmationPayload).filter((item) => item !== undefined);
@@ -4763,9 +4671,8 @@ function pruneConfirmationPayload(value: unknown): unknown {
   return value;
 }
 
-// 完整回测与操盘记录的契约里 null 有含义：limit_threshold=null 是“不施加涨跌停约束”，
-// price=null 是“未记录价格”。通用路径会递归裁掉空值（对持仓类草案是合理容错），在这里
-// 会悄悄改掉用户确认过的执行语义，所以这三个操作只去掉 undefined、保留 null。
+// 回测与操盘记录的契约里 null 有含义（如 limit_threshold=null 表示不施加涨跌停约束），
+// 通用路径裁掉空值会改掉用户确认过的执行语义，所以这些操作保留 null。
 const NULL_SIGNIFICANT_OPERATIONS = new Set(["backtest.protocol.freeze", "backtest.run.start", "operation.record"]);
 
 async function canonicalizeConfirmationPayload(
@@ -4828,9 +4735,7 @@ async function prepareBoundConfirmation(
   }
   await requireRecentUserConfirmation(context, operation, confirmationId);
   const { summary: _summary, ...businessFields } = stripConfirmationFields(input);
-  // 摩擦修复（2026-09-03）：模型只传 confirmationId（不带业务字段）时，从注册
-  // 记录恢复已确认草案执行。模型在注册与执行两轮各构造一次参数，弱模型几乎
-  // 必然漂移（canonical mismatch 死锁）；注册记录才是用户确认内容的唯一事实源。
+  // 只传 confirmationId 时从注册记录恢复草案：注册记录才是用户确认内容的唯一事实源。
   let payload = businessFields;
   if (Object.keys(businessFields).length === 0) {
     const [registered] = await db
@@ -4849,7 +4754,6 @@ async function prepareBoundConfirmation(
     target
   );
   if (!result.ok) {
-    // T-506 P2：执行端拒绝进结构化账本（mismatch 与确认状态分开计数）。
     await recordConfirmationRejection({
       scope: context, conversationId: context.conversationId,
       operation, stage: "execute",
@@ -4984,7 +4888,7 @@ function stripMethodChangeConfirmationMetadata(payload: Record<string, unknown>)
 /** Daily skill reviews persist server-side (data/reviews/...), while weekly and
  * monthly reviews already live in the workspace; artifacts are publishable
  * only from the workspace. Mirror a saved review into its report path without
- * ever overwriting an existing workspace file (T-325). */
+ * ever overwriting an existing workspace file. */
 async function mirrorReviewIntoWorkspace(
   context: ServiceToolContext,
   reportPath: string,

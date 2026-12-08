@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
+import path from "node:path";
 import test from "node:test";
 import { createSandboxToken, sandboxContextFromUserContext, verifySandboxToken } from "../src/lib/sandbox-context.js";
 
@@ -57,4 +60,33 @@ test("scheduled automation receives read-only sandbox permissions by default", (
     channel: "web",
   });
   assert.ok(interactive.permissions.includes("write:self"));
+});
+
+test("the sandbox runtime module graph stays free of Node builtins", () => {
+  const seen = new Set<string>();
+  const offenders: string[] = [];
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const source = readFileSync(file, "utf8");
+    const specifiers = [
+      ...source.matchAll(/(?:import|export)\s+(?:type\s+)?[^;]*?\sfrom\s*["']([^"']+)["']/g),
+      ...source.matchAll(/import\s*\(\s*["']([^"']+)["']\s*\)/g),
+      ...source.matchAll(/import\s+["']([^"']+)["']/g),
+    ].map((match) => match[1]);
+    for (const specifier of specifiers) {
+      if (specifier.startsWith(".")) {
+        // Source imports use the emitted ".js" extension; the source file is the matching ".ts".
+        const target = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ".ts"));
+        visit(target);
+      } else if (specifier.startsWith("node:") || isBuiltin(specifier)) {
+        offenders.push(`${path.relative(process.cwd(), file)} -> ${specifier}`);
+      }
+    }
+  };
+  visit(path.resolve("src/services/sandbox-runtime.ts"));
+  assert.deepEqual(offenders, []);
+  // The walk really reached the operators bundled into user scripts.
+  assert.ok([...seen].some((file) => file.endsWith("src/services/indicators.ts")));
+  assert.ok([...seen].some((file) => file.endsWith("src/capabilities/indicators/capability.ts")));
 });

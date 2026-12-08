@@ -42,7 +42,6 @@ export function QqBindingPanel() {
     void load();
   }, [load]);
 
-  // 扫码等待中（waiting_scan）时轮询，绑定成功或失败即停。
   useEffect(() => {
     if (state?.bound || state?.stage !== "waiting_scan") {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -121,7 +120,6 @@ export function QqBindingPanel() {
     return (
       <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-300 p-4">
         {error ? <p className="text-xs text-red-600">{error}</p> : null}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={state.qrcodeDataUrl} alt="QQ 绑定二维码" className="h-52 w-52" />
         <p className="text-sm text-neutral-700">用手机 QQ 扫码，即完成绑定</p>
         <div className="flex items-center gap-3 text-xs text-neutral-400">

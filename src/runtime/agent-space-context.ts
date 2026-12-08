@@ -1,14 +1,14 @@
 /**
- * W4-R1：Agent Space 装配模式（默认关闭，按 scope 显式启用）。
+ * Agent Space 装配模式：turn 的 instructions/tools 来自 agent-space 装配与
+ * 固定版本内容，不挂载旧 Workspace 技能发现；装配失败即本轮失败，不静默
+ * 降级。
  *
- * 真实入口接线：conversation（runtime/agent.ts 交互路径）、generic automation
- * 与 scheduled（generic-automation-runner.ts / scheduled-tasks.ts 显式标注，
- * 经 runtime/agent.ts 的同一模型边界）。启用后 turn 的
- * instructions/tools/workspace 来自 agent-space 装配与固定版本内容——不回落
- * 旧 Workspace 挂载/默认技能发现；装配失败即失败，不静默降级。未启用
- * scope 保持既有行为不变（零新增写入）。
+ * 入口：conversation（runtime/agent.ts 交互路径）、generic automation 与
+ * scheduled（generic-automation-runner.ts / scheduled-tasks.ts 显式标注，经
+ * runtime/agent.ts 的同一模型边界）。
  *
- * 开关：AGENT_SPACE_ASSEMBLY_MODE = off（默认）| on | scope:<userId,...>
+ * 开关 AGENT_SPACE_ASSEMBLY_MODE：生产强制 on；非生产为 off（默认）| on |
+ * scope:<userId,...>。
  */
 import { sqlite } from "../db/index.js";
 import {
@@ -51,10 +51,7 @@ let assemblyModeLockWarned = false;
 
 export function isAgentSpaceAssemblyModeEnabled(userId: string): boolean {
   const flag = (process.env[AGENT_SPACE_ASSEMBLY_MODE_ENV] ?? "").trim().toLowerCase();
-  // T-534 收口请示①（owner 2026-10-13 批准关闭旧 Workspace 运行入口）：
-  // 生产只允许全量装配。off/scope/缺省本会让轮次回落 legacy Workspace 装配
-  //（autoLoadSkills + 路径写入 + AGENTS.md instructions），旧入口自此无法
-  // 通过改配置重开，回退只能走发版。测试与隔离镜像保留 off/scope 语义。
+  // 生产强制全量装配：旧 Workspace 运行入口已关闭，无法通过改配置重开，回退只能走发版。
   if (process.env.NODE_ENV === "production" && !(flag === "on" || flag === "1" || flag === "true")) {
     if (!assemblyModeLockWarned) {
       assemblyModeLockWarned = true;
@@ -201,7 +198,7 @@ export async function buildAgentSpaceTurnOptions(input: {
   scope: { userId: string; projectId: string; instanceId: string };
   conversationId: string;
   messageId: string;
-  /** Current request text selects relevant starter skills; no text keeps legacy callers compatible. */
+  /** 请求原文：用于判定入门技能是否适用于本轮；缺省时不做这项过滤。 */
   promptText?: string;
   /** 入口通道（平台 L1 通道呈现规则需要；缺省无通道段）。 */
   channel?: string | null;
@@ -255,11 +252,9 @@ export async function buildAgentSpaceTurnOptions(input: {
       ...(fit.keptChars < fit.originalChars ? { reason: "content-budget-truncated" } : {}),
     });
   };
-  // 返工 R6：已解析且需注入的方法/技能正文读取/校验失败 → **阻断本轮模型
-  // 调用**（不标成 reference-only 成功注入）；解析 basis 保留为失败证据。
-  // 恢复正确字节后同请求可重试成功（resolution 冻结，注入重算）。
-  // 2026-10-08 两层裁决：投资框架（kind=framework）整体常驻——不走绑定，
-  // 该 scope 全部已采用的 framework 方法正文逐份注入。
+  // 已解析且需注入的方法正文读取/校验失败即阻断本轮模型调用，不记成成功
+  // 注入；解析 basis 保留为失败证据。投资框架（kind=framework）不走绑定，
+  // 该 scope 全部已采用的 framework 正文逐份常驻注入。
   {
     const frameworks = sqlite.prepare(
       `SELECT m.method_id AS methodId, m.name AS name, m.current_version_id AS versionId
@@ -327,11 +322,8 @@ export async function buildAgentSpaceTurnOptions(input: {
     try {
       content = (await readSkillVersionContentBytes(getSkillVersionRow(skill.versionId))).toString("utf8");
     } catch (error) {
-      // 2026-10-08 镜像定性：内容源缺失（如内容资产被删除）时按入口分叉——
-      // 任务轮（scheduled/generic_automation）保持 fail-closed：依赖技能缺失
-      // 必须失败进重试/通知链路，不允许静默少技能跑任务（W4 返工语义）；
-      // 交互会话降级为跳过该技能并注入可见提示，不让一个坏技能阻断用户
-      // 全部对话。
+      // 技能正文缺失时按入口分叉：任务轮 fail-closed，交互会话轮跳过该
+      // 技能并注入可见提示，不让一个坏技能阻断全部对话。
       if (entryKind !== "conversation") {
         throw new AgentSpaceError(
           "AGENT_SPACE_VERSION_INVALID",
@@ -382,8 +374,7 @@ export async function buildAgentSpaceTurnOptions(input: {
   });
   const instructions = `${platformBase}\n\n${lines.join("\n")}`;
 
-  // 受限工具：授权即清单（数组即清单——空数组=零授权；null=无清单概念，
-  // 以服务层授予集为准）。
+  // 数组即授权清单（空数组=零授权）；null 表示无清单，以服务层授予集为准。
   const allow = input.toolAllowlist ? new Set(input.toolAllowlist) : null;
   const tools: Record<string, unknown> = {};
   for (const [name, tool] of Object.entries(input.grantedTools)) {

@@ -31,6 +31,22 @@
 - 图片轮不采用上述文本顺位；当前有效链以运行时 `model-health.ts` 为准，豆包虽保留历史计价与目录信息，但 2026-10-05 起不参与新调用。
 - Portal 国产模型展示收敛为 DeepSeek Vision、Qwen、Doubao 三个；DeepSeek 只展示 `deepseek-v4-flash-vision-exp`，不再展示 `deepseek-v4-pro` 和 `deepseek-v4-flash`。
 
+### 链位变更记录（自动链）
+
+现行链位以 `src/services/model-health.ts` 为准：文本链与图片链同序 `deepseek-flash → gpt-6-luna`。以下为 owner 历次裁决的记录，按时间排列。
+
+- 2026-08-26 GPT 系列裁撤（同日二次修订）：sol 因上游持续首字超时禁用；terra、luna 可用，terra 优先级高于 luna。
+- 2026-08-27 文本链国产兜底换挡：glm-5.3-flash 上线且网关已支持，顶替 vision-exp 的文本兜底位，vision-exp 降一位保留。同日更正：glm-5.3-flash 是多模态模型，图片链同样顶替 vision-exp 成为首选。
+- 2026-09-02 高峰计价成本裁决：deepseek 峰时价（输入 3 / 输出 9）偏贵，qwen3.7-flash 单一价 0.6 / 2.4 提到 vision-exp 之前；doubao-seed-2-1-turbo 官方价 3 / 15 / 0.6 全时段不低于 deepseek（输出贵 67%、缓存读贵 6 倍），维持在 deepseek 之后作末位兜底。
+- 2026-09-10 DeepSeek 4.1 换挡：上游 V4.1-Flash 以新 ID `deepseek-flash` 上线（全模态），顶替 vision-exp 的链内位置与计价档。同日二次裁决：上游只剩 deepseek-flash 一个模型，不保留旧 ID 桥接位；pro 同日从选择器下线。
+- 2026-09-11 qwen3.7-flash 下线：文本、图片双链移除，选择器出册（9-9 / 9-10 行业复盘参数字符串化事故档）。同日深夜 qwen3.8-flash 回归，顶回原 qwen 链位；再调整：deepseek 前置于 qwen3.8（qwen3.8 在重载定时任务上空响应），qwen3.8 降为 deepseek 之后的次选。
+- 2026-09-18 glm 容忍度放宽：glm 偶发空响应或慢首字不应轻易退出链位，坏证据阈值放宽到 3，其余模型维持 2。
+- 2026-10-04 GPT-5.6 Terra / Luna 临时禁用：双链移除，选择器出册，运行时拒绝客户端显式选择；计价表保留条目供历史 trace 计价。
+- 2026-10-05 豆包临时禁用：作为末位兜底仍会重复完整工具轮并产生高额费用；保留计价与目录信息，不参与新调用。
+- 2026-10-17 国产链首选换挡：DeepSeek V4.1-Flash-1017 快照上线（模型名、价格不变），deepseek-flash 前置 glm-5.3-flash 成为双链国产首选。
+- 2026-12-03 GLM 临时停用：网关 GLM 系余额不足（上游 code 1113）并引发路由 429，双链移除、选择器出册，显式选择回落自动链。思考深度路由与裁判固定用 glm-5.3-flash，触发条件是回合落点为 glm，出链后二者休眠。
+- 2026-12-03 qwen3.8-flash 停用、gpt-6-luna 入链：qwen3.8 出链、选择器出册（计价条目保留）；gpt-6-luna 顶替其次选链位，走 GPT 探针门禁。
+
 ### 健康状态（双信号源 + 防抖）
 
 - **信号 A 真实调用反馈（主力）**：每轮结束从 trace 记录该模型首字延迟与成败；需新增 `agent_traces.first_token_ms`（流式首 chunk 时间）。
@@ -58,7 +74,7 @@
 
 ## W2 · 模型选择器信息升级（两行展示 + 价格）
 
-**状态**：**已实现并部署（2026-08-17）**——ModelPicker 两行展示 + 峰/闲价格标签 + 自动默认项；models.state 命令 + /api/models。gpt-5.5 价格行已补。
+**状态**：已实现并部署（2026-08-17），**后于 2026-12-08 退役**——选择器长期无人渲染，ModelPicker、`/api/models` 与 Portal 兜底列表已删除，聊天请求不再发送 `model`（裁决史见 [user-portal.md](./user-portal.md)「Per-Turn Model Selection (Retired)」）。models.state 仍是 connector 命令。
 
 - 下拉展开后每个选项两行：
   1. 模型名称（主行）；
@@ -163,3 +179,43 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
 - 2026-10-05/06 验证记录：[T568 生产 MCP 只读桥接](./agent-space-execution/T568-production-mcp-bridge-readonly-20261005.md)；[T569 MG 真实数据主线复验](./agent-space-execution/T569-mg-production-mcp-replay-20261005.md)；[T570 MCP 失败降级演练](./agent-space-execution/T570-mg-mcp-failure-degradation-20261005.md)；[T571 MG 重型真实数据筛选](./agent-space-execution/T571-mg-heavy-real-data-screening-20261005.md)；[T572 批量工具描述对照复验](./agent-space-execution/T572-batch-tool-description-replay-20261006.md)；[T573 股票与 ETF 混合资产边界复验](./agent-space-execution/T573-mixed-assets-batch-boundary-replay-20261006.md)。T572 纯股票批量调用通过，T573 混合资产分流通过；T571 全持仓重型流程仍为 `Partial`，已建立会话后的中途断开仍为 `Unknown`。
 - T574 已新增全持仓筛选数据准备编排：股票/ETF 分流、一次批量预取、重复行情工具隐藏、失败回退；真实验证确认无重复 `get_hist_kline`，但完整策略判断仍较慢，详见 [T574](./agent-space-execution/T574-screening-preparation-orchestration-20261006.md)。
 - 2026-10-05 费用事件结论：高费用来自豆包模型在工具失败后的重复调用链，已通过路由修复并临时禁用豆包；这是一次已处置的路由事件，不构成本地镜像方案的常态风险。
+
+## 附 · Portal 代码注释清理时移出的变更史（2026-12-08）
+
+现行约束已由测试或 lint 规则承担，以下只保留来龙去脉。
+
+- T-448（2026-08）：`apps/portal/src/lib/db/conversations.ts` 的 `upsertMessage` 原先每写一条消息就更新一次 `conversation_sessions.updated_at`，全量历史同步会在共享的 Portal 库上每行多发一次 UPDATE。现在由调用方每页 `touchConversation` / `touchConversationPreview` 一次；`apps/portal/tests/conversation-poll-performance.test.ts` 有用例。
+- 2026-10-09：Portal 门户页之间改走 Next 客户端路由（`apps/portal/src/lib/app-navigation.ts` 的 `useAppNavigate`）。此前侧栏菜单用 `window.location.assign`，跳页会掐断聊天页在途的 fetch，用户看到「处理中」闪没。整页跳转只保留登出与会话失效（`resetClientState`），由 ESLint `no-restricted-syntax` 限制。
+- 2026-10-08：Portal 向导完成接口（`apps/portal/src/app/api/onboarding/route.ts`）改为只把会话里的 `instanceId` 传给 runtime，由 runtime 按 `instanceId` 反查 owner；请求体用严格 schema 校验，浏览器不能提交 scope 字段（`apps/portal/tests/onboarding-wizard-payload.test.ts`）。
+
+## 附 · runtime 预算与降级口径变更记录（2026-12-08 自代码注释迁入）
+
+注释审计把 `src/runtime/agent.ts` 的变更史移出代码，现行值以 [screen-current-flow.md](./screen-current-flow.md) 为准。
+
+- **自动化单次尝试超时**：2026-08-27 由 480s 调到 570s（mgreplay 回放 glm-5.3-flash 三步约 480s，最终 JSON 步差约 90s 被掐；570 + 300 兜底 + 30 提交 = 900s，恰满当时的 15 分钟租约）。2026-09-05（T-462）由 570s 调到 840s：mg 持仓复盘成功轮实测 440/452/543/580s 逐日爬升，9-4 打满 570s 被 `MASTRA_TURN_TIMEOUT` 终止；运行租约同步由 15 分钟调到 20 分钟（840 + 300 + 30 = 1170s）。
+- **自动化工具步数**：2026-08-26 由 10 调到 30。无批量接口的数据维度在 10 次预算内对多标的任务无解（13 只持仓 = 13 次调用）。
+- **重交互轮（思考深度 depth=high）**：2026-10-09 步数由 20 放宽到 32（多标的行情、策略模拟出报告类轮次撞顶后流终止无最终回复，web_hjtN… 217s 实证）；通道超时由 600s 放宽到 900s（策略模拟 20 日报告 602s 被掐）。
+- **失败残留 partial 的放行判定**：2026-10-09 由「含汉字即放行」改为汉字占字母类字符不低于 30%（web_duHM… 复盘叙述 89% 为英文但引用中文策略名/股票名）；automation 通道不适用该降级，见 [发布记录 20261016-7eda0ae](./release-record-20261016-7eda0ae.md)。
+- **模型坏证据记账**：2026-11-05 起，取消、并发锁、工具预算强制收尾不归因模型（11-04 晚 glm 因取数收尾被误降级 16 小时）；轮内兜底已记过的失败，外层 trace 不再重复记（此前同一次失败被两处各记一次，单次故障即凑满 consecutiveBad=2）。
+- **巡检规则类型**（自 `src/services/watch-rules.ts` 注释迁入）：WP6/WP8 曾把 8 类非价格规则全部退役，只留 `price_cross`（见 [mcp-refactor-wp6-rule-decision.md](./mcp-refactor-wp6-rule-decision.md)）。此后 2026-08-15 恢复 `ma_cross`，2026-08-20 恢复五类技术指标（`macd_cross` / `kdj_cross` / `rsi_threshold` / `boll_break` / `wr_threshold`），K 线由 market-data MCP 提供。`volume_ratio` 与 `near_plan_level` 未恢复，按摩擦驱动等真实需求再动。
+
+## 附 · 注释清理迁出的变更记录（2026-12-08）
+
+来源是 [注释审计](./quality/comment-audit-2026-12-08.md)。以下裁决原写在代码注释里，约束已由测试承担，叙述迁到这里。
+
+- **外部 MCP 激活改为声明式（T-243）**：`src/mcp/external-mcp-registrations.ts` 的每个注册项自带 `activateIf`，由 `evaluateActivation` 求值；未声明规则一律不激活，env 值只有精确的 `"true"` 算开启。`INVEST_AGENT_MCP_EXTERNAL_ENABLED` 只是 `market-data-tool` 的兼容别名。现行契约见 [service-tools-mcp.md](./service-tools-mcp.md)。
+- **确认草案的登记与执行（T-506，2026-09-15 审查定案）**：登记入口按操作做字段契约校验，契约错误当场打回，模型可同轮修正重新登记。此前模型自造 schema 的草案能登记成功，之后只传 `confirmationId` 恢复出缺字段草案、重写全字段又永不匹配，形成双向拒收。登记端与执行端的拒绝按 `stage + reason_code` 写入 `confirmation_rejections`。
+- **字段契约的覆盖范围（2026-10-27）**：`portfolio.apply_changes` 的顶层字段集纳入 `src/lib/confirmation-contract.ts`。dyk 调仓回归时规划层对自造字段只能抛「change set is empty」，模型连猜十余种形状全败；同晚 `watchlist.add` 的契约报错让同一模型一次改对——语义级校验挡得住畸形草案，但给不出可自我纠正的信息。
+- **已确认草案的复用口径**：
+  - 2026-09-03：用户当前消息已是显式确认时，内容一致的重复登记复用注册在先的草案并指路执行。
+  - 2026-09-08：复用判定与执行校验只比业务核心字段（代码、权重、股数、成本、现金等），持仓的 name/notes 这类自由文本不再构成「另一个草案」；业务字段漂移仍新建草案并要求再确认。
+  - 2026-10-27：可执行草案的定位前移到 payload 校验之前。此前契约不过或规划抛错都直接抛出，模型在确认轮送坏 payload 时走不到复用分支。
+  - 不变量：用户的确认指向已登记的草案，与模型此刻送的 payload 无关；payload 无效时同样复用并指路，原错误随 warning 返回。
+- **DeepSeek 思考流的传输守卫（T-600，2026-10-24）**：`reasoning_content` 的 wire 契约必须在真实 transport 上强制。挂在配置对象上的 `fetch` 会被 Mastra model router 丢弃（0fce96a 的生产实证），所以 `src/mastra/model-gateway.ts` 对 DeepSeek 直接构造带守卫的模型实例。发布记录见 [release-record-20261024-2a10bd2.md](./release-record-20261024-2a10bd2.md)。
+- **工具结果预算的 typed 形态（2026-10-18）**：超限改写的 output 必须是 `{type:"text"|"json", value}`，纯字符串 output 的 tool 消息会被序列化器整体丢弃。发布记录见 [release-record-20261018-9445e10.md](./release-record-20261018-9445e10.md)。
+- **工具声明收敛（T-451，2026-09-01）**：见 [service-tools-mcp.md](./service-tools-mcp.md) 顶部更新。
+
+
+## 附 · Partner 后台已知限制（从代码注释移出，2026-12-08）
+
+- Partner「客户与助手」页的顶部汇总卡（健康度分布 / 初始配置分布 / 触达可达率）只在前端已分页拉取的客户上计数，不代表全量；全量统计需要服务端聚合，是否做待定。原始设计叙述见 `docs/archive/platform-partner-admin-design-pre-consolidation-2026-07-28.md`。

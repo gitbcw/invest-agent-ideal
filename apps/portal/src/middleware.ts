@@ -14,7 +14,6 @@ export async function middleware(request: NextRequest) {
   // `middleware` 只能校验 JWT，不能在 Edge runtime 查询 portal_users。
   // / 与 /login 由页面层复核用户是否仍在当前 Portal；根路径直接渲染对应内容，
   // 避免镜像重建后的旧 cookie 造成循环，也避免内置浏览器依赖跳转才能看到内容。
-  // 未登录访问受保护路径 -> 跳登录
   if (!session && PROTECTED_PREFIXES.some((p) => pathname.startsWith(p))) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(

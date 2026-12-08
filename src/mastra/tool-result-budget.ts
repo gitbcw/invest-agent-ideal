@@ -1,23 +1,14 @@
 /**
- * T-402 工具结果体积预算（context engineering 三层启用的第 1 层）。
- *
- * 背景（2026-08-28 生产实测）：外部 MCP 大结果工具（quant_screen_stocks 单发
- * 119,724 字符 ≈6 万 token）把之后所有 agent 步骤的上下文整体抬高——mg 8-27
- * 有轮 4 次调用烧 46.5 万 input。行业归类为 context engineering 的「工具结果
- * 累积」问题，Mastra 官方推荐处理器钩子实现（toModelOutput 仅覆盖自建工具，
- * 外部 MCP 工具走本处理器）。
+ * 工具结果体积预算：外部 MCP 的大结果会整体抬高之后所有 agent 步骤的上下文，
+ * 本处理器在每次模型调用前把超预算的 tool-result 改写为压缩摘要。
  *
  * 选 processLLMRequest 钩子：只改发给模型的本次调用内容，不落任何存储——
  * external_mcp_tool_calls 审计、trace、落库拿到的仍是完整结果。
  * 阈值 TOOL_RESULT_BUDGET_CHARS 默认 20,000 字符（≈1 万 token），0 关闭截断。
  *
- * 2026-10-18 修正（111 两次「明天要怎么操作」事故）：本处理器只改写超预算
- * 结果。@mastra/core 1.57 的 openai 兼容序列化器原生只认 {type:"text"|"json",
- * value} 形态的 tool-result output——纯字符串匹配不到任何序列化分支，tool 消息
- * content 落 undefined 被整体丢弃（DeepSeek 网关 400 "content should be a
- * string or a list"，GLM 静默盲读空工具结果）。「V2 prompt 规范要求 output 为
- * 字符串」是误判：5d95adc（10-11 超预算路径）与 e555e81（10-18 扩展到全量
- * 结果）两次按该前提改写均引发事故。非超限结果一律原样透传。
+ * 超限改写必须保持 {type:"text"|"json", value} 的 typed 形态：@mastra/core 的
+ * openai 兼容序列化器只认 typed output，纯字符串 output 的 tool 消息会被整体丢弃。
+ * 非超限结果一律原样透传。
  */
 
 export const DEFAULT_TOOL_RESULT_BUDGET_CHARS = 20_000;
@@ -114,8 +105,7 @@ export function applyToolResultBudget(prompt: LlmPrompt, budgetChars: number): L
   return anyChanged ? { ...prompt, messages } : prompt;
 }
 
-/** 组装 processor。形态异常（messages 缺失/非数组）一律 pass-through——
- * 截断是增强，绝不因 prompt 形态差异让整轮失败（F1a/F1b 故障演练教训）。 */
+/** 组装 processor；prompt 形态不符（messages 缺失/非数组）时原样放行。 */
 export function createToolResultBudgetProcessor(env: NodeJS.ProcessEnv = process.env): ToolResultBudgetProcessor {
   const budget = toolResultBudgetChars(env);
   const isRewritable = (value: unknown): value is LlmPrompt =>

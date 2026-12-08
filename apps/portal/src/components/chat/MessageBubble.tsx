@@ -37,8 +37,6 @@ interface MessageBubbleProps {
   attachmentGetEnabled?: boolean;
   /** Opened when the user clicks an active image attachment. */
   onAttachmentImageOpen?: (attachmentId: string, title: string) => void;
-  /** artifactIds the user deleted from the library tree; their cards render "文件已删除". */
-  deletedArtifactIds?: Set<string>;
   /** T-199：当前等待轮的实时工作过程事件（由 ChatShell 订阅传入）。 */
   liveSteps?: WorkStepView[];
 }
@@ -57,7 +55,6 @@ export const MessageBubble = memo(function MessageBubble({
   onArtifactLegacyPath,
   attachmentGetEnabled = false,
   onAttachmentImageOpen,
-  deletedArtifactIds,
   liveSteps
 }: MessageBubbleProps) {
   const [animationDone, setAnimationDone] = useState(false);
@@ -75,7 +72,7 @@ export const MessageBubble = memo(function MessageBubble({
   });
   const waiting = useWaitingHint(isWaiting && isLastAssistant, waitingStartedAt);
 
-  // 当打字机跑完一次后,后续不再触发动画(避免每次切会话重新播放)
+  // 打字机只播一次，切回会话不重播。
   useEffect(() => {
     if (animateMessage && !typewriter.isAnimating && typewriter.displayed === message.content) {
       setAnimationDone(true);
@@ -118,7 +115,6 @@ export const MessageBubble = memo(function MessageBubble({
     onFeedback?.(message, "dislike", dislikeComment.trim() || null);
   }, [dislikeComment, message, onFeedback]);
 
-  // 标注被撤销（再次点击踩按钮）时自动收起弹窗；Esc 也可关闭。
   useEffect(() => {
     if (dislikeDialogOpen && message.userFeedback !== "dislike") setDislikeDialogOpen(false);
   }, [dislikeDialogOpen, message.userFeedback]);
@@ -203,7 +199,6 @@ export const MessageBubble = memo(function MessageBubble({
                         artifact={artifact}
                         onOpen={(item) => onArtifactOpen?.(item)}
                         onSave={onArtifactSave}
-                        deleted={deletedArtifactIds?.has(artifact.artifactId) ?? false}
                       />
                     ))}
                     </div>
@@ -430,7 +425,6 @@ function InlineSvgVisualCard({ visual, onZoom }: { visual: InlineSvgVisual; onZo
         title="点击放大查看"
         aria-label={`放大查看：${visual.title}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="block h-auto w-full" src={src} alt={visual.alt} />
       </button>
       <div className="flex items-center justify-between gap-2 px-1 pt-2">
@@ -513,7 +507,6 @@ function InlineSvgLightbox({ visual, onClose }: { visual: InlineSvgVisual; onClo
         className="flex flex-1 items-center justify-center px-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={visual.alt}
@@ -672,7 +665,6 @@ function AttachmentCard({
       title={clickable && attachment.attachmentId && !greyed ? "点击查看/下载" : undefined}
     >
       {attachment.previewUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={attachment.previewUrl} alt="" className="h-9 w-9 rounded-md object-cover" />
       ) : (
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#f4f4f4] text-[10px] font-semibold text-[#5f6368]">

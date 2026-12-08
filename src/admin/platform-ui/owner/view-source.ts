@@ -1,6 +1,5 @@
 // Owner 视图 C：MCP 工具状态 + 数据源质量（历史）。
-// MCP 工具状态 (T-243) 消费 /api/platform/mcp-tools/status,把 observer 写入的
-// external_mcp_tool_calls 接通成可见 (此前该表只写不读)。
+// MCP 工具状态消费 /api/platform/mcp-tools/status，数据来自 observer 写入的 external_mcp_tool_calls。
 // 数据源质量 (历史) 消费 /api/platform/source-quality;service-owned 数据源已 retired。
 
 export const SOURCE_JS = `

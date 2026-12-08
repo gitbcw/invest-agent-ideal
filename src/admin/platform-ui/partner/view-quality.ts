@@ -1,7 +1,6 @@
 // Partner 视图：产品质量。
 // 数据源：GET /api/platform/partner/quality
-// 现状对等：metric-list（4 项质量指标，比率标注，部分可用标记）+ 「近 7 日聚合」声明。
-// 增强（设计方案 §5.2）：顶部汇总卡行（成功/错误/超时/重复确认 count），口径取 items[] 现有字段。
+// 顶部汇总卡的计数取自 items[] 的 count 字段。
 
 export const QUALITY_HTML = `
 <section class="view" id="view-quality">

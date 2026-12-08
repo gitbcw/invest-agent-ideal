@@ -10,7 +10,6 @@ import {
 } from "../src/services/mcp-control-plane.js";
 import {
   getMcpRegistry,
-  registerExternalMcpServers,
   resetMcpRegistryForTest,
   buildBuiltinServiceToolsRegistration,
   type McpServerRegistration,
@@ -21,8 +20,8 @@ const TEST_SERVER_ID = "control-plane-test-server";
 
 function ensureTestServerInGlobalRegistry(): void {
   resetMcpRegistryForTest();
-  // 触发全局单例构造 (含 service-tools + 按 env 注册外部 server;此处 env 为空,外部不激活)
-  registerExternalMcpServers(getMcpRegistry(), {});
+  // 触发全局单例构造 (含 service-tools;外部 server 按 env 激活,测试环境未配置则不注册)
+  getMcpRegistry();
   const registry = getMcpRegistry();
   if (!registry.getRegistration(TEST_SERVER_ID)) {
     const reg: McpServerRegistration = {
@@ -131,6 +130,34 @@ test("applyMcpServerOverridesOnStartup applies stored overrides to registry on b
     assert.equal(getMcpRegistry().getRegistration(TEST_SERVER_ID)?.enabled, false);
   } finally {
     cleanupOverride();
+    resetMcpRegistryForTest();
+  }
+});
+
+test("override toggles only the enabled flag; trustClass, transport and owner stay as registered", () => {
+  initDb();
+  resetMcpRegistryForTest();
+  const serverId = `control-plane-boundary-${process.pid}-${Date.now()}`;
+  const registry = getMcpRegistry();
+  const registered: McpServerRegistration = {
+    id: serverId,
+    owner: "external",
+    enabled: true,
+    trustClass: "external-readonly",
+    transport: { kind: "http", url: "<env:TEST_MCP_URL>", requiredEnvRefs: ["TEST_MCP_URL"] },
+    sessionKinds: ["interactive"],
+  };
+  registry.register(registered);
+  try {
+    assert.equal(applyMcpServerOverride(serverId, false, "boundary"), true);
+    assert.equal(applyMcpServerOverride(serverId, true, "boundary"), true);
+    const after = registry.getRegistration(serverId);
+    assert.equal(after?.trustClass, "external-readonly");
+    assert.deepEqual(after?.transport, registered.transport);
+    assert.equal(after?.owner, "external");
+    assert.deepEqual(after?.sessionKinds, ["interactive"]);
+  } finally {
+    sqlite.prepare("DELETE FROM mcp_server_overrides WHERE server_id = ?").run(serverId);
     resetMcpRegistryForTest();
   }
 });

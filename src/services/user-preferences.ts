@@ -69,7 +69,7 @@ export class MastraUserPreferenceStore implements UserPreferenceStore {
 export type NotificationPreferenceMode = "low_disturbance" | "active_watch" | "evening_summary";
 
 /**
- * 复盘报告格式偏好（owner 2026-10-12 裁决：HTML 可视化是默认配置而非服务端无条件强制契约）。
+ * 复盘报告格式偏好。HTML 可视化是默认配置，不是服务端无条件强制的契约。
  * html=完整 Markdown + htmlReport 可视化（缺省）；markdown=完整 Markdown 不生成 HTML；
  * brief=简短文字为主；table=表格为主。服务门只在偏好为 html 时强制 htmlReport。
  */
@@ -117,11 +117,7 @@ export function describeReviewReportFormat(format: ReviewReportFormat): string {
   return REVIEW_REPORT_FORMAT_PROMPTS[format];
 }
 
-/**
- * 按用户读取某类复盘的报告格式偏好（旧编排 prompt 与 generic runner 运行注入共用；
- * owner 2026-10-12 二次裁决：不做服务端契约强制，注入行引导模型按偏好生成）。
- * 偏好不可读（投影缺失/损坏）时按 html 返回（缺省口径）。
- */
+/** 按用户读取某类复盘的报告格式偏好；偏好不可读（投影缺失/损坏）时按缺省 html 返回。 */
 export async function readReviewReportFormat(
   userId: string,
   instanceId: string | undefined,

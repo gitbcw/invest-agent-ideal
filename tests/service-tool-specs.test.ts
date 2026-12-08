@@ -25,6 +25,22 @@ test("Mastra tool face is a strict subset of the shared specs", () => {
   assert.equal(new Set(MASTRA_TOOL_SPECS.map((s) => s.id)).size, MASTRA_TOOL_SPECS.length);
 });
 
+test("every id in the registry exposure list resolves to a shared spec", async () => {
+  // 暴露集合靠 filter 生成：写错的 id 不会报错，只会被静默丢弃。
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/mastra/tools/registry.ts", import.meta.url), "utf8");
+  const start = source.indexOf("MASTRA_EXPOSED_TOOL_IDS");
+  const end = source.indexOf("]);", start);
+  const exposed = Array.from(source.slice(start, end).matchAll(/"([a-z0-9_.]+)"/g), (match) => match[1]);
+  assert.ok(exposed.length > 50, "exposure list extraction looks broken");
+  const allIds = new Set(ALL_SERVICE_TOOL_SPECS.map((spec) => spec.id));
+  for (const id of exposed) {
+    assert.ok(allIds.has(id), `registry exposure lists unknown tool id: ${id}`);
+  }
+  assert.equal(MASTRA_TOOL_SPECS.length, exposed.length, "no exposed id is silently dropped");
+  assert.equal(exposed.includes("state.candidate.approve"), false);
+});
+
 test("MCP face = shared specs minus the spreadsheet bridge pair", () => {
   const mcpFace = ALL_SERVICE_TOOL_SPECS.filter((spec) => !MCP_EXCLUDED_TOOLS.has(spec.id));
   assert.equal(mcpFace.length, ALL_SERVICE_TOOL_SPECS.length - 2);

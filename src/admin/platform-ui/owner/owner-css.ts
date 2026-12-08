@@ -1,6 +1,5 @@
 // Owner 后台组件 CSS。
-// 策略：保留原 platform-page.ts 全部类名（JS 深度引用，改类名=回归风险），
-// 仅把硬编码色值替换为澜策设计令牌（var(--xxx)），并补齐交互态。
+// 类名被 JS 深度引用，改类名 = 回归风险。
 // 与共享层 primitives.ts 的组件类（.panel/.badge/.stat/.btn/.table 等）复用，此处只放 owner 专属类。
 
 export const OWNER_CSS = `

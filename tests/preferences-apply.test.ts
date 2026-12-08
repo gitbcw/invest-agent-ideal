@@ -196,3 +196,24 @@ test("reviewSchedule report_format: 校验枚举、别名归一化并随 plan �
     await rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test("review report format falls back to html when the preference is unset, unreadable or the projection is corrupt", async () => {
+  const { sqlite } = await import("../src/db/index.js");
+  const { MastraUserPreferenceStore, readReviewReportFormat, resolveReviewReportFormat } = await import("../src/services/user-preferences.js");
+  const suffix = `${process.pid}-${Date.now()}`;
+  const userId = `report-format-corrupt-user-${suffix}`;
+  const instanceId = `report-format-corrupt-instance-${suffix}`;
+  sqlite.prepare(
+    "INSERT INTO mastra_runtime_preferences (user_id,project_id,instance_id,preferences_json,source_checksums_json,source_revision,migration_batch_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+  ).run(userId, "invest-agent", instanceId, "{not json", "{}", "r1", "test", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+
+  // 先证明这份投影确实读不出来，再证明读偏好的入口把它兜成 html。
+  await assert.rejects(() => new MastraUserPreferenceStore(userId, instanceId, "invest-agent").readSchedules(), /MASTRA_PROJECTION_INVALID/);
+  assert.equal(await readReviewReportFormat(userId, instanceId, "weekly", "invest-agent"), "html");
+
+  assert.equal(resolveReviewReportFormat(null, "weekly"), "html");
+  assert.equal(resolveReviewReportFormat({}, "monthly"), "html");
+  assert.equal(resolveReviewReportFormat({ weekly_review: {} }, "weekly"), "html");
+  assert.equal(resolveReviewReportFormat({ weekly_review: { report_format: "ppt" } }, "weekly"), "html", "历史残留的非法值不抛错");
+  assert.equal(resolveReviewReportFormat({ weekly_review: { report_format: "简短" } }, "weekly"), "brief");
+});

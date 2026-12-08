@@ -4,9 +4,7 @@ import { db } from "../db/index.js";
 import { alertRules } from "../db/schema.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { planBackend, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, type UserContext } from "../lib/user-context.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import { loadRecentConversationMemory, type ConversationMessage } from "../lib/weixin-conversation-memory.js";
 import { listPendingConfirmations } from "./pending-state.js";
 
@@ -17,9 +15,6 @@ export interface ContextPacket {
     projectId?: string;
     conversationId?: string;
     channel: "weixin-mobile" | "dashboard" | "api" | "web" | "qq";
-  };
-  workspace: {
-    path?: string;
   };
   recentConversation: ConversationMessage[];
   pendingConfirmations: Array<{
@@ -68,11 +63,6 @@ export async function buildContextPacket(
       projectId: userContext.projectId || DEFAULT_PROJECT_ID,
       conversationId: userContext.conversationId,
       channel,
-    },
-    workspace: {
-      // Mastra tools receive a server-resolved Workspace object directly;
-      // never place its host path into a prompt/context packet.
-      path: ACTIVE_BACKEND === "mastra" ? undefined : userContext.workspacePath || safeWorkspacePath(userId),
     },
     recentConversation,
     pendingConfirmations: mergePendingConfirmations(listPendingConfirmations(userContext), options.pendingConfirmations ?? []),
@@ -130,12 +120,4 @@ function compactSummary(value: string) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 500);
-}
-
-function safeWorkspacePath(userId: string) {
-  try {
-    return resolveWorkspacePath(userId);
-  } catch {
-    return undefined;
-  }
 }

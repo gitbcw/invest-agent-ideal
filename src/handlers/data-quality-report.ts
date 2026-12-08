@@ -89,10 +89,7 @@ async function appendDataQualityAlert(userId: string, event: DataQualityAlertEve
   }
 }
 
-/**
- * 注册告警 sink 给 services/source-telemetry.ts 使用,避免循环依赖。
- * 必须在 server 启动早期调用一次。
- */
+/** 向 services/source-telemetry.ts 注入告警 sink（注入是为了避免循环依赖）；由 index.ts 启动时调用一次。 */
 export function registerDataQualityAlertSink(): void {
   setAlertSink({
     async appendAlert(userId, event) {

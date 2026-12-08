@@ -290,3 +290,16 @@ test("skill tools reject cross-scope skills", async () => {
   const installedB = await tools.callServiceTool("skill.install", { skillId: skillB.skillId }, scopeB) as any;
   assert.equal(installedB.ok, true, JSON.stringify(installedB));
 });
+
+test("skill.create is refused outside an interactive conversation", async () => {
+  const { tools } = await fixture;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const base = { userId: "mcp-skill-a", projectId: "invest-agent", instanceId: "mcp-skill-instance-a" };
+  const payload = { slug: `no-conv-${suffix}`, name: "无会话技能", text: "# 无会话\n\n正文。" };
+  const refused = await tools.callServiceTool("skill.create", payload, { ...base, taskType: "scheduled-daily-review" }) as { ok: boolean; error?: string };
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error, "SKILL_CREATE_REQUIRES_CONVERSATION");
+
+  const allowed = await tools.callServiceTool("skill.create", payload, { ...base, conversationId: "mcp-skill-conversation-a" }) as { ok: boolean; error?: string };
+  assert.equal(allowed.ok, true, JSON.stringify(allowed));
+});

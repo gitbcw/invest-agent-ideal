@@ -86,10 +86,13 @@ export function getAutomationTaskDetail(scope: Scope, taskId: string, options: {
 
   const runs = sqlite
     .prepare(
-      `SELECT run_id, status, origin, started_at, finished_at, error_category
-       FROM automation_task_runs
-       WHERE task_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?
-       ORDER BY created_at DESC LIMIT ?`,
+      `SELECT r.run_id, r.status, r.origin, r.started_at, r.finished_at, r.error_category, r.output_asset_id,
+              (SELECT a.name FROM user_assets a
+               WHERE a.asset_id = r.output_asset_id AND a.user_id = r.user_id
+                 AND a.project_id = r.project_id AND a.instance_id = r.instance_id) AS output_asset_name
+       FROM automation_task_runs r
+       WHERE r.task_id = ? AND r.user_id = ? AND r.project_id = ? AND r.instance_id = ?
+       ORDER BY r.created_at DESC LIMIT ?`,
     )
     .all(taskId, scope.userId, scope.projectId, scope.instanceId, options.recentRuns ?? 10) as Array<{
       run_id: string;
@@ -98,26 +101,38 @@ export function getAutomationTaskDetail(scope: Scope, taskId: string, options: {
       started_at: string | null;
       finished_at: string | null;
       error_category: string | null;
+      output_asset_id: string | null;
+      output_asset_name: string | null;
     }>;
+  const readAssetName = sqlite.prepare(
+    `SELECT name FROM user_assets
+     WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`,
+  );
 
   const recentRuns = runs.map((run) => {
-    // 分层事实：产物（run outcomes kind=artifact*/output）与投递（push_jobs per run/task）
+    // 分层事实：产物与投递。产物有两个来源，都是服务层提交的事实：run 终态落下的
+    // output_asset_id（本次运行写入的文件），以及 artifact_claimed 结果记录引用的资产。
+    // 资产名按 scope 解析，其他 scope 的资产不会出现在这里。
+    const artifacts = new Set<string>();
+    if (run.output_asset_name) artifacts.add(run.output_asset_name);
     const outcomes = sqlite
       .prepare(
         `SELECT kind, detail_json FROM agent_space_run_outcomes
          WHERE run_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?`,
       )
       .all(run.run_id, scope.userId, scope.projectId, scope.instanceId) as Array<{ kind: string; detail_json: string | null }>;
-    const artifacts = outcomes
-      .filter((o) => o.kind === "artifact" || o.kind === "output")
-      .map((o) => {
-        try {
-          const detail = o.detail_json ? (JSON.parse(o.detail_json) as { assetId?: string; name?: string }) : {};
-          return detail.name || detail.assetId || o.kind;
-        } catch {
-          return o.kind;
-        }
-      });
+    for (const outcome of outcomes) {
+      if (outcome.kind !== "artifact_claimed") continue;
+      let assetId: unknown;
+      try {
+        assetId = outcome.detail_json ? (JSON.parse(outcome.detail_json) as { assetId?: unknown }).assetId : undefined;
+      } catch {
+        continue;
+      }
+      if (typeof assetId !== "string") continue;
+      const asset = readAssetName.get(assetId, scope.userId, scope.projectId, scope.instanceId) as { name: string } | undefined;
+      if (asset) artifacts.add(asset.name);
+    }
     const deliveries = (
       sqlite
         .prepare(
@@ -134,7 +149,7 @@ export function getAutomationTaskDetail(scope: Scope, taskId: string, options: {
       startedAt: run.started_at,
       finishedAt: run.finished_at,
       errorCategory: run.error_category,
-      artifacts,
+      artifacts: [...artifacts],
       deliveries,
     };
   });

@@ -147,7 +147,6 @@ async function downloadAndExtractMarkdown(zipUrl: string): Promise<string> {
     // full.md 是 MinerU 固定输出文件名
     const mdPath = path.join(tmpDir, "full.md");
     if (!existsSync(mdPath)) {
-      // 兜底:找任意 .md
       const mdFiles = execSync(`find "${tmpDir}" -name "*.md" -maxdepth 1`, { encoding: "utf8" }).trim().split("\n").filter(Boolean);
       if (mdFiles.length === 0) throw new Error("MinerU 结果 zip 中未找到 markdown 文件");
       return readFileSync(mdFiles[0], "utf8");

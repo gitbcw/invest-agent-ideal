@@ -9,7 +9,7 @@
 > - **Per-server activation, default disabled.** `market-data-tool` is enabled by `INVEST_AGENT_MCP_MARKET_DATA_ENABLED=true`; the legacy `INVEST_AGENT_MCP_EXTERNAL_ENABLED=true` remains a compatibility alias for `market-data-tool` only and is **not** inherited by future external servers.
 > - **Required references gate connection.** Any missing `requiredEnvRefs` value makes only that external server unavailable (skipped); the service-owned server still starts. Failure of the service-owned server remains blocking.
 > - **Secret isolation.** External stdio children receive only declared `envRefs`; HTTP credentials are passed only as declared request headers. Neither transport receives service scope (`DB_PATH`, Workspace paths, user/instance identity, sandbox secrets, service credentials), and resolved credential values never enter manifests, config fingerprints, or logs.
-> - **HTTP is capability-gated.** HTTP MCP is assembled only when the ACP initialize response advertises `mcp_capabilities.http=true`; otherwise it is skipped fail closed. Resolved URL and headers are never written to the manifest or logs.
+> - **Session assembly is activation- and override-gated.** An external HTTP MCP is assembled into a session only when its `activateIf` env rule holds, its `requiredEnvRefs` are set, it passes `validateRegistration`, and no `mcp_server_overrides` row disables it. An override can only disable an env-activated server; it never activates one that env left off. Resolved URL and headers are never written to the manifest or logs.
 >
 > **qsse-qlib quant screening** is registered as a separate external read-only Streamable HTTP MCP and remains disabled by default. Set `INVEST_AGENT_MCP_QSSE_ENABLED=true`, `QSSE_MCP_URL` to the remote `/mcp` endpoint, and `QSSE_MCP_TOKEN` to its Bearer credential to enable it. The token is injected into ACP as an `Authorization: Bearer` header and never enters the manifest or logs. The server is interactive-only in the first release: it is excluded from scheduled and evaluation sessions to protect the two-request screening concurrency limit. ACP discovers its `quant_*` tools dynamically; Invest Agent does not maintain per-tool adapters.
 >
@@ -19,7 +19,9 @@
 >
 > **WP7 update**: `market_watch_snapshots` writes are frozen; `market_watch.snapshot` reads historical rows only.
 >
-> **2026-08-28 update**: `market_watch.snapshot` is fully retired (unregistered from the manifest, allowlists, and classification table; the service-core branch now returns `MARKET_WATCH_SNAPSHOT_RETIRED`). Reason: the frozen table stopped at 2026-07-31 and the tool kept feeding stale facts to intraday tasks. Intraday market facts must come from the external `market-data-tool` MCP. Historical `market_watch_snapshots` rows remain in the database for audit only.
+> **2026-08-28 update**: `market_watch.snapshot` is fully retired (unregistered from the manifest, allowlists, and classification table; and the service-core has no dispatch branch for it; calling it returns the unknown-tool error). Reason: the frozen table stopped at 2026-07-31 and the tool kept feeding stale facts to intraday tasks. Intraday market facts must come from the external `market-data-tool` MCP. Historical `market_watch_snapshots` rows remain in the database for audit only.
+
+> **2026-09-01 工具声明收敛（T-451）**：`src/mastra/tools/tool-specs.ts` 成为 Mastra 与 MCP 两轨共用的单一工具声明。合并时取值如下：共有工具的 description/annotations 以 MCP 版为基准；`assets.version.*` 与 spreadsheet 工作流的文案和 schema 以 Mastra 版为基准（`stage`/`filePath` 超集）；`confirmations.request` 与 `artifacts.publish` 取 MCP 的新语义；automation 调度常量采用 Mastra 版（含 `monthly`/`monthlyDay`/`windows`）；写工具 `readOnlyHint=false`，`research.news_search` `openWorldHint=true`。
 
 Implementation:
 

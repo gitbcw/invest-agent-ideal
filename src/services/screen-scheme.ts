@@ -1,15 +1,16 @@
 /**
- * 选股方案（2026-12-04 用户裁决）：选股页只负责配置上下文，执行交给 Agent。
+ * 选股方案：选股页只负责配置上下文，执行交给 Agent。
  * 方案是一个任务名以「选股」开头的自动化任务；Portal 侧的同一约定见
- * apps/portal/src/lib/automation-templates.ts 的 SCREEN_TASK_NAME_PREFIX。
+ * apps/portal/src/lib/screen-scheme.ts（两处 SCREEN_TASK_NAME_PREFIX 与 SCREEN_PARAMS_MARKER
+ * 的一致性由 tests/screen-scheme.test.ts 比对）。
  *
- * `scheduled-screen` 会话种类（2026-12-04）只对走 runScheduledAgentTask 的类型化任务有意义；
+ * `scheduled-screen` 会话种类只对走 runScheduledAgentTask（src/runtime/scheduled-tasks.ts）的类型化任务有意义；
  * 选股方案是 generic 任务，经 createRuntimeAgent 走 `interactive` 会话，量化工具靠
  * qsse-qlib 注册项自身的 sessionKinds 进入（见 docs/screen-current-flow.md §1.2）。
  *
- * 2026-12-05（T-836）：选股任务的两项确定性事实由服务端注入，不再依赖模型主动取数——
+ * 选股任务的两项确定性事实由服务端注入，不依赖模型主动取数：
  * 范围是自选 / 持仓时注入代码清单（已转成量化工具的 instruments 格式），
- * 方案指定了策略时注入该策略正文，没指定时注入主策略正文（装配层对自动化任务一律空装配，读不到任何策略）。
+ * 方案指定了策略时注入该策略正文，没指定时注入主策略正文。
  */
 import { sqlite } from "../db/index.js";
 import { portfolioBackend, watchlistBackend } from "../lib/data-backend.js";

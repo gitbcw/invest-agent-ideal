@@ -6,7 +6,7 @@ import { openDatabase } from "@/lib/db";
 import { ConversationMirrorRepository } from "@/lib/db/conversations";
 import { badRequest, notFound, ok, unauthorized } from "@/lib/http";
 
-const LabelSchema = z.object({ name: z.string().trim().min(1).max(40) });
+const LabelSchema = z.object({ name: z.string().trim().min(1).max(40) }).strict();
 const UpdateSchema = LabelSchema.partial().extend({ position: z.number().int().min(0).optional() });
 
 function owner(session: { sub: string; assistantId: string }) {

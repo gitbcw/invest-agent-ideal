@@ -110,6 +110,8 @@ export interface ConversationSummary {
   archivedAt?: string;
   labelId?: string;
   position?: number;
+  /** 运行时活动轮标记；connector 返回时才带。 */
+  turnActive?: boolean;
 }
 
 export interface ConversationListRequest {
@@ -179,6 +181,8 @@ export interface ConversationGetResult {
   title: string;
   messages: ConversationMessage[];
   nextCursor?: string;
+  /** 运行时活动轮标记；connector 返回时才带。 */
+  turnActive?: boolean;
 }
 
 export interface ConversationChatRequest {
@@ -335,8 +339,7 @@ export interface ArtifactEventResult {
 // File-retention governance (added 2026-07-25)
 //
 // These types mirror the runtime contract documented in
-// `docs/portal-file-retention-and-library-governance-work-package.md` and
-// `docs/user-portal-protocol.md` §"Attachment Get" / §"Artifact Delete".
+// `docs/user-portal-protocol.md` §"Attachment Get".
 // The browser only ever submits ids / tokens; scope (userId/instanceId) is
 // injected by the connector from the authenticated session.
 // ---------------------------------------------------------------------------
@@ -384,16 +387,6 @@ export interface ArtifactLibraryItem {
    * opens the Lightbox, `download` is download-only (no new previewer).
    */
   openRoute: "document" | "image" | "download";
-}
-
-export interface ArtifactLibraryListRequest {
-  cursor?: string;
-  limit?: number;
-}
-
-export interface ArtifactLibraryListResult {
-  items: ArtifactLibraryItem[];
-  nextCursor?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -751,45 +744,6 @@ export interface AttachmentGetStatusResult {
 }
 
 export type AttachmentGetResult = AttachmentGetActiveResult | AttachmentGetStatusResult;
-
-export interface ArtifactDeletePrepareRequest {
-  artifactId: string;
-}
-
-/**
- * Step 1 of the two-step delete flow. `tokenId` is single-use, short-lived
- * (10 minutes) and bound to user/instance/artifact/path/checksum. The Portal
- * MUST surface every entry of `impactNotes` in its confirmation dialog.
- * `expiresAt` here is the token expiry, NOT the file TTL.
- */
-export interface ArtifactDeletePrepareResult {
-  tokenId: string;
-  artifactId: string;
-  title: string;
-  fileName: string;
-  displayPath: string;
-  sizeBytes: number;
-  category: ArtifactLibraryCategory;
-  expiresAt: string;
-  impactNotes: string[];
-}
-
-export interface ArtifactDeleteConfirmRequest {
-  tokenId: string;
-}
-
-/**
- * Step 2 of the delete flow. The file has been moved into the hidden trash
- * area (`.trash/artifacts/<opaque-id>/...`) and every same-path version has
- * been tombstoned. The Portal should close matching tabs and refresh the
- * library tree. `purgeAt` is the 30-day hidden-recovery window boundary.
- */
-export interface ArtifactDeleteConfirmResult {
-  artifactId: string;
-  deletedVersions: number;
-  trashRelativePath: string;
-  purgeAt: string;
-}
 
 export interface ConversationSyncPayload {
   assistantId: string;

@@ -381,9 +381,7 @@ export class InvestAgentMobileBridge {
   }): Promise<string[]> {
     const text = input.response.content.text ?? "处理完成，但没有生成文本回复。";
     await rememberWeixinTurn(input.userContext, input.userText, text);
-    // 助手行复用与 user 行相同的 requestId（turnId）。web 路径两行共用同一
-    // requestId，getAssistantMessageByRequestId 的入站去重靠它命中；此前微信
-    // 桥用合成 wx-response:* ID，重复投递检测从未真正生效。
+    // 助手行与 user 行共用 requestId（turnId），入站去重靠 getAssistantMessageByRequestId 命中。
     const assistantMessage = appendConversationMessage({
       scope: input.scope,
       conversationId: input.conversationId,

@@ -128,6 +128,25 @@ test("scoped Workspace has containment, private skills, no sandbox, and an expli
     // write remain); destructive tools stay disabled. See workspace-registry.
     assert.equal(tools.mastra_workspace_write_file.requireApproval, false);
     assert.equal(tools.mastra_workspace_write_file.requireReadBeforeWrite, true);
+
+    // fileWrites=false（装配模式）：写/改/建目录全部关闭，读工具保留；
+    // autoLoadSkills=false：不挂载 skills/ 目录。
+    workspaceOptions = undefined;
+    await createRegisteredMastraWorkspace({
+      scope: alpha,
+      registry,
+      autoLoadSkills: false,
+      fileWrites: false,
+      bindings: { Agent: class { stream() { return { text: "unused" }; } } as unknown as new () => MastraAgentLike, Workspace: FakeWorkspace, LocalFilesystem: FakeFilesystem },
+    });
+    const readOnlyTools = workspaceOptions?.tools as Record<string, Record<string, unknown>>;
+    for (const name of ["mastra_workspace_write_file", "mastra_workspace_edit_file", "mastra_workspace_mkdir"]) {
+      assert.equal(readOnlyTools[name].enabled, false, `${name} must be disabled when fileWrites=false`);
+    }
+    for (const name of ["mastra_workspace_read_file", "mastra_workspace_list_files", "mastra_workspace_grep", "mastra_workspace_search"]) {
+      assert.equal(readOnlyTools[name].enabled, true, `${name} stays available when fileWrites=false`);
+    }
+    assert.equal("skills" in (workspaceOptions ?? {}), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

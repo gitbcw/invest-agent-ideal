@@ -10,16 +10,17 @@ import {
 } from "@/lib/protocol";
 import { statusForCode } from "@/lib/protocol/error-status";
 import { sendConnectorRequest } from "@/lib/relay/server";
+import type { SendMessageResult } from "@/components/chat/api";
 
 const RegenerateSchema = z.object({
   messageId: z.string().trim().min(1).max(128),
   model: z.string().trim().max(128).optional()
-});
+}).strict();
 
 type Params = { params: { id: string } };
 
 /**
- * 重新生成最后一条 assistant 回答（owner 2026-08-26）：旧回答在 runtime 侧标记
+ * 重新生成最后一条 assistant 回答：旧回答在 runtime 侧标记
  * superseded，并以原 user 消息重放一轮。镜像侧同步移除旧行、写入新回复。
  */
 export async function POST(request: Request, { params }: Params) {
@@ -63,8 +64,7 @@ export async function POST(request: Request, { params }: Params) {
     });
   }
 
-  // 镜像与 runtime 共库（PORTAL_DB_PATH 即 runtime.db）：superseded 旧回答由 runtime
-  // 权威标记并保留审计行，这里只做幂等写入，绝不能物理删除。
+  // 旧回答由 runtime 标记 superseded 并保留审计行，这里只做幂等写入，不物理删除。
   repo.upsertMessage(remote.data.assistantMessage);
   repo.touchConversationPreview(
     params.id,
@@ -72,6 +72,7 @@ export async function POST(request: Request, { params }: Params) {
     remote.data.assistantMessage.createdAt,
     scope
   );
-  // 客户端 SendMessageResult 契约需要显式 ok 字段（缺它会把成功渲染成失败）。
-  return ok({ ...remote.data, ok: true });
+  // 客户端按 SendMessageResult 读取，缺 ok 会把成功渲染成失败。
+  const payload: SendMessageResult = { ...remote.data, ok: true };
+  return ok(payload);
 }

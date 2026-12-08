@@ -11,7 +11,7 @@ import { MastraUserPreferenceStore } from "../services/user-preferences.js";
 import { DEFAULT_PROJECT_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
 import { beijingNow, isBeijingTradingDay } from "../lib/schedules-loader.js";
 import { beijingDateKey } from "../lib/market-calendar.js";
-import { listWatchRules, dryRunWatchRule, type WatchRuleRecord } from "../services/watch-rules.js";
+import { isActiveWatchRule, listWatchRules, dryRunWatchRule, type WatchRuleRecord } from "../services/watch-rules.js";
 import { getRulePrices } from "../services/rule-price-facts.js";
 
 /** 巡检结果 */
@@ -57,9 +57,8 @@ export async function runAlertCheck(options: { force?: boolean; userId?: string;
   const planMap = await loadLatestPlanMap(userId, instanceId);
   const alertItems: AlertItem[] = [];
 
-  const stage2Rules = (await listWatchRules(userId, instanceId)).filter((rule) => rule.enabled);
+  const stage2Rules = (await listWatchRules(userId, instanceId)).filter((rule) => rule.enabled && isActiveWatchRule(rule));
 
-  // WP5: 同一 tick 对所有 price_cross 规则批量预取价格事实一次,避免逐规则单独请求。
   const priceCrossCodes = [...new Set(
     stage2Rules.filter((rule) => rule.ruleType === "price_cross").map((rule) => rule.stockCode),
   )];

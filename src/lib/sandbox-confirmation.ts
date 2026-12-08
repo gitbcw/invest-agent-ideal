@@ -13,7 +13,7 @@ export type ConfirmationRejectionReason =
   | "payload_mismatch"    // 执行端参数与已确认草案不一致
   | "confirmation_state"; // 执行端确认记录状态（过期/不存在/目标错配等）
 
-/** T-506 P2：确认流拒绝账本（尽力而为，失败不阻塞原错误路径）。 */
+/** 确认流拒绝账本：尽力而为，失败不阻塞原错误路径。 */
 export async function recordConfirmationRejection(input: {
   scope: { userId: string; projectId?: string | null; instanceId: string };
   conversationId?: string | null;
@@ -36,7 +36,7 @@ export async function recordConfirmationRejection(input: {
       createdAt: new Date().toISOString(),
     });
   } catch {
-    // 账本写入失败不影响主流程：原错误仍会抛出并被工具层审计。
+    // 不能让账本失败吞掉原错误。
   }
 }
 

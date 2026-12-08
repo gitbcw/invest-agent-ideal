@@ -16,8 +16,7 @@ import {
   newId,
   nowIso,
   recordAgentSpaceAudit,
-  recordAuthorizationOutcome,
-  verifyAuthorization,
+  runAuthorizedWrite,
   type UserScope,
 } from "./core.js";
 
@@ -260,85 +259,78 @@ export function approveMethodVersion(input: ApproveMethodVersionInput): { method
   }
   const constraints = parseAdoptionConstraints(version.adoption_constraints);
   const blocksDefault = constraints.filter((c) => BLOCKS_DEFAULT_ADOPTION.includes(c));
-  const tx = sqlite.transaction(() => {
-    // R9：凭证核验+消耗与业务变更、审计同事务（失败整体回滚，凭证不失耗）。
-    // adopt 影响结果（是否采为当前版本），纳入完整操作绑定（验收 R9 第五轮）。
-    const approval = verifyAuthorization(
-      input.scope,
-      {
-        operation: "method.version.approve",
-        objectType: "agent_space_method_version",
-        objectId: input.versionId,
-        versionId: input.versionId,
-        extraBinding: { methodId: input.methodId, adopt: input.adopt !== false ? "true" : "false" },
-      },
-      input.approvalRef,
-      input.ownerToken,
-    );
-    // R9②：已成功操作的幂等回放——返回首次执行记录的既有结果，
-    // 不重新执行状态转换、不新增审计，也不恢复后来停用的对象。
-    if (approval.replayed) {
-      const stored = approval.replayResult as { methodId: string; versionId: string };
-      return { method: getMethodRow(input.scope, stored.methodId), version: getVersionRow(input.scope, stored.versionId) };
-    }
-    const current = getVersionRow(input.scope, input.versionId);
-    if (current.status !== "draft") {
-      throw new AgentSpaceError("AGENT_SPACE_IMMUTABLE", `version already ${current.status}`);
-    }
-    let adopt = input.adopt !== false;
-    if (blocksDefault.length > 0 && adopt) {
-      if (approval.kind !== "owner-decision") {
-        throw new AgentSpaceError(
-          "AGENT_SPACE_ADOPTION_CONSTRAINT",
-          `version carries ${blocksDefault.join(",")}; default adoption requires an owner decision, not a conversation approval`,
-        );
-      }
-      if (constraints.some((c) => BLOCKS_RUN_BINDING.includes(c))) {
-        // historical-not-default：连 owner 也不能把它变成默认运行版本，只能批准为历史正式版本。
-        adopt = false;
-      }
-    }
-    const now = nowIso();
-    sqlite
-      .prepare(
-        `UPDATE agent_space_method_versions
-         SET status='approved', approved_by=?, approved_at=?, approval_ref=? WHERE version_id=? AND status='draft'`,
-      )
-      .run(input.approvedBy, now, input.approvalRef, input.versionId);
-    if (adopt) {
-      if (method.current_version_id && method.current_version_id !== input.versionId) {
-        sqlite
-          .prepare("UPDATE agent_space_method_versions SET status='superseded' WHERE version_id=? AND status='approved'")
-          .run(method.current_version_id);
-      }
-      sqlite
-        .prepare("UPDATE agent_space_methods SET status='active', current_version_id=?, updated_at=? WHERE method_id=?")
-        .run(input.versionId, now, input.methodId);
-    }
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: "method.version.approved",
+  return runAuthorizedWrite<{ method: MethodRow; version: MethodVersionRow }>({
+    scope: input.scope,
+    binding: {
+      operation: "method.version.approve",
       objectType: "agent_space_method_version",
       objectId: input.versionId,
-      fromStatus: "draft",
-      toStatus: "approved",
-      detail: {
-        methodId: input.methodId,
-        adoptedAsCurrent: adopt,
-        approvalRef: input.approvalRef,
-        approvalKind: approval.kind,
-        approvedBy: input.approvedBy,
-        adoptionConstraints: constraints,
-      },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { methodId: input.methodId, versionId: input.versionId });
-    return {
-      method: getMethodRow(input.scope, input.methodId),
-      version: getVersionRow(input.scope, input.versionId),
-    };
+      versionId: input.versionId,
+      extraBinding: { methodId: input.methodId, adopt: input.adopt !== false ? "true" : "false" },
+    },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
+    // R9②：已成功操作的幂等回放——返回首次执行记录的既有结果，
+    // 不重新执行状态转换、不新增审计，也不恢复后来停用的对象。
+    replay: (recorded) => {
+      const stored = recorded as { methodId: string; versionId: string };
+      return { method: getMethodRow(input.scope, stored.methodId), version: getVersionRow(input.scope, stored.versionId) };
+    },
+    write: (approval) => {
+      const current = getVersionRow(input.scope, input.versionId);
+      if (current.status !== "draft") {
+        throw new AgentSpaceError("AGENT_SPACE_IMMUTABLE", `version already ${current.status}`);
+      }
+      let adopt = input.adopt !== false;
+      if (blocksDefault.length > 0 && adopt) {
+        if (approval.kind !== "owner-decision") {
+          throw new AgentSpaceError(
+            "AGENT_SPACE_ADOPTION_CONSTRAINT",
+            `version carries ${blocksDefault.join(",")}; default adoption requires an owner decision, not a conversation approval`,
+          );
+        }
+        if (constraints.some((c) => BLOCKS_RUN_BINDING.includes(c))) {
+          // historical-not-default：连 owner 也不能把它变成默认运行版本，只能批准为历史正式版本。
+          adopt = false;
+        }
+      }
+      const now = nowIso();
+      sqlite
+        .prepare(
+          `UPDATE agent_space_method_versions
+           SET status='approved', approved_by=?, approved_at=?, approval_ref=? WHERE version_id=? AND status='draft'`,
+        )
+        .run(input.approvedBy, now, input.approvalRef, input.versionId);
+      if (adopt) {
+        if (method.current_version_id && method.current_version_id !== input.versionId) {
+          sqlite
+            .prepare("UPDATE agent_space_method_versions SET status='superseded' WHERE version_id=? AND status='approved'")
+            .run(method.current_version_id);
+        }
+        sqlite
+          .prepare("UPDATE agent_space_methods SET status='active', current_version_id=?, updated_at=? WHERE method_id=?")
+          .run(input.versionId, now, input.methodId);
+      }
+      recordAgentSpaceAudit({
+        scope: input.scope,
+        actor: input.actor,
+        action: "method.version.approved",
+        objectType: "agent_space_method_version",
+        objectId: input.versionId,
+        fromStatus: "draft",
+        toStatus: "approved",
+        detail: {
+          methodId: input.methodId,
+          adoptedAsCurrent: adopt,
+          approvalRef: input.approvalRef,
+          approvalKind: approval.kind,
+          approvedBy: input.approvedBy,
+          adoptionConstraints: constraints,
+        },
+      });
+      return { recorded: { methodId: input.methodId, versionId: input.versionId }, value: { method: getMethodRow(input.scope, input.methodId), version: getVersionRow(input.scope, input.versionId), } };
+    },
   });
-  return tx();
 }
 
 export function assertMethodVersionImmutable(version: MethodVersionRow): void {
@@ -465,77 +457,75 @@ export function readoptMethodVersion(input: {
   }
   const constraints = parseAdoptionConstraints(version.adoption_constraints);
   const blocksDefault = constraints.filter((c) => BLOCKS_DEFAULT_ADOPTION.includes(c));
-  const tx = sqlite.transaction(() => {
-    const approval = verifyAuthorization(
-      input.scope,
-      { operation: "method.readopt", objectType: "agent_space_method_version", objectId: input.versionId, versionId: input.versionId, extraBinding: { methodId: input.methodId } },
-      input.approvalRef,
-      input.ownerToken,
-    );
-    if (approval.replayed) {
-      const stored = approval.replayResult as { methodId: string; versionId: string };
+  return runAuthorizedWrite<{ method: MethodRow; version: MethodVersionRow }>({
+    scope: input.scope,
+    binding: { operation: "method.readopt", objectType: "agent_space_method_version", objectId: input.versionId, versionId: input.versionId, extraBinding: { methodId: input.methodId } },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
+    replay: (recorded) => {
+      const stored = recorded as { methodId: string; versionId: string };
       return { method: getMethodRow(input.scope, stored.methodId), version: getVersionRow(input.scope, stored.versionId) };
-    }
-    const freshMethod = getMethodRow(input.scope, input.methodId);
-    const current = getVersionRow(input.scope, input.versionId);
-    if (freshMethod.status !== "active") {
-      throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot readopt on ${freshMethod.status} method`);
-    }
-    if (current.status !== "approved" && current.status !== "superseded") {
-      throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", `version ${input.versionId} is ${current.status}; only formal versions can be readopted`);
-    }
-    if (freshMethod.current_version_id === input.versionId) {
-      throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "version is already the adopted current version");
-    }
-    // 返工 W2-R1：history-only 版本永远不能成为 current——readopt 的语义就是
-    // 成为 current，因此 owner 通道也不能通过回退绕过运行阻断约束（与
-    // approve/resolve 路径统一）。拒绝随事务回滚：current/版本状态/凭证/审计
-    // 均不变。历史读取仍走 getMethodVersion/readMethodVersionContent。
-    const blocksRun = constraints.filter((c) => BLOCKS_RUN_BINDING.includes(c));
-    if (blocksRun.length > 0) {
-      throw new AgentSpaceError(
-        "AGENT_SPACE_ADOPTION_CONSTRAINT",
-        `version carries ${blocksRun.join(",")}; history-only versions can never become the current version, readopt included`,
-      );
-    }
-    if (blocksDefault.length > 0 && approval.kind !== "owner-decision") {
-      throw new AgentSpaceError(
-        "AGENT_SPACE_ADOPTION_CONSTRAINT",
-        `version carries ${blocksDefault.join(",")}; readoption requires an owner decision, not a conversation approval`,
-      );
-    }
-    const now = nowIso();
-    if (freshMethod.current_version_id) {
+    },
+    write: (approval) => {
+      const freshMethod = getMethodRow(input.scope, input.methodId);
+      const current = getVersionRow(input.scope, input.versionId);
+      if (freshMethod.status !== "active") {
+        throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot readopt on ${freshMethod.status} method`);
+      }
+      if (current.status !== "approved" && current.status !== "superseded") {
+        throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", `version ${input.versionId} is ${current.status}; only formal versions can be readopted`);
+      }
+      if (freshMethod.current_version_id === input.versionId) {
+        throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "version is already the adopted current version");
+      }
+      // 返工 W2-R1：history-only 版本永远不能成为 current——readopt 的语义就是
+      // 成为 current，因此 owner 通道也不能通过回退绕过运行阻断约束（与
+      // approve/resolve 路径统一）。拒绝随事务回滚：current/版本状态/凭证/审计
+      // 均不变。历史读取仍走 getMethodVersion/readMethodVersionContent。
+      const blocksRun = constraints.filter((c) => BLOCKS_RUN_BINDING.includes(c));
+      if (blocksRun.length > 0) {
+        throw new AgentSpaceError(
+          "AGENT_SPACE_ADOPTION_CONSTRAINT",
+          `version carries ${blocksRun.join(",")}; history-only versions can never become the current version, readopt included`,
+        );
+      }
+      if (blocksDefault.length > 0 && approval.kind !== "owner-decision") {
+        throw new AgentSpaceError(
+          "AGENT_SPACE_ADOPTION_CONSTRAINT",
+          `version carries ${blocksDefault.join(",")}; readoption requires an owner decision, not a conversation approval`,
+        );
+      }
+      const now = nowIso();
+      if (freshMethod.current_version_id) {
+        sqlite
+          .prepare("UPDATE agent_space_method_versions SET status='superseded' WHERE version_id=? AND status='approved'")
+          .run(freshMethod.current_version_id);
+      }
       sqlite
-        .prepare("UPDATE agent_space_method_versions SET status='superseded' WHERE version_id=? AND status='approved'")
-        .run(freshMethod.current_version_id);
-    }
-    sqlite
-      .prepare("UPDATE agent_space_method_versions SET status='approved' WHERE version_id=?")
-      .run(input.versionId);
-    sqlite
-      .prepare("UPDATE agent_space_methods SET current_version_id=?, updated_at=? WHERE method_id=?")
-      .run(input.versionId, now, input.methodId);
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: "method.version.readopted",
-      objectType: "agent_space_method_version",
-      objectId: input.versionId,
-      fromStatus: "superseded",
-      toStatus: "approved",
-      detail: {
-        methodId: input.methodId,
-        previousCurrentVersionId: freshMethod.current_version_id,
-        approvalRef: input.approvalRef,
-        approvalKind: approval.kind,
-        adoptionConstraints: constraints,
-      },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { methodId: input.methodId, versionId: input.versionId });
-    return { method: getMethodRow(input.scope, input.methodId), version: getVersionRow(input.scope, input.versionId) };
+        .prepare("UPDATE agent_space_method_versions SET status='approved' WHERE version_id=?")
+        .run(input.versionId);
+      sqlite
+        .prepare("UPDATE agent_space_methods SET current_version_id=?, updated_at=? WHERE method_id=?")
+        .run(input.versionId, now, input.methodId);
+      recordAgentSpaceAudit({
+        scope: input.scope,
+        actor: input.actor,
+        action: "method.version.readopted",
+        objectType: "agent_space_method_version",
+        objectId: input.versionId,
+        fromStatus: "superseded",
+        toStatus: "approved",
+        detail: {
+          methodId: input.methodId,
+          previousCurrentVersionId: freshMethod.current_version_id,
+          approvalRef: input.approvalRef,
+          approvalKind: approval.kind,
+          adoptionConstraints: constraints,
+        },
+      });
+      return { recorded: { methodId: input.methodId, versionId: input.versionId }, value: { method: getMethodRow(input.scope, input.methodId), version: getVersionRow(input.scope, input.versionId) } };
+    },
   });
-  return tx();
 }
 
 export interface MethodSummary {

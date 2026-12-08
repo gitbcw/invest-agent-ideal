@@ -112,12 +112,32 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
       relativePath: "artifacts/strategy.md", sizeBytes: 32, checksum: "deadbeef", createdAt: revision, updatedAt: revision,
     });
 
+    // 干扰项：同一用户、时间紧邻但 ID 无关的另一条对话链。诊断只按显式 ID 关联，不得把它拉进来。
+    const decoyConversationId = "run-diagnostic-decoy-conversation";
+    await db.insert(conversationSessions).values({
+      conversationId: decoyConversationId, userId, projectId: "invest-agent", instanceId, assistantId: instanceId,
+      channel: "web", title: "Decoy", createdAt: revision, updatedAt: revision,
+    });
+    await db.insert(conversationMessages).values({
+      messageId: "run-diagnostic-decoy-message", conversationId: decoyConversationId, userId, projectId: "invest-agent", instanceId,
+      assistantId: instanceId, channel: "web", role: "user", content: "无关消息", createdAt: new Date(new Date(revision).getTime() + 500).toISOString(),
+    });
+    await db.insert((await import("../src/db/schema.js")).agentTraces).values({
+      traceId: "run-diagnostic-decoy-trace", conversationId: decoyConversationId, messageId: "run-diagnostic-decoy-message",
+      channel: "web", userText: "无关回合", mode: "chat", status: "error", agentBackend: "mastra", agentModel: "test-model",
+      createdAt: new Date(new Date(revision).getTime() + 500).toISOString(),
+    });
+
     const portalDiagnostic = await buildRunDiagnostic("traceId", traceId);
     assert.equal(portalDiagnostic.entry.resolved, true);
     assert.equal(portalDiagnostic.nodes.traces.length, 1);
     assert.equal(portalDiagnostic.nodes.conversation.session?.conversationId, conversationId);
     assert.ok(portalDiagnostic.nodes.conversation.messages.length >= 2);
     assert.ok(portalDiagnostic.nodes.audits.some((row) => row.operation === "method_changes.apply" && row.correlation === "trace"));
+    assert.ok(
+      !JSON.stringify(portalDiagnostic.nodes).includes("run-diagnostic-decoy"),
+      "a time-adjacent but ID-unrelated chain must not be pulled into the diagnostic",
+    );
     assert.equal(portalDiagnostic.nodes.artifacts.length, 1);
     // n.a. 语义：Portal 对话链不适用 scheduler/automation/push 节点。
     assert.equal(portalDiagnostic.applicable.scheduler, false);
@@ -269,6 +289,52 @@ test("diagnostic coverage excludes n.a. scheduler task types from the trace-link
     assert.ok(coverage.scheduledNaTaskTypes.includes("trace_payload_retention"));
     assert.ok(coverage.scheduledNaTaskTypes.includes("file_retention_trash_purge"));
     assert.ok(coverage.scheduledNaTaskTypes.includes("file_retention_attachment_cleanup"));
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("an entry id that matches nothing collects no nodes and never falls back to a whole-table read", async () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-diagnostic-empty-"));
+  process.env.NODE_ENV = "test";
+  process.env.DB_PATH = path.join(tempRoot, "test.db");
+  process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+  process.env.RUNTIME_DATA_ROOT = path.join(tempRoot, "runtime");
+
+  try {
+    const { db, initDb } = await import("../src/db/index.js");
+    const { conversationMessages, conversationSessions } = await import("../src/db/schema.js");
+    const { buildRunDiagnostic } = await import("../src/services/run-diagnostic.js");
+
+    const suffix = `${process.pid}-${Date.now()}`;
+    const at = "2026-08-24T08:00:00.000Z";
+    const conversationId = `diagnostic-empty-conv-${suffix}`;
+    const userId = `diagnostic-empty-user-${suffix}`;
+    const instanceId = `diagnostic-empty-instance-${suffix}`;
+    initDb();
+    // Rows exist, but none of them relate to the id being diagnosed.
+    await db.insert(conversationSessions).values({
+      conversationId, userId, projectId: "invest-agent", instanceId, assistantId: instanceId,
+      channel: "web", title: "Unrelated", createdAt: at, updatedAt: at,
+    });
+    await db.insert(conversationMessages).values({
+      messageId: `diagnostic-empty-msg-${suffix}`, conversationId, userId, projectId: "invest-agent", instanceId,
+      assistantId: instanceId, channel: "web", role: "user", content: "unrelated", createdAt: at,
+    });
+
+    for (const [by, id] of [["traceId", `diagnostic-empty-trace-${suffix}`], ["conversationId", `diagnostic-empty-missing-${suffix}`]] as const) {
+      const diagnostic = await buildRunDiagnostic(by, id);
+      assert.equal(diagnostic.entry.resolved, false, by);
+      assert.deepEqual(Object.values(diagnostic.applicable).every((value) => value === false), true, by);
+      assert.equal(diagnostic.nodes.conversation.session, null, by);
+      assert.equal(diagnostic.nodes.conversation.messages.length, 0, `${by}: the unrelated conversation's message must not leak`);
+      assert.equal(diagnostic.nodes.traces.length, 0, by);
+      assert.equal(diagnostic.nodes.pushJobs.length, 0, by);
+      assert.equal(diagnostic.nodes.deliveries.length, 0, by);
+      assert.deepEqual(diagnostic.scope, { userIds: [], conversationIds: [], channels: [] }, by);
+    }
+    // The shared in-process database does hold messages, so the empty results above are not vacuous.
+    assert.ok((await db.select().from(conversationMessages)).length >= 1);
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }

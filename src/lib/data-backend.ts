@@ -1,11 +1,9 @@
 /**
  * 数据后端抽象层。
  *
- * E8（2026-08-15）：workspace/sqlite 回滚后端已拆除，Mastra 投影是唯一
- * 运行时后端。WORKSPACE_BACKEND 环境变量不再影响运行时行为；历史实现
- * 文件仅保留给迁移脚本与只读源工具（workspace-*-backend 不再被运行时
- * 引用）。ACTIVE_BACKEND 保留为常量导出，供调用点的日志与防御分支在
- * 收敛期引用。
+ * Mastra 投影是唯一运行时后端：portfolio / watchlist / plan 均绑定 mastra 实现，
+ * WORKSPACE_BACKEND 环境变量不影响运行时行为。ACTIVE_BACKEND 是固定为 "mastra" 的常量，
+ * 仍有调用点在比较它；BackendKind 只有这一个取值。
  */
 
 import { mastraPlanBackend, mastraPortfolioBackend, mastraWatchlistBackend } from "./mastra-portfolio-backend.js";
@@ -22,7 +20,6 @@ export function isWorkspaceBackend(): boolean {
 
 export interface PortfolioRow {
   id?: number;
-  /** workspace 模式下不一定有 */
   userId?: string;
   instanceId?: string;
   code: string;
@@ -33,7 +30,6 @@ export interface PortfolioRow {
   sellPrice?: number | null;
   sellDate?: string | null;
   status: "open" | "closed";
-  /** SQLite 主键(workspace 模式下为 undefined) */
   rowId?: number;
 }
 
@@ -75,7 +71,7 @@ export interface PortfolioBackend {
     sellPrice?: number,
     expectedRevision?: string | null
   ): Promise<PortfolioRow | null>;
-  /** 记录交易动作(portfolio 模块同时落日志,sqlite→trade_actions 表,workspace→behavior_events.jsonl) */
+  /** 记录交易动作(portfolio 模块同时落日志) */
   recordTradeAction(action: TradeActionRow): Promise<void>;
 }
 
@@ -90,9 +86,7 @@ export const planBackend: PlanBackend = mastraPlanBackend;
 // ============ Watchlist ============
 
 export interface WatchlistRow {
-  /** SQLite 主键 */
   rowId?: number;
-  /** workspace 模式下不一定有 */
   userId?: string;
   instanceId?: string;
   code: string;
@@ -129,7 +123,6 @@ export interface WatchlistBackend {
 // ============ StockPlan ============
 
 export interface PlanRow {
-  /** SQLite 主键 */
   rowId?: number;
   userId?: string;
   instanceId?: string;

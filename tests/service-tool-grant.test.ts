@@ -147,6 +147,36 @@ test("R2: isScheduledTaskType recognizes any scheduled- prefix (fail closed)", (
   assert.ok(!isScheduledTaskType("evaluation"));
 });
 
+test("interactive-only tools keep their class: session writes are other-write, session reads are read", () => {
+  const sessionWrites = [
+    "watch_rules.update", "watch_rules.delete", "automation.delete",
+    "state.candidate.propose", "state.candidate.revise",
+    "skill.create", "skill.install", "skill.set_enabled", "skill.uninstall", "skill.edit",
+    "strategy.create", "strategy.edit", "strategy.set_primary",
+    "conversation.rename", "conversation.label.assign", "conversation.delete",
+    "backtest.prepare", "backtest.protocol.freeze", "backtest.run.start", "backtest.result.publish", "operation.record",
+    "review.method.draft", "review.method.freeze", "review.result.save",
+  ];
+  const sessionReads = [
+    "skill.list", "strategy.list", "strategy.read", "conversation.list",
+    "backtest.run.get", "operation.list", "review.method.list", "review.results.query",
+  ];
+  const taskTypes = [
+    "scheduled-market-watch", "scheduled-daily-review", "scheduled-weekly-review",
+    "scheduled-monthly-review", "scheduled-automation",
+  ];
+  for (const tool of sessionWrites) {
+    assert.equal(classifyServiceTool(tool), "other-write", `${tool} must not be classified read`);
+    for (const taskType of taskTypes) {
+      assert.ok(!resolveScheduledServiceGrant(taskType).includes(tool), `${taskType} grant exposes ${tool}`);
+    }
+  }
+  for (const tool of sessionReads) {
+    assert.equal(classifyServiceTool(tool), "read", `${tool} must be classified read`);
+    assert.ok(READ_TOOLS.includes(tool));
+  }
+});
+
 // ─── 无关写工具不出现在任何 scheduled grant ────────────────────
 
 test("no scheduled grant exposes portfolio/watchlist/plan/onboarding mutations", () => {

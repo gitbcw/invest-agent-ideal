@@ -142,3 +142,76 @@ test("opening the fallback conversation seeds the full summary content", async (
   assert.ok(seeded, "system seed message must exist");
   assert.ok(seeded!.content.includes(SUMMARY_MESSAGE), "seed must embed the full summary text");
 });
+
+test("a terminal delivery records a run outcome fact bound to its real push job", async () => {
+  const { push, db } = await fixture;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const scope = { userId: `outcome-user-${suffix}`, projectId: "invest-agent", instanceId: `outcome-instance-${suffix}` };
+  const insertRun = db.sqlite.prepare(
+    "INSERT INTO automation_task_runs (run_id, task_id, revision_id, user_id, project_id, instance_id, origin, idempotency_key, claimed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?)",
+  );
+  const outcomesFor = (runId: string) =>
+    db.sqlite
+      .prepare("SELECT kind, detail_json AS detailJson FROM agent_space_run_outcomes WHERE user_id=? AND run_id=? ORDER BY created_at")
+      .all(scope.userId, runId) as Array<{ kind: string; detailJson: string }>;
+
+  // sent -> delivery_succeeded
+  const sentRunId = `outcome-run-sent-${suffix}`;
+  insertRun.run(sentRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-1`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  const sentJob = await push.enqueuePushJob({
+    ...scope,
+    source: "automation",
+    channel: "weixin-mobile",
+    messageKind: "automation_summary",
+    originRunId: sentRunId,
+    message: SUMMARY_MESSAGE,
+    idempotencyKey: `automation:${sentRunId}:delivery`,
+  });
+  const sentOutcome = await push.processDuePushJobs(async () => true);
+  assert.equal(sentOutcome.sent, 1);
+  assert.deepEqual(outcomesFor(sentRunId), [{ kind: "delivery_succeeded", detailJson: JSON.stringify({ pushJobId: sentJob.id }) }]);
+
+  // dead -> delivery_failed
+  const deadRunId = `outcome-run-dead-${suffix}`;
+  insertRun.run(deadRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-2`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  const deadJob = await push.enqueuePushJob({
+    ...scope,
+    source: "automation",
+    channel: "qq",
+    messageKind: "automation_summary",
+    originRunId: deadRunId,
+    message: SUMMARY_MESSAGE,
+    idempotencyKey: `automation:${deadRunId}:delivery`,
+  });
+  const deadOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_not_configured" as const }));
+  assert.equal(deadOutcome.dead, 1);
+  assert.deepEqual(outcomesFor(deadRunId), [{ kind: "delivery_failed", detailJson: JSON.stringify({ pushJobId: deadJob.id }) }]);
+
+  // a retried (non-terminal) delivery records nothing yet
+  const retryRunId = `outcome-run-retry-${suffix}`;
+  insertRun.run(retryRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-3`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  await push.enqueuePushJob({
+    ...scope,
+    source: "automation",
+    channel: "qq",
+    messageKind: "automation_summary",
+    originRunId: retryRunId,
+    message: SUMMARY_MESSAGE,
+    idempotencyKey: `automation:${retryRunId}:delivery`,
+  });
+  const retryOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_api_error" as const }));
+  assert.equal(retryOutcome.retried, 1);
+  assert.deepEqual(outcomesFor(retryRunId), []);
+
+  // a job without an origin run records nothing
+  await push.enqueuePushJob({
+    ...scope,
+    source: "scheduler",
+    channel: "qq",
+    message: "no run",
+    idempotencyKey: `scheduler:${suffix}:no-run`,
+  });
+  const noRunOutcome = await push.processDuePushJobs(async () => true);
+  assert.equal(noRunOutcome.sent, 1);
+  assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS c FROM agent_space_run_outcomes WHERE user_id=?").get(scope.userId) as { c: number }).c, 2);
+});

@@ -7,7 +7,7 @@
  * - 生命周期转换、审批、授权、幂等和审计由服务层校验；
  * - 安全保证不依赖对象文本——本模块只处理引用与状态，不承载内容正文。
  */
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHash, timingSafeEqual } from "node:crypto";
 
 import { sqlite } from "../../db/index.js";
 
@@ -255,11 +255,11 @@ export interface AuthorizationBinding {
   extraBinding?: Record<string, string>;
 }
 
-/** verifyAuthorization 的返回：replayed=true 表示这是已成功操作的幂等回放。 */
-export interface VerifiedAuthorization {
+/** 凭证核验的返回：replayed=true 表示这是已成功操作的幂等回放。 */
+interface VerifiedAuthorization {
   kind: "authorization" | "owner-decision";
   ref: string;
-  authorizationId?: string;
+  authorizationId: string;
   /** 已成功操作回放：直接携带首次执行记录的稳定结果，调用方不得重放业务转换。 */
   replayed: boolean;
   replayResult?: Record<string, unknown>;
@@ -299,7 +299,7 @@ type AuthorizationRecordRow = {
  * 批准凭证核验（验收 R6/R9）：只接受
  * - `authorization:<id>`：绑定必须与本次操作的对象/版本/附加字段完全一致
  *   （extraBinding 按完整键集合比较：缺键/多键/改值都是不匹配，键序无关）；
- *   active → 本次消耗（必须发生在调用方业务事务内）；consumed 且绑定匹配 →
+ *   active → 本次消耗（只由 runAuthorizedWrite 在业务事务内调用）；consumed 且绑定匹配 →
  *   幂等回放，携带首次成功操作记录的稳定结果；revoked 等其余状态拒绝。
  * - `owner-decision:<ref>`：须 owner 令牌；首个执行在同一事务内落稳定操作
  *   记录（source_kind='owner_decision'），此后同 ref+同绑定重放返回记录的
@@ -307,7 +307,7 @@ type AuthorizationRecordRow = {
  *   不依赖可变业务行判断回放（验收 R9 第五轮）。
  * 旧的 `conversation:<messageId>` 形态不作为凭证。
  */
-export function verifyAuthorization(
+function verifyAuthorization(
   scope: UserScope | null,
   binding: AuthorizationBinding,
   approvalRef: string,
@@ -336,8 +336,6 @@ export function verifyAuthorization(
       throw new AgentSpaceError("AGENT_SPACE_APPROVAL_REQUIRED", `authorization is ${row.status}`);
     }
     if (row.status === "active") {
-      // 注意：本函数必须在调用方的业务事务内调用，使消耗与业务变更、审计、
-      // 结果记录原子提交（better-sqlite3 环境事务）。
       sqlite.prepare("UPDATE agent_space_authorizations SET consumed_at=?, status='consumed' WHERE authorization_id=? AND status='active'")
         .run(nowIso(), row.authorization_id);
       return { kind: "authorization", ref: row.authorization_id, authorizationId: row.authorization_id, replayed: false };
@@ -391,8 +389,8 @@ export function verifyAuthorization(
         replayResult: JSON.parse(existing.result_json) as Record<string, unknown>,
       };
     }
-    // 首个执行：随调用方业务事务原子落记录（status=consumed；业务失败则记录
-    // 一并回滚，重试重新插入）。
+    // 首个执行：随业务事务原子落记录（status=consumed；业务失败则记录一并
+    // 回滚，重试重新插入）。
     const authorizationId = newId("authz");
     sqlite
       .prepare(
@@ -413,13 +411,38 @@ export function verifyAuthorization(
   );
 }
 
+export interface AuthorizedWriteInput<T> {
+  scope: UserScope | null;
+  binding: AuthorizationBinding;
+  approvalRef: string;
+  ownerToken?: string;
+  /** 首次执行：业务写入与审计，已在凭证消耗之后、结果记录之前。 */
+  write: (approval: Pick<VerifiedAuthorization, "kind">) => { recorded: Record<string, unknown>; value?: T };
+  /** 同一凭证的重放：按首次记录的稳定结果构造返回值，不重新执行写入。 */
+  replay: (recorded: Record<string, unknown>) => T;
+}
+
 /**
- * 把成功授权操作的稳定结果记到凭证上（R9②：授权→结果关联）。
- * 必须在调用方业务事务内、业务变更与审计之后调用，与消耗原子提交；
- * owner-decision 无凭证行，其操作记录由业务行 approval_ref + 审计承载。
+ * 授权写入的唯一入口：凭证核验与消耗、业务写入与审计、结果记录在同一事务内
+ * 完成。核验或写入失败则整体回滚，凭证不失耗；已成功操作的重放只返回首次
+ * 记录的结果。调用方只提供绑定与两个回调，不接触凭证核验与结果记录。
  */
-export function recordAuthorizationOutcome(authorizationId: string | undefined, result: Record<string, unknown>): void {
-  if (!authorizationId) return;
+export function runAuthorizedWrite<T>(input: AuthorizedWriteInput<T>): T {
+  const tx = sqlite.transaction((): T => {
+    const approval = verifyAuthorization(input.scope, input.binding, input.approvalRef, input.ownerToken);
+    if (approval.replayed) return input.replay(approval.replayResult ?? {});
+    const outcome = input.write(approval);
+    recordAuthorizationOutcome(approval.authorizationId, outcome.recorded);
+    return outcome.value as T;
+  });
+  return tx();
+}
+
+/**
+ * 把成功授权操作的稳定结果记到凭证上（授权→结果关联）。只在
+ * runAuthorizedWrite 的事务内、业务变更与审计之后调用，与消耗原子提交。
+ */
+function recordAuthorizationOutcome(authorizationId: string, result: Record<string, unknown>): void {
   const changes = sqlite
     .prepare("UPDATE agent_space_authorizations SET result_json=? WHERE authorization_id=? AND status='consumed'")
     .run(JSON.stringify(result), authorizationId);
@@ -446,9 +469,14 @@ export function requireOwnerAuthorization(token: string | undefined, what: strin
   let expected: string | undefined;
   const row = sqlite.prepare("SELECT value FROM settings WHERE key=?").get(OWNER_ADMIN_SETTINGS_KEY) as { value: string } | undefined;
   expected = row?.value?.trim() || process.env.AGENT_SPACE_OWNER_ADMIN_TOKEN?.trim();
-  if (!expected || provided !== expected) {
+  if (!expected || !secretEquals(provided, expected)) {
     throw new AgentSpaceError("AGENT_SPACE_OWNER_AUTH_REQUIRED", `${what}: owner token mismatch`);
   }
+}
+
+/** 两侧先各自取 SHA-256 再恒定时间比较：长度不同时不提前返回，比较耗时与期望令牌的长度和内容无关。 */
+function secretEquals(provided: string, expected: string): boolean {
+  return timingSafeEqual(createHash("sha256").update(provided).digest(), createHash("sha256").update(expected).digest());
 }
 
 /** 运行时白名单字段校验（验收 R1）：引用载荷不得携带未声明字段。 */

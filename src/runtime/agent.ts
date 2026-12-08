@@ -147,30 +147,21 @@ function resolvePositiveTimeoutMs(name: string, fallback: number): number {
   return value;
 }
 
-// 与 generic-automation-runner 的 GENERIC_AUTOMATION_MAX_TOOL_CALLS 同步调整
-//（2026-08-26：10 -> 30）。此处是硬顶：低于 runner 值会把任务预算压回去。
+// 硬顶：不得低于 generic-automation-runner 请求的步数，否则任务预算会被压回。
 const INTERNAL_AUTOMATION_MAX_STEPS = 30;
-// T-595 O2 强制收尾：观测到的去重工具调用达到 maxSteps−3（=27）即中止取数。
-// 生产实证（2026-10-12~15）：EMPTY 主轮载荷全部 ≥30、成功主轮 ≤14，步数在
-// 工具步耗尽后循环终止于无最终文本；提前 3 步收口由补交轮兜住（100% 能产出）。
+// automation 预算轮在工具调用距步数上限 3 步时强制收尾，由补交轮接手。
 const FORCE_FINAL_TOOL_CALL_RESERVE = 3;
-// 2026-10-09：重交互轮（思考深度路由 depth=high）的步数上限。默认 20 会让
-// 策略模拟/多标的报告类轮次撞顶空响应（web_hjtN… 217s 实证）。
+// 重交互轮（思考深度路由 depth=high）的步数上限：默认 20 步会让多标的
+// 报告类轮次撞顶空响应。
 const INTERACTIVE_HEAVY_MAX_STEPS = 32;
 // 对应的轮次墙钟预算（ms）：heavy 轮 32 步在 600s 内经常跑不完。
 const INTERACTIVE_HEAVY_TURN_TIMEOUT_MS = 900_000;
-// 2026-08-27：480s → 570s（mgreplay 回放实测 glm-5.3-flash 三步 ~480s，最终
-// JSON 步差 ~90s 被掐）。570 + 300 兜底 + 30 提交 = 900s 恰为 15 分钟租约；
-// 兜底仅在 attempt 早期失败时发生，全时长 attempt 后无兜底属预期。
-// 2026-09-05：570s → 840s（T-462）。mg 持仓复盘成功日实测 440/452/543/580s
-// 逐日爬升，9-3 已贴线、9-4 打满 570s 被 MASTRA_TURN_TIMEOUT 杀（无部分写入）。
-// 840 + 300 兜底 + 30 提交 = 1170s ≤ 20 分钟租约（DEFAULT_AUTOMATION_RUN_LEASE_MS
-// 已同步 15→20 分钟；与 generic-automation-runner 常量必须同步调整）。
+// 尝试超时 + 兜底预留 + 提交预留必须不超过任务租约，否则 attempt 会被
+// 压回剩余时间，预算放大不生效。
 const INTERNAL_AUTOMATION_ATTEMPT_TIMEOUT_MS = 840_000;
 const INTERNAL_AUTOMATION_FALLBACK_RESERVE_MS = 300_000;
-// 共创期不设限观测开关（owner 2026-08-27）：AUTOMATION_UNLIMITED=1 仅注入
-// 回放/评测进程环境，不进任何生产 .env。开启后 attempt/步数放宽到观测级
-//（步数 50 对齐 run-turn 守卫上限），租约由 AUTOMATION_TASK_LEASE_MS 同步放大。
+// AUTOMATION_UNLIMITED=1 仅用于回放/评测进程，不进生产 .env：放宽步数与
+// 尝试超时（步数上限对齐 run-turn 守卫），租约由 AUTOMATION_TASK_LEASE_MS 放大。
 function internalAutomationCeilings(): { maxSteps: number; attemptTimeoutMs: number } {
   return process.env.AUTOMATION_UNLIMITED === "1"
     ? { maxSteps: 50, attemptTimeoutMs: 3_600_000 }
@@ -249,7 +240,7 @@ export function createRuntimeAgent(): RuntimeAgent {
       const requestedModelRaw = typeof message.context?.model === "string" && message.context.model.trim()
         ? message.context.model.trim()
         : undefined;
-      // 生产临时禁用模型即使客户端绕过选择器显式传入，也必须回落自动链。
+      // 已禁用的模型即使被显式传入也回落自动链。
       const requestedModel = isModelDisabled(requestedModelRaw) ? undefined : requestedModelRaw;
       const hasImageTurn = Array.isArray(message.context?.attachments)
         && message.context.attachments.some((item) => {
@@ -266,9 +257,8 @@ export function createRuntimeAgent(): RuntimeAgent {
       let promptTextForTrace: string | undefined;
       // 思考深度路由决策要同时落成功/失败轨迹：声明提升到 try 外。
       let thinkingRouter: ThinkingDepthDecision | undefined;
-      // 2026-11-05 坏证据去重：轮内兜底 catch 已对失败 attempt 记过模型反馈时置
-      // true，外层 trace 落库不再重复记——一次失败最多一条坏证据（此前同一失败
-      // 被两处各记一次，单次故障即凑满 consecutiveBad=2 直接触发降级）。
+      // 轮内兜底已记过模型反馈时置 true，外层 trace 不再重复记：一次失败最多
+      // 一条坏证据。
       let modelFeedbackRecordedForTurn = false;
 
       try {
@@ -295,16 +285,9 @@ export function createRuntimeAgent(): RuntimeAgent {
           conversationId,
         };
 
-        // 共创期思考深度路由（owner 2026-08-27，同日扩展三档+自动化轮）：
-        // 交互轮落点 glm-5.3-flash 时由裁判模型（glm-flash low）按交互规则集判
-        // low/high/max，非 low 换网关深度别名。自动化轮由 runner 用任务指令预判
-        // 并经 context._thinkingDepthHint 传入（指令稳定但规则集会进化，故每轮
-        // 重判）。规则迭代 = 修订规则集文档 + 部署，不写代码分支。
-        // T-396 修复（2026-08-28）：channel="automation" 的 userChannel 兜底是
-        // "api"，会落进下面的交互裁判分支，用交互规则集对执行文本二次裁判并
-        // 覆盖 runner 判定——8-27 实盘翻转（同一持仓复盘任务 low/high/low/high）
-        // 全部发生在这一层，runner 层判定与确定性守卫从未生效（hint 分支不可达）。
-        // 修复：automation 消息只认 runner hint，不再进交互裁判。
+        // 思考深度：交互轮落点 glm-5.3-flash 时由裁判模型判定，非 low 换网关
+        // 深度别名；automation 轮只认 runner 传入的 _thinkingDepthHint，不进交互
+        // 裁判。
         if (channel !== "automation"
           && selectedModel === "glm-5.3-flash"
           && (userChannel === "web" || userChannel === "weixin-mobile" || userChannel === "dashboard" || userChannel === "api" || userChannel === "qq")) {
@@ -313,10 +296,8 @@ export function createRuntimeAgent(): RuntimeAgent {
           logger.info(`思考深度路由 user=${userId} depth=${thinkingRouter.depth} reason=${thinkingRouter.reason}`);
         } else if (channel === "automation" && selectedModel === "glm-5.3-flash") {
           const hint = message.context?._thinkingDepthHint as { depth?: unknown; reason?: unknown } | undefined;
-          // max 已裁撤（2026-08-28）：旧 hint 残值 max 降档到 high。
-          if (hint && (hint.depth === "high" || hint.depth === "max" || hint.depth === "low")) {
-            const depth = hint.depth === "max" ? "high" : hint.depth;
-            const hintDecision: ThinkingDepthDecision = { depth, reason: hint.depth === "max" ? "max-collapsed-high" : (typeof hint.reason === "string" ? hint.reason.slice(0, 60) : "runner-hint") };
+          if (hint && (hint.depth === "high" || hint.depth === "low")) {
+            const hintDecision: ThinkingDepthDecision = { depth: hint.depth, reason: typeof hint.reason === "string" ? hint.reason.slice(0, 60) : "runner-hint" };
             thinkingRouter = hintDecision;
             if (hintDecision.depth !== "low") selectedModel = THINKING_DEPTH_MODELS[hintDecision.depth];
             logger.info(`思考深度路由(automation) task=${String(message.context?.taskId ?? "")} depth=${hintDecision.depth} reason=${hintDecision.reason}`);
@@ -411,9 +392,7 @@ export function createRuntimeAgent(): RuntimeAgent {
         const grantedServiceTools = interactiveDiscovery
           ? await applyInteractiveServiceToolDiscovery(mastraTools)
           : filterServiceToolsByGrant(mastraTools, userContext.mcpAllowedTools);
-        // W4-R1：装配模式判定提前到 workspace 创建之前——装配 scope 的技能可见性
-        // 只走注册表（装配注入 instructions），workspace 不得自动挂载 skills/
-        // 目录；legacy scope 保持 skills 挂载（系统技能靠它到达模型）。
+        // 装配模式下技能只经注册表注入，workspace 不自动挂载 skills/ 目录。
         const agentSpaceAssemblyMode = isAgentSpaceAssemblyModeEnabled(userContext.userId);
         // This returns undefined unless a service-owned bootstrap explicitly
         // registered an isolated project root for the authenticated scope.
@@ -421,8 +400,7 @@ export function createRuntimeAgent(): RuntimeAgent {
           scope: workspaceScope,
           bindings: await getMastraBindings(),
           autoLoadSkills: !agentSpaceAssemblyMode,
-          // 2026-10-10 裁决（与技能同方向）：装配模式下关闭工作区路径写入，
-          // 文件读写以资产库（user_assets / assets.* 工具）为唯一权威面。
+          // 装配模式关闭工作区路径写入：文件读写以资产库为唯一权威面。
           fileWrites: !agentSpaceAssemblyMode,
         });
         const externalMcp = await resolveExternalMastraToolsets("interactive");
@@ -486,9 +464,8 @@ export function createRuntimeAgent(): RuntimeAgent {
           ? await applyInteractiveExternalToolDiscovery(preparedObservedToolsets)
           : preparedObservedToolsets;
         try {
-          // Generic automation runs carry service-owned internal budget hints.
-          // They are intentionally ignored for interactive/API messages and
-          // capped here so a prompt cannot raise the runtime ceiling.
+          // 内部预算提示只对 automation 执行轮生效，并在此钳制到服务层上限，
+          // 提示无法抬高上限。
           const automationBudget = resolveInternalAutomationBudget({
             channel,
             taskType: userContext.taskType,
@@ -497,10 +474,7 @@ export function createRuntimeAgent(): RuntimeAgent {
             fallbackMinRemainingMs: message.context?._fallbackMinRemainingMs,
           });
           const genericAutomationExecution = automationBudget.enabled;
-          // 2026-10-09：重交互任务步数放宽——多标的行情、策略模拟出报告这类
-          // 轮次（思考深度路由判 high）此前 20 步频繁撞顶：流终止无最终回复，
-          // 空响应兜底再把英文工作叙述当回复送出。high 轮放宽到 32；low 与
-          // 自动化预算不变。上限仍在 run-turn 的 50 硬顶内。
+          // 重交互轮（depth=high）放宽到 32 步，仍在 run-turn 的 50 步硬顶内。
           const interactiveHeavy = !genericAutomationExecution && thinkingRouter?.depth === "high";
           const maxSteps = genericAutomationExecution
             ? automationBudget.maxSteps
@@ -514,9 +488,6 @@ export function createRuntimeAgent(): RuntimeAgent {
             : userChannel === "web"
               ? PORTAL_DIRECT_AGENT_TIMEOUT_MS
               : AGENT_EVALUATION_CASE_TIMEOUT_MS > 0 ? AGENT_EVALUATION_CASE_TIMEOUT_MS : undefined;
-          // 2026-10-09：重交互轮（depth=high）步数放宽到 32 后，600s 通道超时
-          // 成为下一堵墙（策略模拟 20 日报告 602s 被掐）。heavy 轮放宽数到
-          // 900s；relay 侧 20min 预算仍留足余量。
           const effectiveChannelTimeoutMs = interactiveHeavy && channelTimeoutMs && channelTimeoutMs < INTERACTIVE_HEAVY_TURN_TIMEOUT_MS
             ? INTERACTIVE_HEAVY_TURN_TIMEOUT_MS
             : channelTimeoutMs;
@@ -539,16 +510,10 @@ export function createRuntimeAgent(): RuntimeAgent {
             toolsets: publicToolsets,
             signal: cancelSignal,
             maxSteps,
-            // T-595 根因修复（O2，owner 2026-10-16 批准）：automation 预算轮在
-            // 工具调用逼近步数预算时强制收尾（maxSteps−3），杜绝「数据层失败→
-            // 重试螺旋→步数在工具步耗尽→无最终文本→EMPTY」。收集到的调用含
-            // 触发那次本身，取证随错误带出，由 runner 的 -empty-repair 补交。
             ...(genericAutomationExecution ? { forceFinalToolCalls: Math.max(1, maxSteps - FORCE_FINAL_TOOL_CALL_RESERVE) } : {}),
             ...(message.context?._onProgress ? { onProgress: message.context._onProgress as import("./protocol.js").AgentTurnProgressCallback } : {}),
           } as Parameters<typeof runMastraTurn>[0];
-          // W4-R1：Agent Space 装配模式（默认关闭，按 scope 显式启用）。
-          // 启用后 instructions/tools 来自装配与固定版本内容，不回落默认技
-          // 能发现；装配失败即本轮失败。scoped workspace 两个分支都挂（见下）。
+          // 装配模式：instructions/tools 来自装配与固定版本内容，装配失败即本轮失败。
           let turnDeps: { agentOptions: { instructions: unknown; tools: Record<string, unknown>; workspace?: unknown } };
           if (agentSpaceAssemblyMode) {
             // 入口显式标注（_agentSpaceAssembly）优先；未标注时按 taskType 识别。
@@ -571,11 +536,6 @@ export function createRuntimeAgent(): RuntimeAgent {
               toolAllowlist: Array.isArray(userContext.mcpAllowedTools) ? (userContext.mcpAllowedTools as string[]) : null,
             });
             toolContext.runBasisKey = assemblyOptions.basisKey;
-            // 挂载 scoped workspace 与旧 Workspace 挂载/技能发现无关：它是
-            // scope 隔离的项目根 + 只读为主的工具策略（写工具走审计 +
-            // 轮内写入语义），装配模式仍需要它来履行通道文件交付契约
-            // （写 reports/ 文件 → artifacts.publish 出卡片；2026-10-07
-            // 镜像验证：不挂时装配轮没有写文件路径，HTML 交付主路径整体失效）。
             turnDeps = { agentOptions: { instructions: assemblyOptions.instructions, tools: assemblyOptions.tools, ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}) } };
           } else {
             turnDeps = { agentOptions: { instructions: buildAgentInstructions({ channel: userChannel }), tools: grantedServiceTools, ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}) } };
@@ -636,9 +596,8 @@ export function createRuntimeAgent(): RuntimeAgent {
                 break;
               } catch (error) {
                 const errorText = formatUnknownError(error);
-                // 2026-11-05 归因过滤：取消/并发锁/工具预算强制收尾不是模型上游
-                // 故障，不记坏证据（11-04 晚 glm 因取数收尾被误降级 16 小时）。
-                // 归因成立的失败在此记账并置位去重标记，外层 trace 不再重复记。
+                // 取消/并发锁/预算强制收尾不归因模型；归因成立的失败在此记账并
+                // 置位去重标记，外层 trace 不再重复记。
                 if (isModelAttributableFailure(errorText)) {
                   recordModelFeedback(attemptModel, { ok: false, firstTokenMs: (error as { firstTokenMs?: number }).firstTokenMs });
                   modelFeedbackRecordedForTurn = true;
@@ -751,15 +710,8 @@ export function createRuntimeAgent(): RuntimeAgent {
         const partialText = typeof (error as { partialText?: unknown }).partialText === "string"
           ? (error as { partialText: string }).partialText.trim()
           : "";
-        // 2026-10-09 扩展到全通道 + 改为占比判定（web_duHM… 复盘实证：叙述
-        // 89% 英文但引用中文策略名/股票名，逐字「含汉字即放行」失效）。glm
-        // flash 思考档的英文工作叙述会被空响应/超时兜底拼成「英文回复」；
-        // 汉字占字母类字符不足 30% 的 partial 一律按内部叙述丢弃，走确定性
-        // 中文降级文案。正常完成的回复不走此路径，不受影响。
-        // T-595 后续（2026-10-16）：automation 通道豁免——partial 叙述会把
-        // MASTRA_EMPTY_RESPONSE 伪装成 success（executionStatus=partial），
-        // generic runner 的空响应修复链（回喂工具工作记录）永不触发，只能走
-        // 看得见叙述散文的旧验证修复轮（T-317 三天 16≠17 列失败的根因）。
+        // 汉字占比不足的 partial 多为模型的内部工作叙述，丢弃后走确定性
+        // 中文降级文案。
         const partialUsable = isPartialTextUsableReply(channel, partialText);
         if (partialUsable) {
           const partial = channel === "weixin-mobile"
@@ -792,8 +744,7 @@ export function createRuntimeAgent(): RuntimeAgent {
             executionErrorCode,
             executionErrorCategory: taskError.category,
             executionRetryable: taskError.retryable,
-            // T-506 P1：空响应且本轮发生过工具调用时，把计数带给 conversation 层，
-            // 供其生成「工具已执行但无最终回复」的专用降级文案（BC-20260913-001）。
+            // 空响应且本轮发生过工具调用时，把计数带给 conversation 层用于专用降级文案。
             ...(isEmptyResponse && Array.isArray((error as { toolCalls?: unknown[] }).toolCalls) && (error as { toolCalls?: unknown[] }).toolCalls!.length > 0
               ? { executionToolCallCount: (error as { toolCalls?: unknown[] }).toolCalls!.length }
               : {}),
@@ -918,10 +869,9 @@ export function buildChannelContextInstruction(channel: UserContext["channel"]):
   return null;
 }
 
-/** 空响应/超时残留的 partial 叙述能否当作「阶段性回复」直接返回。会话类
+/** 空响应/超时残留的 partial 叙述能否当作「阶段性回复」直接返回：会话类
  * 通道允许（用户能追问补齐）；automation 通道不允许——run 的下游是结构化
- * 输出验证器，叙述会把 EMPTY 伪装成 success、绕过服务层的空响应修复链
- * （T-595 后续，2026-10-16，T-317 三天 16≠17 列失败的根因）。 */
+ * 输出验证器，叙述会把 EMPTY 伪装成 success，绕过服务层的空响应修复链。 */
 function isPartialTextUsableReply(channel: string, partialText: string): boolean {
   if (channel === "automation") return false;
   if (!partialText || isLikelyInternalAgentDraft(partialText)) return false;

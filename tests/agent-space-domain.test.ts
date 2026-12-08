@@ -1078,12 +1078,16 @@ test("R9: extraBinding full-key comparison, canonical dedupe, subject validation
     objectType: "test.obj", objectId: "r9-bind-1", versionId: null,
     extraBinding: { b: "2", a: "1" }, sourceMessageId: "um_w1_snap", actor: "runtime-confirmation",
   });
-  const verified = space.verifyAuthorization(
-    scopeA,
+  // 授权写入只经 runAuthorizedWrite：核验、写入、结果记录在同一事务里。
+  const authorize = (binding: Parameters<typeof space.runAuthorizedWrite<void>>[0]["binding"], approvalRef: string) =>
+    space.runAuthorizedWrite<void>({ scope: scopeA, binding, approvalRef, replay: () => undefined, write: () => ({ recorded: { done: true } }) });
+  authorize(
     { operation: "test.op", objectType: "test.obj", objectId: "r9-bind-1", versionId: null, extraBinding: { a: "1", b: "2" } },
     `authorization:${reg.authorizationId}`,
   );
-  assert.equal(verified.replayed, false);
+  const firstWrite = db.sqlite.prepare("SELECT status, result_json FROM agent_space_authorizations WHERE authorization_id=?").get(reg.authorizationId) as { status: string; result_json: string };
+  assert.equal(firstWrite.status, "consumed", "a matching binding is consumed by the write");
+  assert.deepEqual(JSON.parse(firstWrite.result_json), { done: true }, "the write's recorded outcome lands on the credential");
 
   // canonical 去重：同绑定换键序再登记 → duplicated 且同 id
   const dup = space.registerUserAuthorization({
@@ -1102,9 +1106,9 @@ test("R9: extraBinding full-key comparison, canonical dedupe, subject validation
   });
   const reg2Ref = `authorization:${reg2.authorizationId}`;
   const reg2Binding = { operation: "test.op", objectType: "test.obj", objectId: "r9-bind-2", versionId: null };
-  expectAgentSpaceError(() => space.verifyAuthorization(scopeA, { ...reg2Binding, extraBinding: { a: "1" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
-  expectAgentSpaceError(() => space.verifyAuthorization(scopeA, { ...reg2Binding, extraBinding: { a: "1", b: "2", c: "3" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
-  expectAgentSpaceError(() => space.verifyAuthorization(scopeA, { ...reg2Binding, extraBinding: { a: "1", b: "changed" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
+  expectAgentSpaceError(() => authorize({ ...reg2Binding, extraBinding: { a: "1" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
+  expectAgentSpaceError(() => authorize({ ...reg2Binding, extraBinding: { a: "1", b: "2", c: "3" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
+  expectAgentSpaceError(() => authorize({ ...reg2Binding, extraBinding: { a: "1", b: "changed" } }, reg2Ref), "AGENT_SPACE_APPROVAL_REQUIRED");
   const intact = db.sqlite.prepare("SELECT status FROM agent_space_authorizations WHERE authorization_id=?").get(reg2.authorizationId) as { status: string };
   assert.equal(intact.status, "active", "rejected mismatches must not consume the credential");
 
@@ -2368,6 +2372,9 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   assert.equal(attempt2.attemptNo, 2, "an authorization change appends a new attempt");
   assert.deepEqual(attempt1.tools, [knownServiceTool], "attempt 1 records the granted tool");
   assert.deepEqual(attempt2.tools, [], "attempt 2 records the empty grant");
+  // 空数组即零授权：服务层已授予的工具也被裁掉；null 才表示无清单。
+  const emptyAllowlist = await buildAgentSpaceTurnOptions({ scope: scopeA, conversationId: "conv_w1", messageId: randomUUID(), channel: "api", grantedTools: knownServiceTool ? { [knownServiceTool]: {} } : {}, toolAllowlist: [] });
+  assert.deepEqual(Object.keys(emptyAllowlist.tools), [], "an empty allowlist grants zero tools even when the service layer granted some");
 
   space.setAgentStatus(scopeA, agent.agent_id, "disabled", "user:a");
 });
@@ -2617,4 +2624,269 @@ test("W5 rework R1/R2: auditable expired/inactive exclusions and a basis-bound c
   expectAgentSpaceError(() => space.getRunBasisStateContinuation({ scope: scopeB, basisKey: "conversation:conv_w1:message:w5r12", page: 0, pageSize: 1 }), "AGENT_SPACE_NOT_FOUND", "cross-scope continuation cannot even observe the basis (scope-namespaced key)");
 
   space.setAgentStatus(scopeA, agent.agent_id, "disabled", "user:a");
+});
+
+test("R2: retiring a system skill release requires the owner token", async () => {
+  const { space } = await fixture;
+  expectAgentSpaceError(
+    () => space.retireSkillRelease({ domain: "system", scope: null, releaseId: "rel_missing", actor: "user:a" }),
+    "AGENT_SPACE_OWNER_AUTH_REQUIRED",
+  );
+});
+
+test("R5: bindMethod writes its audit inside the binding transaction", async () => {
+  const { db, space } = await fixture;
+  const agent = space.createAgent({ scope: scopeA, name: "换绑原子性助手", actor: "user:a" });
+  const method = space.createMethod({ scope: scopeA, name: "换绑原子性方法", actor: "user:a" });
+  const mv = space.addMethodVersion({ scope: scopeA, methodId: method.method_id, contentRef: CONTENT_A, actor: "user:a" });
+  space.approveMethodVersion({ scope: scopeA, methodId: method.method_id, versionId: mv.version_id, approvedBy: "owner", approvalRef: "owner-decision:2026-12-08/bind-atomic", ownerToken: OWNER_TOKEN, actor: "owner" });
+  const activeBindings = () => (db.sqlite
+    .prepare("SELECT COUNT(*) AS n FROM agent_space_agent_method_bindings WHERE agent_id=? AND status='active'")
+    .get(agent.agent_id) as { n: number }).n;
+  db.sqlite.exec(`
+    CREATE TRIGGER w1_fail_bind_audit
+    BEFORE INSERT ON agent_space_audit_logs
+    WHEN NEW.action = 'agent.method.bound'
+    BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;
+  `);
+  let threw = false;
+  try {
+    space.bindMethod({ scope: scopeA, agentId: agent.agent_id, methodId: method.method_id, versionPolicy: "pinned", pinnedVersionId: mv.version_id, actor: "user:a" });
+  } catch {
+    threw = true;
+  }
+  assert.ok(threw, "audit failure surfaces to caller");
+  assert.equal(activeBindings(), 0, "a failed audit leaves no active binding behind");
+  db.sqlite.exec("DROP TRIGGER w1_fail_bind_audit");
+  space.bindMethod({ scope: scopeA, agentId: agent.agent_id, methodId: method.method_id, versionPolicy: "pinned", pinnedVersionId: mv.version_id, actor: "user:a" });
+  assert.equal(activeBindings(), 1);
+});
+
+test("authorized writes: a rejected authorization leaves no write, no audit and an intact credential", async () => {
+  const { db, space } = await fixture;
+  const method = space.createMethod({ scope: scopeA, name: "授权写入原子性方法", actor: "user:a" });
+  const version = space.addMethodVersion({ scope: scopeA, methodId: method.method_id, contentRef: CONTENT_A, actor: "user:a" });
+
+  const methodRow = () => db.sqlite.prepare("SELECT status, current_version_id FROM agent_space_methods WHERE method_id=?").get(method.method_id) as { status: string; current_version_id: string | null };
+  const versionRow = () => db.sqlite.prepare("SELECT status FROM agent_space_method_versions WHERE version_id=?").get(version.version_id) as { status: string };
+  const audits = () => (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='method.version.approved' AND object_id=?").get(version.version_id) as { n: number }).n;
+  const auditCount = audits();
+
+  // 没有凭证：拒绝，且什么都不写。
+  expectAgentSpaceError(
+    () => space.approveMethodVersion({ scope: scopeA, methodId: method.method_id, versionId: version.version_id, approvedBy: "user:a", approvalRef: "conversation:not-a-credential", actor: "user:a" }),
+    "AGENT_SPACE_APPROVAL_REQUIRED",
+  );
+  assert.equal(versionRow().status, "draft", "a rejected approval leaves the version untouched");
+  assert.equal(methodRow().status, "draft", "a rejected approval does not activate the method");
+  assert.equal(audits(), auditCount, "a rejected approval writes no audit");
+
+  // 凭证绑定到别的版本：同样拒绝，凭证不被消耗。
+  const other = space.createMethod({ scope: scopeA, name: "无关方法", actor: "user:a" });
+  const reg = space.registerUserAuthorization({
+    scope: scopeA, subjectUser: scopeA.userId, operation: "method.version.approve",
+    objectType: "agent_space_method_version", objectId: "unrelated-version", versionId: "unrelated-version",
+    extraBinding: { methodId: other.method_id, adopt: "true" },
+    sourceMessageId: "um_w1_snap", actor: "runtime-confirmation",
+  });
+  expectAgentSpaceError(
+    () => space.approveMethodVersion({ scope: scopeA, methodId: method.method_id, versionId: version.version_id, approvedBy: "user:a", approvalRef: `authorization:${reg.authorizationId}`, actor: "user:a" }),
+    "AGENT_SPACE_APPROVAL_REQUIRED",
+  );
+  assert.equal((db.sqlite.prepare("SELECT status FROM agent_space_authorizations WHERE authorization_id=?").get(reg.authorizationId) as { status: string }).status, "active", "a mismatched binding does not consume the credential");
+  assert.equal(versionRow().status, "draft");
+
+  // 审计失败：写入与凭证消耗一起回滚。
+  const bound = space.registerUserAuthorization({
+    scope: scopeA, subjectUser: scopeA.userId, operation: "method.version.approve",
+    objectType: "agent_space_method_version", objectId: version.version_id, versionId: version.version_id,
+    extraBinding: { methodId: method.method_id, adopt: "true" },
+    sourceMessageId: "um_w1_snap", actor: "runtime-confirmation",
+  });
+  db.sqlite.exec(`
+    CREATE TRIGGER w1_fail_approve_audit
+    BEFORE INSERT ON agent_space_audit_logs
+    WHEN NEW.action = 'method.version.approved'
+    BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;
+  `);
+  let threw = false;
+  try {
+    space.approveMethodVersion({ scope: scopeA, methodId: method.method_id, versionId: version.version_id, approvedBy: "user:a", approvalRef: `authorization:${bound.authorizationId}`, actor: "user:a" });
+  } catch {
+    threw = true;
+  }
+  assert.ok(threw, "audit failure surfaces to caller");
+  assert.equal(versionRow().status, "draft", "an audit failure leaves no approved version");
+  assert.equal(methodRow().current_version_id, null, "an audit failure leaves no adopted version");
+  assert.equal((db.sqlite.prepare("SELECT status FROM agent_space_authorizations WHERE authorization_id=?").get(bound.authorizationId) as { status: string }).status, "active", "an audit failure rolls the consumption back");
+  db.sqlite.exec("DROP TRIGGER w1_fail_approve_audit");
+});
+
+test("owner token check rejects a wrong token of the same length and accepts the exact one", async () => {
+  const { space } = await fixture;
+  assert.equal(OWNER_TOKEN.length, 19);
+  const sameLengthWrong = `${OWNER_TOKEN.slice(0, - 1)}X`;
+  assert.notEqual(sameLengthWrong, OWNER_TOKEN);
+  expectAgentSpaceError(
+    () => space.upsertSkill({ domain: "system", scope: null, slug: "token-timing", name: "令牌比较", ownerToken: sameLengthWrong, actor: "owner" }),
+    "AGENT_SPACE_OWNER_AUTH_REQUIRED",
+  );
+  expectAgentSpaceError(
+    () => space.upsertSkill({ domain: "system", scope: null, slug: "token-timing", name: "令牌比较", ownerToken: `${OWNER_TOKEN}x`, actor: "owner" }),
+    "AGENT_SPACE_OWNER_AUTH_REQUIRED",
+  );
+  const created = space.upsertSkill({ domain: "system", scope: null, slug: "token-timing", name: "令牌比较", ownerToken: `  ${OWNER_TOKEN}  `, actor: "owner" });
+  assert.equal(created.domain, "system");
+});
+test("runtime agent model boundary: disabled model, automation thinking hint, read-only assembly workspace, empty-response tool count", async (t) => {
+  const { db } = await fixture;
+  const { randomUUID } = await import("node:crypto");
+  const http = await import("node:http");
+  const suffix = `${process.pid}-${Date.now()}`;
+  const scope = { userId: `boundary-user-${suffix}`, projectId: "invest-agent", instanceId: `boundary-inst-${suffix}` };
+  const EMPTY_SCENARIO = "EMPTY_SCENARIO_BOUNDARY";
+  const EMPTY_WITHOUT_TOOL = "EMPTY_WITHOUT_TOOL_BOUNDARY";
+  const conversationId = `conv-boundary-${suffix}`;
+  const readModelHealth = () => (db.sqlite.prepare("SELECT value FROM settings WHERE key='model_health_state'").get() as { value: string } | undefined)?.value;
+  const previousModelHealth = readModelHealth();
+
+  type Capture = { model: unknown; toolNames: string[]; isJudge: boolean };
+  const captured: Capture[] = [];
+  let emittedToolCalls = 0;
+  const server = http.createServer((request, response) => {
+    let requestBody = "";
+    request.on("data", (chunk: Buffer) => { requestBody += chunk.toString(); });
+    request.on("end", () => {
+      const body = JSON.parse(requestBody) as { model?: unknown; messages?: Array<{ role: string; content: unknown }>; tools?: Array<{ function?: { name?: string }; name?: string }> };
+      const messages = body.messages ?? [];
+      const isJudge = typeof messages[0]?.content === "string" && messages[0].content.startsWith("你是思考深度路由器");
+      const toolNames = (body.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? "");
+      captured.push({ model: body.model, toolNames, isJudge });
+      if (isJudge) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ choices: [{ message: { content: '{"depth":"high","reason":"boundary-test"}' } }] }));
+        return;
+      }
+      const userText = messages.filter((m) => m.role === "user").map((m) => String(m.content)).join("\n");
+      const hasToolResult = messages.some((m) => m.role === "tool");
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const chunk = (delta: Record<string, unknown>, finish: string | null, usage?: Record<string, unknown>) =>
+        `data: ${JSON.stringify({ id: "boundary", object: "chat.completion.chunk", created: 1, model: "test", choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`;
+      if (userText.includes(EMPTY_WITHOUT_TOOL)) {
+        response.write(chunk({}, "stop", { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1 }));
+      } else if (userText.includes(EMPTY_SCENARIO) && !hasToolResult) {
+        // 首个请求：发起一次真实工具调用；下一个请求不回任何文本 → 空响应。
+        const toolName = toolNames.find((name) => /read|list|search/i.test(name)) ?? "";
+        emittedToolCalls += 1;
+        response.write(chunk({ tool_calls: [{ index: 0, id: "call_boundary_1", type: "function", function: { name: toolName, arguments: "{}" } }] }, null));
+        response.write(chunk({}, "tool_calls"));
+      } else if (userText.includes(EMPTY_SCENARIO)) {
+        response.write(chunk({}, "stop", { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1 }));
+      } else {
+        response.write(chunk({ content: "boundary-ok" }, null));
+        response.write(chunk({}, "stop", { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }));
+      }
+      response.end("data: [DONE]\n\n");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as { port: number };
+
+  const previousEnv = { ...process.env };
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${address.port}/v1`;
+  process.env.OPENAI_API_KEY = "boundary-test-key";
+  process.env.MASTRA_DEFAULT_MODEL = "boundary-test-model";
+  process.env.AGENT_SPACE_ASSEMBLY_MODE = "off";
+  const { DISABLED_MODELS, resolveAutoModel } = await import("../src/services/model-health.js");
+  const { THINKING_DEPTH_MODELS, THINKING_DEPTH_ROUTER_MODEL } = await import("../src/services/thinking-depth-router.js");
+  const removedFromDisabled: string[] = [];
+  t.after(() => {
+    server.close();
+    for (const key of ["OPENAI_BASE_URL", "OPENAI_API_KEY", "MASTRA_DEFAULT_MODEL", "AGENT_SPACE_ASSEMBLY_MODE"] as const) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+    for (const model of removedFromDisabled) DISABLED_MODELS.add(model);
+    db.sqlite.prepare("DELETE FROM agent_space_agents WHERE user_id=?").run(scope.userId);
+    // 本用例会制造失败轮次：恢复模型健康状态，避免把降级冷却留给后续用例。
+    db.sqlite.prepare("DELETE FROM settings WHERE key='model_health_state'").run();
+    if (previousModelHealth !== undefined) {
+      db.sqlite.prepare("INSERT INTO settings (key, value) VALUES ('model_health_state', ?)").run(previousModelHealth);
+    }
+  });
+  // 真实入口需要已注册的项目根（workspace 挂载）与已存在的会话（装配入口校验）。
+  const { registerTestProject } = await import("./helpers/mastra-project.js");
+  await registerTestProject(scope);
+  db.sqlite.prepare(`INSERT INTO conversation_sessions (conversation_id,user_id,project_id,instance_id,assistant_id,channel,title,last_message_preview,message_count,status,created_at,updated_at)
+                     VALUES (?,?,?,?,'invest-agent','web','boundary','',0,'active',?,?)`)
+      .run(conversationId, scope.userId, scope.projectId, scope.instanceId, new Date().toISOString(), new Date().toISOString());
+  t.after(() => {
+    db.sqlite.prepare("DELETE FROM conversation_sessions WHERE conversation_id=?").run(conversationId);
+  });
+
+  const { createRuntimeAgent } = await import("../src/runtime/agent.js");
+  const runtimeAgent = createRuntimeAgent();
+  const send = async (context: Record<string, unknown>, text = "边界验证") => {
+    const before = captured.length;
+    const response = await runtimeAgent.handleMessage({
+      id: randomUUID(), from: scope.userId, timestamp: Date.now(),
+      content: { text },
+      context: { conversationId, userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId, ...context },
+    } as never);
+    return {
+      response,
+      requests: captured.slice(before).filter((c) => !c.isJudge),
+      judgeCalls: captured.slice(before).filter((c) => c.isJudge).length,
+    };
+  };
+  const modelsOf = (requests: Capture[]) => requests.map((r) => String(r.model));
+  const toolsOf = (requests: Capture[]) => requests.flatMap((r) => r.toolNames);
+
+  // 1) 已禁用模型被显式传入：回落自动链，请求里的模型与不传模型时一致。
+  assert.equal(DISABLED_MODELS.has("glm-5.3-flash"), true, "precondition: the explicit model is disabled");
+  const autoTurn = await send({ channel: "web" });
+  const disabledTurn = await send({ channel: "web", model: "glm-5.3-flash" });
+  assert.ok(!modelsOf(disabledTurn.requests).includes("glm-5.3-flash"), "a disabled explicit model never reaches the model boundary");
+  assert.deepEqual(modelsOf(disabledTurn.requests), modelsOf(autoTurn.requests), "a disabled explicit model falls back to the auto chain");
+  assert.equal(modelsOf(disabledTurn.requests)[0], resolveAutoModel({ hasImage: false }).model);
+
+  // 2) 模型未被禁用时：automation 轮只认 runner hint，不进交互裁判。
+  for (const model of [THINKING_DEPTH_ROUTER_MODEL, "glm-5.3-flash"]) {
+    if (DISABLED_MODELS.delete(model)) removedFromDisabled.push(model);
+  }
+  const hinted = await send({ channel: "automation", model: "glm-5.3-flash", _thinkingDepthHint: { depth: "high", reason: "runner" } });
+  assert.equal(hinted.judgeCalls, 0, "automation turns never call the interactive judge");
+  assert.equal(modelsOf(hinted.requests)[0], THINKING_DEPTH_MODELS.high, "the runner hint selects the depth alias");
+  const unhinted = await send({ channel: "automation", model: "glm-5.3-flash" });
+  assert.equal(unhinted.judgeCalls, 0, "automation turns without a hint stay on the requested model without judging");
+  assert.equal(modelsOf(unhinted.requests)[0], "glm-5.3-flash");
+  const interactive = await send({ channel: "web", model: "glm-5.3-flash" });
+  assert.equal(interactive.judgeCalls, 1, "interactive turns on the router model go through the judge");
+  assert.equal(modelsOf(interactive.requests)[0], THINKING_DEPTH_MODELS.high);
+
+  // 3) 装配模式关闭工作区路径写入；非装配模式保留。
+  const WRITE_TOOLS = ["mastra_workspace_write_file", "mastra_workspace_edit_file", "mastra_workspace_mkdir"];
+  process.env.AGENT_SPACE_ASSEMBLY_MODE = "off";
+  const legacyTurn = await send({ channel: "web" });
+  process.env.AGENT_SPACE_ASSEMBLY_MODE = `scope:${scope.userId}`;
+  const assemblyTurn = await send({ channel: "web" });
+  process.env.AGENT_SPACE_ASSEMBLY_MODE = "off";
+  const legacyTools = toolsOf(legacyTurn.requests);
+  const assemblyTools = toolsOf(assemblyTurn.requests);
+  assert.ok(legacyTools.includes("mastra_workspace_read_file"), "precondition: the workspace read tool reaches the model outside assembly mode");
+  for (const name of WRITE_TOOLS) {
+    assert.ok(legacyTools.includes(name), `precondition: ${name} reaches the model outside assembly mode`);
+    assert.ok(!assemblyTools.includes(name), `${name} must not reach the model in assembly mode`);
+  }
+  assert.ok(assemblyTools.includes("mastra_workspace_read_file"), "read tools stay available in assembly mode");
+
+  // 4) 空响应且本轮有工具调用：把调用计数带给 conversation 层。
+  const emptyTurn = await send({ channel: "web" }, `请处理 ${EMPTY_SCENARIO}`);
+  assert.equal(emittedToolCalls > 0, true, "precondition: the model made tool calls before the empty response");
+  assert.equal((emptyTurn.response.data ?? {}).executionErrorCode, "MASTRA_EMPTY_RESPONSE");
+  assert.equal(typeof (emptyTurn.response.data ?? {}).executionToolCallCount, "number", "the empty response carries the tool-call count when tools ran");
+  assert.ok(((emptyTurn.response.data ?? {}).executionToolCallCount as number) >= emittedToolCalls);
+  const emptyNoToolTurn = await send({ channel: "web" }, `请处理 ${EMPTY_WITHOUT_TOOL}`);
+  assert.equal((emptyNoToolTurn.response.data ?? {}).executionErrorCode, "MASTRA_EMPTY_RESPONSE");
+  assert.equal((emptyNoToolTurn.response.data ?? {}).executionToolCallCount, undefined, "no tool-call count is attached when no tool ran");
 });

@@ -1,8 +1,7 @@
 import { sqlite } from "../db/index.js";
 
 /**
- * T-459 TRACE 载荷的 90 天滚动清理。只删 automation_tool_payloads（观测
- * 数据），不触碰 run/trace 主体记录。owner 2026-09-03 契约裁决的保留窗口。
+ * TRACE 载荷的 90 天滚动清理：只删 automation_tool_payloads（观测数据），不触碰 run/trace 主体记录。
  */
 export const TRACE_PAYLOAD_RETENTION_DAYS_DEFAULT = 90;
 

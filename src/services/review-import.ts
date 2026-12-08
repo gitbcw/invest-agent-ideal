@@ -113,7 +113,6 @@ function toIsoDate(value: unknown): string | null {
   return match ? `${match[1]}-${pad(Number(match[2]))}-${pad(Number(match[3]))}` : null;
 }
 
-/** 名称列表里不算公司的写法：「无涨停」「不适用」「数据缺失」，以及「—」「-」「N/A」这类占位符。 */
 const NOT_A_COMPANY = /^(无涨停|不适用|数据缺失|未取得|未披露|未跟踪|无$|[—–-]+|N\/?A)/i;
 
 /** 「1.华数传媒\n2.天威视讯」或「国新能源（燃气Ⅱ）\n广西能源」→ 名称列表。 */

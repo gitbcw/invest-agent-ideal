@@ -244,15 +244,3 @@ export const MOCK_ATTACHMENT_BYTES: Record<
     expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   }
 };
-
-/** Impact notes the mock returns from delete.prepare, mirroring the runtime. */
-export function mockDeleteImpactNotes(category: ArtifactLibraryItem["category"]): string[] {
-  const notes = [
-    "文件将立即从文档库和已打开标签中移除。",
-    "系统保留 30 天恢复窗口，之后永久清除。"
-  ];
-  if (category === "weekly" || category === "monthly" || category === "daily") {
-    notes.push("删除该复盘文件可能影响后续复盘的历史输入。");
-  }
-  return notes;
-}

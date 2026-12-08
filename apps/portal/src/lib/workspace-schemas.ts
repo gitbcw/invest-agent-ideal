@@ -1,10 +1,8 @@
 import { z } from "zod";
 
 /**
- * 工作空间（方法/Skill）浏览器载荷 schema（T-538）。
- *
- * 全部 `.strict()`：浏览器提交 userId/instanceId/projectId 等 scope 字段
- * 会在 schema 层被拒绝——scope 只能由 runtime connector 从注册 scope 派生。
+ * 工作空间（方法/Skill）浏览器载荷 schema。scope 由 runtime connector 从注册 scope 派生，
+ * 浏览器载荷不带 scope 字段。
  */
 
 const idField = z.string().min(1).max(100);

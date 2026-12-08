@@ -47,7 +47,6 @@ export function generateTemporaryPassword(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz";
   const digits = "23456789";
   const all = alphabet + digits;
-  // 至少 4 字母 + 4 数字 + 4 随机
   let pw = "";
   for (let i = 0; i < 4; i++) pw += alphabet[cryptoRandomInt(alphabet.length)];
   for (let i = 0; i < 4; i++) pw += digits[cryptoRandomInt(digits.length)];

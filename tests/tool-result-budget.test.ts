@@ -107,6 +107,10 @@ test("processor returns rewritten prompt only when changed", () => {
   assert.equal(processor.id, "tool-result-budget");
   const small = { messages: [toolMessage("t1", "ok")] };
   assert.equal(processor.processLLMRequest?.({ prompt: small } as never), undefined);
+  // 形态异常的 prompt 原样放行：截断是增强，不得让整轮失败。
+  for (const malformed of [{ messages: "not-an-array" }, { foo: 1 }, null]) {
+    assert.equal(processor.processLLMRequest?.({ prompt: malformed } as never), undefined, `malformed prompt must pass through: ${JSON.stringify(malformed)}`);
+  }
   const huge = { messages: [toolMessage("t2", { type: "text", text: "y".repeat(500) })] };
   const outcome = processor.processLLMRequest?.({ prompt: huge } as never) as { prompt: typeof huge };
   assert.ok(outcome?.prompt, "oversized prompt is returned rewritten");

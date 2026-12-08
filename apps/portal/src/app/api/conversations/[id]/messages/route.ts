@@ -34,14 +34,16 @@ const AttachmentSchema = z.object({
   sizeBytes: z.number().int().nonnegative(),
   base64: z.string().min(1).optional(),
   downloadUrl: z.string().url().optional()
-}).refine((item) => Boolean(item.base64 || item.downloadUrl), "base64 或 downloadUrl 至少需要一个");
+})
+  .strict()
+  .refine((item) => Boolean(item.base64 || item.downloadUrl), "base64 或 downloadUrl 至少需要一个");
 
 const ContextRefSchema = z.object({
   kind: z.enum(["asset", "strategy", "skill", "automation_task", "attention"]),
   id: z.string().trim().min(1).max(200),
   versionId: z.string().trim().min(1).max(200).optional(),
-  label: z.string().trim().min(1).max(200),
-});
+  label: z.string().trim().min(1).max(200)
+}).strict();
 
 const SendSchema = z.object({
   text: z.string().trim().max(8000).optional(),
@@ -49,7 +51,9 @@ const SendSchema = z.object({
   contextRefs: z.array(ContextRefSchema).max(5).optional(),
   idempotencyKey: z.string().min(1).max(128).optional(),
   model: z.string().trim().max(128).optional()
-}).refine((item) => Boolean(item.text?.trim() || item.attachments?.length), "内容或附件至少需要一个");
+})
+  .strict()
+  .refine((item) => Boolean(item.text?.trim() || item.attachments?.length), "内容或附件至少需要一个");
 
 type Params = { params: { id: string } };
 
@@ -143,7 +147,6 @@ export async function POST(request: Request, { params }: Params) {
     });
   }
 
-  // 立刻把 user 消息写进镜像(status=pending)
   const userMessage = {
     messageId: userMessageId,
     conversationId,
@@ -171,7 +174,6 @@ export async function POST(request: Request, { params }: Params) {
     { userId: session.sub, assistantId: session.assistantId, instanceId: session.instanceId }
   );
 
-  // 转发给 connector
   const relayTimeoutMs = getConfig().connectorRequestTimeoutMs;
   console.log(`[api/chat] request start conversation=${conversationId} user=${session.sub} assistant=${session.assistantId} timeoutMs=${relayTimeoutMs}`);
   const remote = await sendConnectorRequest<ConversationChatResult>(
@@ -245,7 +247,6 @@ export async function POST(request: Request, { params }: Params) {
     });
   }
 
-  // 把 connector 返回的最终消息写入镜像(幂等)
   const scope = { userId: session.sub, assistantId: session.assistantId, instanceId: session.instanceId };
   if (remote.data.userMessage.messageId !== userMessageId) {
     // A browser retry can receive the canonical result of an earlier request

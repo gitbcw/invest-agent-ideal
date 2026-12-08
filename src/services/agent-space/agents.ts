@@ -14,8 +14,7 @@ import {
   newId,
   nowIso,
   recordAgentSpaceAudit,
-  recordAuthorizationOutcome,
-  verifyAuthorization,
+  runAuthorizedWrite,
   type UserScope,
 } from "./core.js";
 import {
@@ -163,88 +162,84 @@ export function installSkill(input: {
   if (skillRow?.status === "deleted") {
     throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `skill ${input.skillId} has been deleted`);
   }
-  const tx = sqlite.transaction(() => {
-    // R9：核验+消耗与安装写入、审计同事务。releaseId 影响安装结果（发布来源
-    // 与发布版本号），release 安装纳入完整操作绑定（验收 R9 第五轮）。
-    const installExtra: Record<string, string> = { skillId: input.skillId, source: input.source };
-    if (input.source === "release") installExtra.releaseId = input.releaseId ?? "";
-    const approval = verifyAuthorization(
-      input.scope,
-      { operation: "skill.install", objectType: "agent_space_agent_skill_installation", objectId: input.agentId, versionId: input.versionId, extraBinding: installExtra },
-      input.approvalRef,
-      input.ownerToken,
-    );
+  // releaseId 影响安装结果（发布来源与发布版本号），是安装操作绑定的一部分。
+  const installExtra: Record<string, string> = { skillId: input.skillId, source: input.source };
+  if (input.source === "release") installExtra.releaseId = input.releaseId ?? "";
+
+  return runAuthorizedWrite<InstallationRow>({
+    scope: input.scope,
+    binding: { operation: "skill.install", objectType: "agent_space_agent_skill_installation", objectId: input.agentId, versionId: input.versionId, extraBinding: installExtra },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
     // R9②：已成功操作的幂等回放——返回首次安装行本身（可能已被后续升级
     // superseded），不把当前安装降回旧版本、不新增安装/审计。授权凭证与
     // owner 决策记录都携带稳定结果，回放不依赖可变业务行。
-    if (approval.replayed) {
-      return getInstallationRow(input.scope, (approval.replayResult as { installationId: string }).installationId);
-    }
-    // 业务校验在消费之后、写入之前执行：失败随事务回滚，凭证不失耗。
-    const currentVersion = getSkillVersionRow(input.versionId);
-    if (input.source === "private") {
-      if (currentVersion.domain !== "user") {
-        throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "private install requires a user-domain skill version");
+    replay: (recorded) => getInstallationRow(input.scope, (recorded as { installationId: string }).installationId),
+    write: () => {
+      // 业务校验在消费之后、写入之前执行：失败随事务回滚，凭证不失耗。
+      const currentVersion = getSkillVersionRow(input.versionId);
+      if (input.source === "private") {
+        if (currentVersion.domain !== "user") {
+          throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "private install requires a user-domain skill version");
+        }
+        assertRowScope(currentVersion, input.scope);
+        if (currentVersion.status !== "approved") {
+          throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "draft skill versions cannot be installed");
+        }
+      } else {
+        if (!input.releaseId) {
+          throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "release install requires releaseId");
+        }
+        const release = getSkillReleaseRow(input.releaseId);
+        if (release.version_id !== input.versionId) {
+          throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "release does not pin this version");
+        }
+        // R2：可见性/发布状态/属主判定在服务层强制（public 跨用户、private 属主、shared fail-closed）。
+        assertReleaseInstallableBy(release, input.scope);
       }
-      assertRowScope(currentVersion, input.scope);
-      if (currentVersion.status !== "approved") {
-        throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "draft skill versions cannot be installed");
+      const previous = sqlite
+        .prepare(
+          `SELECT * FROM agent_space_agent_skill_installations
+           WHERE agent_id=? AND skill_id=? AND status IN ('installed','disabled')`,
+        )
+        .get(input.agentId, input.skillId) as InstallationRow | undefined;
+      const isUpgrade = Boolean(previous);
+      if (previous) {
+        sqlite
+          .prepare("UPDATE agent_space_agent_skill_installations SET status='superseded' WHERE installation_id=?")
+          .run(previous.installation_id);
       }
-    } else {
-      if (!input.releaseId) {
-        throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "release install requires releaseId");
-      }
-      const release = getSkillReleaseRow(input.releaseId);
-      if (release.version_id !== input.versionId) {
-        throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "release does not pin this version");
-      }
-      // R2：可见性/发布状态/属主判定在服务层强制（public 跨用户、private 属主、shared fail-closed）。
-      assertReleaseInstallableBy(release, input.scope);
-    }
-    const previous = sqlite
-      .prepare(
-        `SELECT * FROM agent_space_agent_skill_installations
-         WHERE agent_id=? AND skill_id=? AND status IN ('installed','disabled')`,
-      )
-      .get(input.agentId, input.skillId) as InstallationRow | undefined;
-    const isUpgrade = Boolean(previous);
-    if (previous) {
+      const installationId = newId("skinst");
+      const now = nowIso();
       sqlite
-        .prepare("UPDATE agent_space_agent_skill_installations SET status='superseded' WHERE installation_id=?")
-        .run(previous.installation_id);
-    }
-    const installationId = newId("skinst");
-    const now = nowIso();
-    sqlite
-      .prepare(
-        `INSERT INTO agent_space_agent_skill_installations (
-           installation_id, agent_id, user_id, project_id, instance_id, skill_id,
-           source, release_id, release_version, version_id, status, installed_by, installed_at, approval_ref, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'installed', ?, ?, ?, ?)`,
-      )
-      .run(installationId, input.agentId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
-           input.skillId, input.source, input.releaseId ?? null, input.source === "release" ? (sqlite.prepare("SELECT release_version FROM agent_space_skill_releases WHERE release_id=?").get(input.releaseId ?? "") as { release_version: string } | undefined)?.release_version ?? null : null,
-           input.versionId, input.installedBy, now, input.approvalRef, now);
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: isUpgrade ? "agent.skill.upgraded" : "agent.skill.installed",
-      objectType: "agent_space_agent_skill_installation",
-      objectId: installationId,
-      toStatus: "installed",
-      detail: {
-        agentId: input.agentId,
-        skillId: input.skillId,
-        versionId: input.versionId,
-        source: input.source,
-        supersededInstallationId: previous?.installation_id ?? null,
-        approvalRef: input.approvalRef,
-      },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { installationId });
-    return getInstallationRow(input.scope, installationId);
+        .prepare(
+          `INSERT INTO agent_space_agent_skill_installations (
+             installation_id, agent_id, user_id, project_id, instance_id, skill_id,
+             source, release_id, release_version, version_id, status, installed_by, installed_at, approval_ref, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'installed', ?, ?, ?, ?)`,
+        )
+        .run(installationId, input.agentId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
+             input.skillId, input.source, input.releaseId ?? null, input.source === "release" ? (sqlite.prepare("SELECT release_version FROM agent_space_skill_releases WHERE release_id=?").get(input.releaseId ?? "") as { release_version: string } | undefined)?.release_version ?? null : null,
+             input.versionId, input.installedBy, now, input.approvalRef, now);
+      recordAgentSpaceAudit({
+        scope: input.scope,
+        actor: input.actor,
+        action: isUpgrade ? "agent.skill.upgraded" : "agent.skill.installed",
+        objectType: "agent_space_agent_skill_installation",
+        objectId: installationId,
+        toStatus: "installed",
+        detail: {
+          agentId: input.agentId,
+          skillId: input.skillId,
+          versionId: input.versionId,
+          source: input.source,
+          supersededInstallationId: previous?.installation_id ?? null,
+          approvalRef: input.approvalRef,
+        },
+      });
+      return { recorded: { installationId }, value: getInstallationRow(input.scope, installationId) };
+    },
   });
-  return tx();
 }
 
 /** 当前有效安装清单：每技能一行固定版本。 */
@@ -371,72 +366,70 @@ export function removeInstalledSkill(input: {
 }): { installationId: string; status: "removed" } {
   assertScopeValid(input.scope);
   getAgent(input.scope, input.agentId);
-  const tx = sqlite.transaction(() => {
-    const approval = verifyAuthorization(
-      input.scope,
-      { operation: "skill.remove", objectType: "agent_space_agent_skill_installation", objectId: input.agentId, versionId: null, extraBinding: { skillId: input.skillId } },
-      input.approvalRef,
-      input.ownerToken,
-    );
-    if (approval.replayed) {
-      const stored = approval.replayResult as { installationId: string };
+  return runAuthorizedWrite<{ installationId: string; status: "removed" }>({
+    scope: input.scope,
+    binding: { operation: "skill.remove", objectType: "agent_space_agent_skill_installation", objectId: input.agentId, versionId: null, extraBinding: { skillId: input.skillId } },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
+    replay: (recorded) => {
+      const stored = recorded as { installationId: string };
       const row = getInstallationRow(input.scope, stored.installationId);
-      return { installationId: row.installation_id, status: row.status };
-    }
-    const installed = sqlite
-      .prepare(
-        `SELECT * FROM agent_space_agent_skill_installations
-         WHERE agent_id=? AND skill_id=? AND user_id=? AND project_id=? AND instance_id=? AND status IN ('installed','disabled')`,
-      )
-      .get(input.agentId, input.skillId, input.scope.userId, input.scope.projectId, input.scope.instanceId) as InstallationRow | undefined;
-    if (!installed) {
-      throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "skill is not installed for this agent");
-    }
-    const skill = sqlite.prepare("SELECT is_core, domain, slug, status FROM agent_space_skills WHERE skill_id=?").get(input.skillId) as { is_core: number; domain: string; slug: string; status: string } | undefined;
-    if (skill?.is_core === 1) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "core skill cannot be removed by a user");
-    const dependencies = sqlite.prepare(
-      `SELECT COUNT(*) AS n FROM agent_space_task_dependencies
-       WHERE user_id=? AND project_id=? AND instance_id=? AND kind='skill' AND ref_id=?`,
-    ).get(input.scope.userId, input.scope.projectId, input.scope.instanceId, input.skillId) as { n: number };
-    if (dependencies.n > 0) {
-      throw new AgentSpaceError("AGENT_SPACE_ADOPTION_CONSTRAINT", "先调整引用此 Skill 的任务，再卸载");
-    }
-    sqlite
-      .prepare("UPDATE agent_space_agent_skill_installations SET status='removed' WHERE installation_id=?")
-      .run(installed.installation_id);
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: "agent.skill.removed",
-      objectType: "agent_space_agent_skill_installation",
-      objectId: installed.installation_id,
-      fromStatus: installed.status,
-      toStatus: "removed",
-      detail: { agentId: input.agentId, skillId: input.skillId, versionId: installed.version_id, approvalRef: input.approvalRef },
-    });
-    // 2026-10-08 裁决「删除就消失」：user 域技能在移除安装的同一事务打墓碑；
-    // slug 改名让出 (domain,scope,slug) 唯一约束，之后同 slug 可重新创建。
-    // 系统域（含预置发布）不打墓碑，卸载后仍可从目录找回。
-    if (skill && skill.domain === "user" && skill.status !== "deleted") {
-      const tombstoneSlug = `${skill.slug}-deleted-${Date.now()}`;
+      return { installationId: row.installation_id, status: row.status as "removed" };
+    },
+    write: () => {
+      const installed = sqlite
+        .prepare(
+          `SELECT * FROM agent_space_agent_skill_installations
+           WHERE agent_id=? AND skill_id=? AND user_id=? AND project_id=? AND instance_id=? AND status IN ('installed','disabled')`,
+        )
+        .get(input.agentId, input.skillId, input.scope.userId, input.scope.projectId, input.scope.instanceId) as InstallationRow | undefined;
+      if (!installed) {
+        throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "skill is not installed for this agent");
+      }
+      const skill = sqlite.prepare("SELECT is_core, domain, slug, status FROM agent_space_skills WHERE skill_id=?").get(input.skillId) as { is_core: number; domain: string; slug: string; status: string } | undefined;
+      if (skill?.is_core === 1) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "core skill cannot be removed by a user");
+      const dependencies = sqlite.prepare(
+        `SELECT COUNT(*) AS n FROM agent_space_task_dependencies
+         WHERE user_id=? AND project_id=? AND instance_id=? AND kind='skill' AND ref_id=?`,
+      ).get(input.scope.userId, input.scope.projectId, input.scope.instanceId, input.skillId) as { n: number };
+      if (dependencies.n > 0) {
+        throw new AgentSpaceError("AGENT_SPACE_ADOPTION_CONSTRAINT", "先调整引用此 Skill 的任务，再卸载");
+      }
       sqlite
-        .prepare("UPDATE agent_space_skills SET status='deleted', slug=?, updated_at=? WHERE skill_id=?")
-        .run(tombstoneSlug, nowIso(), input.skillId);
+        .prepare("UPDATE agent_space_agent_skill_installations SET status='removed' WHERE installation_id=?")
+        .run(installed.installation_id);
       recordAgentSpaceAudit({
         scope: input.scope,
         actor: input.actor,
-        action: "skill.tombstoned",
-        objectType: "agent_space_skill",
-        objectId: input.skillId,
-        fromStatus: skill.status,
-        toStatus: "deleted",
-        detail: { agentId: input.agentId, slug: skill.slug, tombstoneSlug, approvalRef: input.approvalRef },
+        action: "agent.skill.removed",
+        objectType: "agent_space_agent_skill_installation",
+        objectId: installed.installation_id,
+        fromStatus: installed.status,
+        toStatus: "removed",
+        detail: { agentId: input.agentId, skillId: input.skillId, versionId: installed.version_id, approvalRef: input.approvalRef },
       });
-    }
-    recordAuthorizationOutcome(approval.authorizationId, { installationId: installed.installation_id });
-    return { installationId: installed.installation_id, status: "removed" as const };
+      // 2026-10-08 裁决「删除就消失」：user 域技能在移除安装的同一事务打墓碑；
+      // slug 改名让出 (domain,scope,slug) 唯一约束，之后同 slug 可重新创建。
+      // 系统域（含预置发布）不打墓碑，卸载后仍可从目录找回。
+      if (skill && skill.domain === "user" && skill.status !== "deleted") {
+        const tombstoneSlug = `${skill.slug}-deleted-${Date.now()}`;
+        sqlite
+          .prepare("UPDATE agent_space_skills SET status='deleted', slug=?, updated_at=? WHERE skill_id=?")
+          .run(tombstoneSlug, nowIso(), input.skillId);
+        recordAgentSpaceAudit({
+          scope: input.scope,
+          actor: input.actor,
+          action: "skill.tombstoned",
+          objectType: "agent_space_skill",
+          objectId: input.skillId,
+          fromStatus: skill.status,
+          toStatus: "deleted",
+          detail: { agentId: input.agentId, slug: skill.slug, tombstoneSlug, approvalRef: input.approvalRef },
+        });
+      }
+      return { recorded: { installationId: installed.installation_id }, value: { installationId: installed.installation_id, status: "removed" as const } };
+    },
   });
-  return tx();
 }
 
 /** Keep the installation/version fixed while changing availability for future runs. */
@@ -446,42 +439,46 @@ export function setInstalledSkillEnabled(input: {
 }): { installationId: string; status: "installed" | "disabled" } {
   assertScopeValid(input.scope);
   getAgent(input.scope, input.agentId);
-  const status = input.enabled ? "installed" : "disabled";
-  const tx = sqlite.transaction(() => {
-    const approval = verifyAuthorization(input.scope, {
+  const status = input.enabled ? "installed" as const : "disabled" as const;
+  return runAuthorizedWrite<{ installationId: string; status: "installed" | "disabled" }>({
+    scope: input.scope,
+    binding: {
       operation: "skill.installation.set_enabled", objectType: "agent_space_agent_skill_installation",
       objectId: input.agentId, versionId: null,
       extraBinding: { skillId: input.skillId, enabled: String(input.enabled) },
-    }, input.approvalRef, input.ownerToken);
-    if (approval.replayed) return approval.replayResult as { installationId: string; status: "installed" | "disabled" };
-    const row = sqlite.prepare(
-      `SELECT i.*, s.is_core FROM agent_space_agent_skill_installations i
-       JOIN agent_space_skills s ON s.skill_id=i.skill_id
-       WHERE i.agent_id=? AND i.skill_id=? AND i.user_id=? AND i.project_id=? AND i.instance_id=?
-         AND i.status IN ('installed','disabled')`,
-    ).get(input.agentId, input.skillId, input.scope.userId, input.scope.projectId, input.scope.instanceId) as (InstallationRow & { is_core: number }) | undefined;
-    if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", "skill is not installed for this agent");
-    if (row.is_core === 1) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "core skill cannot be disabled by a user");
-    if (row.status === status) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `skill is already ${status}`);
-    if (!input.enabled) {
-      const deps = sqlite.prepare(
-        `SELECT COUNT(*) AS n FROM agent_space_task_dependencies
-         WHERE user_id=? AND project_id=? AND instance_id=? AND kind='skill' AND ref_id=?`,
-      ).get(input.scope.userId, input.scope.projectId, input.scope.instanceId, input.skillId) as { n: number };
-      if (deps.n > 0) throw new AgentSpaceError("AGENT_SPACE_ADOPTION_CONSTRAINT", "先调整引用此 Skill 的任务，再停用");
-    }
-    sqlite.prepare("UPDATE agent_space_agent_skill_installations SET status=? WHERE installation_id=?").run(status, row.installation_id);
-    recordAgentSpaceAudit({ scope: input.scope, actor: input.actor,
-      action: input.enabled ? "agent.skill.enabled" : "agent.skill.disabled",
-      objectType: "agent_space_agent_skill_installation", objectId: row.installation_id,
-      fromStatus: row.status, toStatus: status,
-      detail: { agentId: input.agentId, skillId: input.skillId, versionId: row.version_id },
-    });
-    const result = { installationId: row.installation_id, status };
-    recordAuthorizationOutcome(approval.authorizationId, result);
-    return result;
+    },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
+    // 已成功操作的幂等回放返回首次记录的结果，不再次切换可用状态。
+    replay: (recorded) => recorded as { installationId: string; status: "installed" | "disabled" },
+    write: () => {
+      const row = sqlite.prepare(
+        `SELECT i.*, s.is_core FROM agent_space_agent_skill_installations i
+         JOIN agent_space_skills s ON s.skill_id=i.skill_id
+         WHERE i.agent_id=? AND i.skill_id=? AND i.user_id=? AND i.project_id=? AND i.instance_id=?
+           AND i.status IN ('installed','disabled')`,
+      ).get(input.agentId, input.skillId, input.scope.userId, input.scope.projectId, input.scope.instanceId) as (InstallationRow & { is_core: number }) | undefined;
+      if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", "skill is not installed for this agent");
+      if (row.is_core === 1) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", "core skill cannot be disabled by a user");
+      if (row.status === status) throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `skill is already ${status}`);
+      if (!input.enabled) {
+        const deps = sqlite.prepare(
+          `SELECT COUNT(*) AS n FROM agent_space_task_dependencies
+           WHERE user_id=? AND project_id=? AND instance_id=? AND kind='skill' AND ref_id=?`,
+        ).get(input.scope.userId, input.scope.projectId, input.scope.instanceId, input.skillId) as { n: number };
+        if (deps.n > 0) throw new AgentSpaceError("AGENT_SPACE_ADOPTION_CONSTRAINT", "先调整引用此 Skill 的任务，再停用");
+      }
+      sqlite.prepare("UPDATE agent_space_agent_skill_installations SET status=? WHERE installation_id=?").run(status, row.installation_id);
+      recordAgentSpaceAudit({ scope: input.scope, actor: input.actor,
+        action: input.enabled ? "agent.skill.enabled" : "agent.skill.disabled",
+        objectType: "agent_space_agent_skill_installation", objectId: row.installation_id,
+        fromStatus: row.status, toStatus: status,
+        detail: { agentId: input.agentId, skillId: input.skillId, versionId: row.version_id },
+      });
+      const result = { installationId: row.installation_id, status };
+      return { recorded: result, value: result };
+    },
   });
-  return tx();
 }
 
 export interface InstalledSkillManifestEntry {
@@ -618,17 +615,17 @@ export function bindMethod(input: {
       )
       .run(bindingId, input.agentId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
            input.methodId, input.versionPolicy, input.pinnedVersionId ?? null, now, now);
+    recordAgentSpaceAudit({
+      scope: input.scope,
+      actor: input.actor,
+      action: "agent.method.bound",
+      objectType: "agent_space_agent_method_binding",
+      objectId: bindingId,
+      toStatus: "active",
+      detail: { agentId: input.agentId, methodId: input.methodId, versionPolicy: input.versionPolicy, pinnedVersionId: input.pinnedVersionId ?? null, primaryOnly: true },
+    });
   });
   supersede();
-  recordAgentSpaceAudit({
-    scope: input.scope,
-    actor: input.actor,
-    action: "agent.method.bound",
-    objectType: "agent_space_agent_method_binding",
-    objectId: bindingId,
-    toStatus: "active",
-    detail: { agentId: input.agentId, methodId: input.methodId, versionPolicy: input.versionPolicy, pinnedVersionId: input.pinnedVersionId ?? null, primaryOnly: true },
-  });
   return { bindingId };
 }
 

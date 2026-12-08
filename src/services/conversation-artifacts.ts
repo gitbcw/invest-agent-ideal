@@ -119,8 +119,7 @@ const DELIVERY_ROOT = "deliveries";
  * promoted to `retention_class = durable_library` (kept forever until the user
  * deletes it). Anything larger is admitted only as `transient_generated` with
  * a 7-day TTL. The threshold is a hard service-layer rule — never let the
- * model decide "this one is important enough to keep". See
- * `docs/portal-file-retention-and-library-governance-work-package.md` §3.2.
+ * model decide "this one is important enough to keep".
  */
 export const DURABLE_LIBRARY_MAX_BYTES = 1 * 1024 * 1024; // 1,048,576
 
@@ -1427,8 +1426,8 @@ export async function listCuratedArtifactLibrary(input: {
 
   // Rows arrive newest-first, so grouping in iteration order keeps each
   // path's versions sorted newest -> oldest for the fallback walk below.
-  // The SQL WHERE clause is a pre-filter (source/visibility/retention/cursor)
-  // for row volume; the checks inside the loop remain the authoritative gate.
+  // SQL WHERE 已按 deleted/source/retention/visibility 过滤；循环内只复查
+  // WHERE 表达不了的项（过期、预览模式、路径、文件有效性）。
   const versionsByPath = new Map<string, LibraryRow[]>();
   for (const row of rows) {
     const versions = versionsByPath.get(row.relativePath);
@@ -1439,9 +1438,7 @@ export async function listCuratedArtifactLibrary(input: {
   const curated: ArtifactLibraryItem[] = [];
   for (const versions of versionsByPath.values()) {
     for (const version of versions) {
-      if (version.deletedAt) continue;
       if (version.expiresAt && new Date(version.expiresAt).getTime() <= Date.now()) continue;
-      if (version.source !== "artifacts.publish" && version.source !== "reviews.save" && version.source !== "workspace_backfill") continue;
       // Retention gate. After backfill every durable library row is tagged
       // `visibility='library' AND retention_class='durable_library'`. While
       // backfill is still running, NULL columns are admitted so the tree does

@@ -12,9 +12,8 @@ try {
   // 日志目录创建失败，仅输出到 stdout
 }
 
-// T-586 防倾倒（2026-09 事故：Mastra SDK 错误对象整对象经 console 透传给 pm2，
-// 一次事故 2.8 万行元数据倾倒淹没真实签名）。所有出口共用同一序列化：
-// console 不再透传原始对象，且单参数长度封顶。
+// 所有出口共用同一序列化：console 不透传原始对象，且单参数长度封顶，
+// 否则一个大错误对象就能淹没 pm2 日志里的真实签名。
 const MAX_LOG_ARG_CHARS = 2_000;
 
 function serializeLogArg(arg: unknown): string {

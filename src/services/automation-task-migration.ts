@@ -88,9 +88,7 @@ export async function migrateLegacyAutomationTaskToAssets(input: AutomationScope
 
 async function backupLegacyAssets(scope: AutomationScope & { taskId: string }, task: AutomationTaskRecord, source: Buffer, working: Buffer): Promise<string> {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(scope.taskId)) throw new AutomationTaskError("AUTOMATION_INVALID_TASK_ID", scope.taskId);
-  // Route through the scope-aware root so backups land next to where the task
-  // files actually live: the registered Mastra project root in mastra mode,
-  // the legacy per-user Workspace otherwise.
+  // 备份与任务文件落在同一根目录：scope 对应的已注册 Mastra 项目根。
   const workspace = workspacePathForScope(scope);
   const root = await realpath(workspace).catch(() => null);
   if (!root) throw new AutomationTaskError("AUTOMATION_WORKSPACE_NOT_FOUND", scope.userId);

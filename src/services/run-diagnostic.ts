@@ -122,8 +122,7 @@ export async function buildRunDiagnostic(by: DiagnosticEntryType, rawId: string)
   const conversationIds = unique(traces.map((trace) => trace.conversationId));
   const userIds = unique(traces.map((trace) => trace.userId));
 
-  // 2. 逐节点收集（全部显式 ID 匹配，无时间邻近）。`.where(undefined)` 在
-  // drizzle 是"无条件全表"，因此空关联集必须整段跳过，不得发出查询。
+  // 2. 逐节点收集。`.where(undefined)` 在 drizzle 是无条件全表，空关联集必须整段跳过。
   const [sessionRow] = conversationIds.length === 1
     ? await db.select().from(conversationSessions).where(eq(conversationSessions.conversationId, conversationIds[0])).limit(1)
     : [];
@@ -205,7 +204,6 @@ export async function buildRunDiagnostic(by: DiagnosticEntryType, rawId: string)
       .limit(200)
     : [];
 
-  // 3. 适用性（n.a. 语义）与缺失计数。
   const applicable = {
     conversation: conversationIds.length > 0,
     scheduler: scheduledRuns.length > 0,

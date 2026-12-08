@@ -151,7 +151,6 @@ export function SkillsPanel() {
 
   const installedIds = new Set(installed.map((item) => item.skillId));
   const availableCatalog = catalog.filter((item) => !installedIds.has(item.skillId));
-  // 「待启用」分组：当前 scope 里尚未安装的用户私有技能（catalog 中 source=private 的未安装项）。
   const pendingEnable = availableCatalog.filter((item) => item.source === "private");
   // 2026-10-08 用户裁决：禁用只是排名靠后——启用的在前、禁用的在后，
   // 不单独分区（filter 拼接保持各自原有相对顺序，即稳定排序）；「已禁用」徽标保留。

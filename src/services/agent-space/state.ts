@@ -22,8 +22,7 @@ import {
   newId,
   nowIso,
   recordAgentSpaceAudit,
-  recordAuthorizationOutcome,
-  verifyAuthorization,
+  runAuthorizedWrite,
   type AgentSpaceScopeDomain,
   type UserScope,
 } from "./core.js";
@@ -232,68 +231,66 @@ export function approveStateCandidate(input: {
   const table: StateObjectTable = input.kind === "lesson" ? "agent_space_lessons" : "agent_space_workflows";
   const row = getStateRow(table, input.objectId);
   assertStateScope(row, domain, input.scope);
-  const tx = sqlite.transaction(() => {
-    // R9：核验+消耗与业务变更、审计同事务（失败整体回滚）。
-    const approval = verifyAuthorization(
-      input.scope,
-      {
-        operation: "state.approve",
-        objectType: input.kind === "lesson" ? "agent_space_lesson" : "agent_space_workflow",
-        objectId: input.objectId,
-        versionId: input.expectedVersionId,
-        extraBinding: { kind: input.kind },
-      },
-      input.approvalRef,
-      input.ownerToken,
-    );
+  return runAuthorizedWrite<void>({
+    scope: input.scope,
+    binding: {
+      operation: "state.approve",
+      objectType: input.kind === "lesson" ? "agent_space_lesson" : "agent_space_workflow",
+      objectId: input.objectId,
+      versionId: input.expectedVersionId,
+      extraBinding: { kind: input.kind },
+    },
+    approvalRef: input.approvalRef,
+    ownerToken: input.ownerToken,
     // R9②：已成功操作的幂等回放——返回原结果（void），不重新执行转换，
     // 也不恢复后来被停用/拒绝的对象。授权凭证与 owner 决策记录都携带稳定
     // 结果，回放不依赖可变业务行。
-    if (approval.replayed) return;
-    // 事务内重读当前状态（预读不作为转换依据）。
-    const fresh = getStateRow(table, input.objectId);
-    assertStateScope(fresh, domain, input.scope);
-    const status = fresh.status as string;
-    const currentVersionId = fresh.current_version_id as string | null;
-    const draftVersionId = fresh.draft_version_id as string | null;
-    if (status !== "draft" && status !== "active") {
-      throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot approve ${input.kind} in status ${status}`);
-    }
-    // 乐观并发：待批准版本必须是当前可批准指针（draft 对象=current；active 对象=draft 指针）。
-    const approvable = status === "draft" ? currentVersionId : draftVersionId;
-    if (!approvable) {
-      throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", status === "active" ? "no pending revision to approve" : "candidate has no version");
-    }
-    if (input.expectedVersionId !== approvable) {
-      throw new AgentSpaceError(
-        "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-        `approval bound to version ${input.expectedVersionId} but approvable version is ${approvable}`,
-      );
-    }
-    const now = nowIso();
-    if (status === "active") {
-      sqlite
-        .prepare(`UPDATE ${table} SET current_version_id=?, draft_version_id=NULL, approved_at=?, approval_ref=?, approved_by=?, updated_at=? WHERE ${input.kind === "lesson" ? "lesson_id" : "workflow_id"}=?`)
-        .run(input.expectedVersionId, now, input.approvalRef, input.approvedBy, now, input.objectId);
-    } else {
-      sqlite
-        .prepare(`UPDATE ${table} SET status='active', approved_by=?, approved_at=?, approval_ref=?, updated_at=? WHERE ${input.kind === "lesson" ? "lesson_id" : "workflow_id"}=?`)
-        .run(input.approvedBy, now, input.approvalRef, now, input.objectId);
-    }
-    recordAgentSpaceAudit({
-      domain,
-      scope: input.scope,
-      actor: input.actor,
-      action: `${input.kind}.approved`,
-      objectType: table,
-      objectId: input.objectId,
-      fromStatus: status,
-      toStatus: "active",
-      detail: { approvedBy: input.approvedBy, approvalRef: input.approvalRef, versionId: input.expectedVersionId },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { objectId: input.objectId, versionId: input.expectedVersionId });
+    replay: () => undefined,
+    write: () => {
+      // 事务内重读当前状态（预读不作为转换依据）。
+      const fresh = getStateRow(table, input.objectId);
+      assertStateScope(fresh, domain, input.scope);
+      const status = fresh.status as string;
+      const currentVersionId = fresh.current_version_id as string | null;
+      const draftVersionId = fresh.draft_version_id as string | null;
+      if (status !== "draft" && status !== "active") {
+        throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot approve ${input.kind} in status ${status}`);
+      }
+      // 乐观并发：待批准版本必须是当前可批准指针（draft 对象=current；active 对象=draft 指针）。
+      const approvable = status === "draft" ? currentVersionId : draftVersionId;
+      if (!approvable) {
+        throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", status === "active" ? "no pending revision to approve" : "candidate has no version");
+      }
+      if (input.expectedVersionId !== approvable) {
+        throw new AgentSpaceError(
+          "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
+          `approval bound to version ${input.expectedVersionId} but approvable version is ${approvable}`,
+        );
+      }
+      const now = nowIso();
+      if (status === "active") {
+        sqlite
+          .prepare(`UPDATE ${table} SET current_version_id=?, draft_version_id=NULL, approved_at=?, approval_ref=?, approved_by=?, updated_at=? WHERE ${input.kind === "lesson" ? "lesson_id" : "workflow_id"}=?`)
+          .run(input.expectedVersionId, now, input.approvalRef, input.approvedBy, now, input.objectId);
+      } else {
+        sqlite
+          .prepare(`UPDATE ${table} SET status='active', approved_by=?, approved_at=?, approval_ref=?, updated_at=? WHERE ${input.kind === "lesson" ? "lesson_id" : "workflow_id"}=?`)
+          .run(input.approvedBy, now, input.approvalRef, now, input.objectId);
+      }
+      recordAgentSpaceAudit({
+        domain,
+        scope: input.scope,
+        actor: input.actor,
+        action: `${input.kind}.approved`,
+        objectType: table,
+        objectId: input.objectId,
+        fromStatus: status,
+        toStatus: "active",
+        detail: { approvedBy: input.approvedBy, approvalRef: input.approvalRef, versionId: input.expectedVersionId },
+      });
+      return { recorded: { objectId: input.objectId, versionId: input.expectedVersionId } };
+    },
   });
-  tx();
 }
 
 /**
@@ -746,38 +743,36 @@ export function activateCommitment(input: {
     throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "executor task not found in scope; commitment stays proposed");
   }
   assertRowScope(executor, input.scope);
-  const tx = sqlite.transaction(() => {
-    // R9：核验+消耗与激活写入、审计同事务。
-    const approval = verifyAuthorization(
-      input.scope,
-      { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: input.commitmentId, versionId: null, extraBinding: { executorTaskId: input.executorTaskId } },
-      input.authorizationRef,
-      input.ownerToken,
-    );
+  return runAuthorizedWrite<void>({
+    scope: input.scope,
+    binding: { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: input.commitmentId, versionId: null, extraBinding: { executorTaskId: input.executorTaskId } },
+    approvalRef: input.authorizationRef,
+    ownerToken: input.ownerToken,
     // R9②：已成功操作的幂等回放——返回原结果（void），后续 paused/cancelled
     // 状态保持不变，不被回放恢复成 active（授权凭证与 owner 决策记录同机制）。
-    if (approval.replayed) return;
-    // 事务内重读状态（预读不作为转换依据）。
-    const current = getCommitmentRow(input.scope, input.commitmentId);
-    if (String(current.status) !== "proposed" && String(current.status) !== "paused") {
-      throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot activate commitment in status ${String(current.status)}`);
-    }
-    sqlite
-      .prepare("UPDATE agent_space_commitments SET status='active', authorization_ref=?, executor_task_id=?, updated_at=? WHERE commitment_id=?")
-      .run(input.authorizationRef, input.executorTaskId, nowIso(), input.commitmentId);
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: "commitment.activated",
-      objectType: "agent_space_commitment",
-      objectId: input.commitmentId,
-      fromStatus: String(current.status),
-      toStatus: "active",
-      detail: { authorizationRef: input.authorizationRef, executorTaskId: input.executorTaskId },
-    });
-    recordAuthorizationOutcome(approval.authorizationId, { commitmentId: input.commitmentId });
+    replay: () => undefined,
+    write: () => {
+      // 事务内重读状态（预读不作为转换依据）。
+      const current = getCommitmentRow(input.scope, input.commitmentId);
+      if (String(current.status) !== "proposed" && String(current.status) !== "paused") {
+        throw new AgentSpaceError("AGENT_SPACE_INVALID_TRANSITION", `cannot activate commitment in status ${String(current.status)}`);
+      }
+      sqlite
+        .prepare("UPDATE agent_space_commitments SET status='active', authorization_ref=?, executor_task_id=?, updated_at=? WHERE commitment_id=?")
+        .run(input.authorizationRef, input.executorTaskId, nowIso(), input.commitmentId);
+      recordAgentSpaceAudit({
+        scope: input.scope,
+        actor: input.actor,
+        action: "commitment.activated",
+        objectType: "agent_space_commitment",
+        objectId: input.commitmentId,
+        fromStatus: String(current.status),
+        toStatus: "active",
+        detail: { authorizationRef: input.authorizationRef, executorTaskId: input.executorTaskId },
+      });
+      return { recorded: { commitmentId: input.commitmentId } };
+    },
   });
-  tx();
 }
 
 export function transitionCommitment(input: {

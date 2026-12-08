@@ -15,7 +15,7 @@ const Body = z.object({
   event: z.enum(["open", "success", "failure", "download"]),
   status: z.enum(["success", "failure", "denied"]).optional(),
   reason: z.string().trim().max(200).optional()
-});
+}).strict();
 
 /**
  * Forwards a lightweight artifact telemetry event to the runtime so preview

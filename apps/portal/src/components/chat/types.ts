@@ -89,7 +89,6 @@ export interface ChatMessageView {
   executionDurationMs?: number;
   /** 用户对该回答的【喜欢/不喜欢】标注（metadata.userFeedback）；undefined = 未标注。 */
   userFeedback?: "like" | "dislike";
-  /** 本地未持久化的临时消息(乐观插入) */
   isLocal?: boolean;
 }
 

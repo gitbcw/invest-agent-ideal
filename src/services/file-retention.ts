@@ -14,8 +14,7 @@ import { recordFileLifecycleEvent } from "./file-lifecycle-audit.js";
  * `conversation_attachments` table and the deterministic cleanup loop. The
  * table — not the `attachments/YYYY-MM-DD/` directory layout — is the single
  * source of truth for upload TTL; the date directory is just an organisational
- * aid. See
- * `docs/portal-file-retention-and-library-governance-work-package.md` §5.
+ * aid.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -254,19 +254,13 @@ function setView(view){
 window.addEventListener('hashchange',()=>setView(location.hash.slice(1)));
 `;
 
-// CORE_JS 已不含 setView/renderChrome/启动（由 unified-app 接管），直接注入配置占位即可。
-function trimmedCoreJs(): string {
-  return CORE_JS.replace("__PLATFORM_CONFIG__", JSON.stringify({ portalPublicUrl: "http://localhost:3100" }));
-}
-
 export function renderPlatformPage(options: { role?: "owner" | "partner"; portalPublicUrl?: string } = {}): string {
   const role = options.role || "partner";
   const isAdmin = role === "owner";
   const coreJs = CORE_JS.replace("__PLATFORM_CONFIG__", JSON.stringify({ portalPublicUrl: options.portalPublicUrl || "http://localhost:3100" }));
   // owner 管理视图 JS（instances/source/audit/diagnostics/rules）仅 owner 注入。
   const adminOnlyJs = isAdmin ? `${INSTANCES_JS}${SOURCE_JS}${AUDIT_JS}${DIAGNOSTIC_JS}${RULES_JS}` : "";
-  // 成本 JS 双方都注入（partner 看总览大盘，owner 看全部）；IS_PARTNER 控制脱敏分支。
-  const costJs = `${COST_JS}`;
+  // 成本 JS 双方都注入（partner 看总览大盘，owner 看全部）。
   // partner 运营视图 JS 双方都注入（owner 也要看运营视图）。
   const opsJs = `${OVERVIEW_JS}${CUSTOMERS_JS}${QUALITY_JS}${RUNTIME_JS}`;
   return `<!doctype html>
@@ -287,7 +281,7 @@ ${DOTS_DEF_JS}
 ${coreJs}
 ${DASHBOARD_JS}
 ${opsJs}
-${costJs}
+${COST_JS}
 ${adminOnlyJs}
 // 启动：运营总览默认加载（两个角色统一）。
 loadOpsView('overview');
@@ -316,9 +310,4 @@ ${LOGIN_JS}
 </script>
 </body>
 </html>`;
-}
-
-// 兼容旧 import 签名：partner-platform-page.ts 委托。
-export function renderPartnerPlatformPage(options: { authenticated?: boolean } = {}): string {
-  return options.authenticated ? renderPlatformPage({ role: "partner" }) : renderLoginShell();
 }

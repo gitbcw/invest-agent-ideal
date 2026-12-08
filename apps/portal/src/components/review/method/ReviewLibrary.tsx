@@ -402,7 +402,6 @@ export function ReviewLibrary() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  // 从图表或验证条件里选中对象后，明细可能在屏幕外：把它滚进可视区域。
   useEffect(() => {
     if (selected && detailRef.current) detailRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected]);

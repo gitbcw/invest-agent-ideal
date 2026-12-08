@@ -6,8 +6,6 @@ import { sqlite } from "../db/index.js";
 import { getNotificationPreferences } from "./attention-items.js";
 import { logger } from "../lib/logger.js";
 import { isAshareTradingDay } from "../lib/market-calendar.js";
-import { ensureWorkspace, resolveWorkspacePath } from "../lib/workspace.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 import { AutomationSpreadsheetValidationError, snapshotWorkbookSchema, validateAutomationSpreadsheet, type AutomationColumnRule, type AutomationWorkbookSchema } from "./automation-spreadsheet.js";
 import { isRegisteredScheduledTaskType } from "./scheduled-task-types.js";
@@ -35,7 +33,7 @@ const DEFAULT_AUTOMATION_TIMEZONE = "Asia/Shanghai";
 // generic-automation-runner.ts 同步）后，840 + 300 兜底 + 30 提交 = 1170s 超出
 // 15 分钟租约；租约过短会经 resolveTurnExecutionBudget 把 attempt 收口回压
 // 到剩余时间，预算放大不生效。
-const DEFAULT_AUTOMATION_RUN_LEASE_MS = 20 * 60 * 1000;
+export const DEFAULT_AUTOMATION_RUN_LEASE_MS = 20 * 60 * 1000;
 const AUTOMATION_RUN_LEASE_MS = positiveInteger(process.env.AUTOMATION_TASK_LEASE_MS, DEFAULT_AUTOMATION_RUN_LEASE_MS);
 /** Re-schedule delay after a lease-expired scheduled run is terminalized
  * (process died mid-run): short enough to deliver the schedule intent the
@@ -720,9 +718,7 @@ export function assertAutomationScope(input: AutomationScope): AutomationScope {
 
 export async function createAutomationTask(input: CreateAutomationTaskInput): Promise<AutomationTaskRecord> {
   const scope = assertAutomationScope(input);
-  if (ACTIVE_BACKEND === "mastra") {
-    await mastraWorkspaceRegistry.bootstrap(scope);
-  }
+  await mastraWorkspaceRegistry.bootstrap(scope);
   const name = normalizeTaskName(input.name);
   const description = normalizeDescription(input.description);
   const schedule = normalizeAutomationSchedule(input.schedule);
@@ -3598,12 +3594,9 @@ function defaultRetryable(category: AutomationErrorCategory | null, status: Auto
 
 export function workspacePathForScope(scope: AutomationScope): string {
   try {
-    if (ACTIVE_BACKEND === "mastra") {
-      const registered = mastraWorkspaceRegistry.registeredPath(scope);
-      if (!registered) throw new Error("Mastra project is not registered");
-      return registered;
-    }
-    return resolveWorkspacePath(scope.userId);
+    const registered = mastraWorkspaceRegistry.registeredPath(scope);
+    if (!registered) throw new Error("Mastra project is not registered");
+    return registered;
   } catch (error) {
     throw new AutomationTaskError("AUTOMATION_INVALID_SCOPE", (error as Error).message);
   }

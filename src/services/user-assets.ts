@@ -130,8 +130,6 @@ const MAX_BYTES: Record<AssetFormat, number> = {
   markdown: USER_ASSET_MAX_BYTES, html: USER_ASSET_MAX_BYTES, csv: USER_ASSET_MAX_BYTES,
   xlsx: USER_ASSET_MAX_BYTES, pdf: USER_ASSET_MAX_BYTES, png: USER_ASSET_MAX_BYTES,
   jpeg: USER_ASSET_MAX_BYTES, webp: USER_ASSET_MAX_BYTES, svg: USER_ASSET_MAX_BYTES,
-  // Workspace config assets (strategy/portfolio/watch yaml, jsonl state)
-  // migrated from the legacy runtime carry these text formats.
   yaml: USER_ASSET_MAX_BYTES, jsonl: USER_ASSET_MAX_BYTES,
   docx: USER_ASSET_MAX_BYTES,
 };
@@ -143,7 +141,6 @@ const MIME_BY_FORMAT: Record<AssetFormat, string[]> = {
   webp: ["image/webp"], svg: ["image/svg+xml"],
   yaml: ["text/yaml", "text/x-yaml", "application/yaml", "text/plain"],
   jsonl: ["application/x-ndjson", "application/jsonl", "text/plain"],
-  // docx mime 与附件通道/解析器（attachment-store、mineru-parse、portal 附件策略）同源。
   docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
 };
 const CANONICAL_MIME: Record<AssetFormat, string> = {
@@ -164,9 +161,8 @@ const EXTENSION_FORMAT: Record<string, AssetFormat> = {
 const SOURCES = new Set<UserAssetSource>(["upload", "conversation", "automation", "restore", "system", "skill_content", "method_content"]);
 
 /**
- * 2026-10-08 用户裁决：技能与策略内容资产不在「我的文件」中管理——技能由
- * 技能管理、策略由「我的策略」页统一负责，内容文件（skill_content /
- * method_content）默认从资产列表隐藏。两个域读内容走各自的版本引用。
+ * 技能与策略内容资产不在「我的文件」中管理：技能由技能管理、策略由「我的策略」页负责，
+ * 两者读内容走各自的版本引用，所以 skill_content / method_content 默认从资产列表隐藏。
  */
 const HIDDEN_DOMAIN_CONTENT_SOURCES: readonly UserAssetSource[] = ["skill_content", "method_content"];
 
@@ -304,19 +300,14 @@ export async function createUserAsset(input: AssetScope & {
   const idempotencyFingerprint = fingerprint("asset.create", {
     name, fileName: normalized.fileName, mimeType: normalized.mimeType, checksum: normalized.checksum, source, folderId,
   });
-  // Pre-lock fast path: a genuine replay can return without contending for the
-  // scope lock. This read is racy under concurrency, so an authoritative
-  // recheck is repeated inside the lock below before any write.
+  // 锁前快路径：真实重放无需争抢 scope 锁；这次读在并发下有竞态，写之前在锁内再权威复查一次。
   if (idempotencyKey) {
     const replayed = await resolveIdempotentCreate(scope, idempotencyKey, idempotencyFingerprint, normalized, source);
     if (replayed) return replayed;
   }
   return withResourceMutationLock(scope, scopeStorageLockKey(scope), async () => {
     if (folderId) getFolderRow(scope, folderId);
-    // Authoritative idempotency recheck inside the scope storage lock. Two
-    // concurrent createUserAsset calls with the same key serialize here: the
-    // loser finds the winner's version and replays it, so both return the same
-    // asset and quota is charged exactly once (no unique-index violation).
+    // 锁内权威复查：同 key 的并发创建在此串行化，后来者重放先到者的版本，额度只扣一次。
     if (idempotencyKey) {
       const replayed = await resolveIdempotentCreate(scope, idempotencyKey, idempotencyFingerprint, normalized, source);
       if (replayed) return replayed;
@@ -653,9 +644,7 @@ export async function getUserAsset(input: AssetScope & { assetId: string }): Pro
   return hydrate(row, scope);
 }
 
-/** T-317 monthly rollover: resolve the active asset whose current version
- * carries the exact fileName, if any. The automation runner uses this to roll
- * an update-target binding to the current monthly file without guessing. */
+/** 找当前版本 fileName 完全相同的 active 资产；automation runner 用它把更新目标滚动到当月文件。 */
 export async function findActiveAssetByFileName(input: AssetScope & { fileName: string }): Promise<UserAssetDescriptor | null> {
   const scope = normalizeScope(input);
   const fileName = input.fileName.trim();

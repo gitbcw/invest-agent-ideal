@@ -1,7 +1,6 @@
 // Partner 视图：运行与触达。
 // 数据源：GET /api/platform/partner/runtime-health
-// 现状对等：metric-list（3 项运行触达状态）+ 「不含消息正文/账号标识/管理操作」声明。
-// 增强（设计方案 §5.2）：顶部汇总卡行（可触达/推送失败/行情数据异常），口径取 items[] 现有字段。
+// 顶部汇总卡行的计数取自 items[]；不含消息正文、账号标识与管理操作。
 
 export const RUNTIME_HTML = `
 <section class="view" id="view-runtime">

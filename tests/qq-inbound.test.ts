@@ -168,6 +168,33 @@ test("非绑定者消息被忽略；重复 msg_id 幂等跳过", async () => {
   assert.equal(calls.length, 1, "重复 msg_id 幂等跳过");
 });
 
+test("单条消息处理抛错时入口仍 resolve，不把异常抛回连接", async () => {
+  await resetInboundState();
+  const { inbound, store } = await loadModules();
+  let handled = 0;
+  const agent = {
+    agentId: "test",
+    agentName: "test",
+    capabilities: [],
+    handleMessage: async () => {
+      handled += 1;
+      throw new Error("agent exploded");
+    },
+  };
+  inbound.setQqInboundAgentForTests(agent as Parameters<typeof inbound.setQqInboundAgentForTests>[0]);
+  installFakeFetch();
+  const binding = store.listQqBindings()[0];
+  const msgId = `m-err-${process.pid}-${Date.now()}`;
+
+  await assert.doesNotReject(() =>
+    inbound.handleQqInboundMessage({
+      binding,
+      event: { id: msgId, author: { id: OPENID }, content: "会失败的消息" },
+    }),
+  );
+  assert.equal(handled, 1, "消息应已进入 Agent");
+});
+
 test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
   await resetInboundState();
   const { inbound, store, runtime } = await loadModules();

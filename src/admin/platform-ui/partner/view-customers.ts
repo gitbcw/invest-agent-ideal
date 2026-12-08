@@ -1,10 +1,6 @@
 // Partner 视图：客户与助手。
 // 数据源：GET /api/platform/partner/customers + /customers/:key/operations
-// 现状对等：表格（7 列）+ limit=50 游标分页「加载更多」+ 「查看运营摘要」展开 12 项脱敏指标
-//          + 「只显示运营状态，不含投资明细」声明。
-// 增强（设计方案 §5.2）：顶部汇总卡组（健康度分布 / 初始配置分布 / 触达可达率），
-//   口径=前端在已分页拉取的 state.customers 上按 health/onboardingStatus/wechatBound&pushReachable 计数。
-//   全量拉取性能按待确认项①默认保留现状（与原实现一致，不优化）。
+// 列表 limit=50 游标分页；顶部汇总卡只在前端已拉取的客户上计数，不代表全量。
 
 export const CUSTOMERS_HTML = `
 <section class="view" id="view-customers">

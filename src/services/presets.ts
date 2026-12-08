@@ -104,6 +104,20 @@ export const PRESETS: Record<string, PresetDefinition> = {
   },
 };
 
+const REVIEW_DELIVERY_VALIDITY_MINUTES: Record<string, number> = {
+  "scheduled-daily-review": 780,
+  "scheduled-weekly-review": 2880,
+  "scheduled-monthly-review": 4320,
+};
+
+function presetDelivery(taskType: string): NonNullable<Parameters<typeof createAutomationTask>[0]["delivery"]> {
+  if (taskType === "scheduled-market-watch") return { mode: "wechat_on_condition", conditionVersion: 1 };
+  const validityMinutes = REVIEW_DELIVERY_VALIDITY_MINUTES[taskType];
+  return validityMinutes === undefined
+    ? { mode: "none" }
+    : { mode: "wechat_summary", validityMinutes };
+}
+
 /**
  * O1 default-usage-mode contract: silently apply the default preset when the
  * scope owns no typed scheduled tasks yet. Idempotent — scopes that already
@@ -172,10 +186,8 @@ export async function applyPreset(scope: AutomationScope, presetId: string): Pro
       skipped.push({ taskType: template.taskType, reason: "existing_task" });
       continue;
     }
-    // T-590 演示准备发现（2026-10-10）：taskId 全局唯一，旧格式
-    // preset_{presetId}_{taskType} 不含用户维度——第二个完成向导的用户必然
-    // 撞首个用户的预置任务而 500（镜像 fresh→demo 实证）。加 scope 维度；
-    // 旧格式存量任务仍被上方 per-template 查重按 scope+taskType 跳过。
+    // taskId 全局唯一，预置任务 ID 带 userId，不同 scope 互不冲突；
+    // 不带 userId 的存量任务仍由上方按 scope+taskType 查重跳过。
     let task;
     try {
       task = await createAutomationTask({
@@ -187,12 +199,10 @@ export async function applyPreset(scope: AutomationScope, presetId: string): Pro
         schedule: template.schedule,
         instruction: definition.defaultInstruction,
         output: { mode: "none" },
-        // market-watch pushes conditionally (NO_PUSH semantics); reviews publish
-        // through reviews.save, so their task-level delivery stays "none".
-        delivery: template.taskType === "scheduled-market-watch" ? { mode: "wechat_on_condition", conditionVersion: 1 } : { mode: "none" },
+        // market-watch pushes conditionally; review briefs are pushed on publish.
+        delivery: presetDelivery(template.taskType),
       });
     } catch (error) {
-      // 撞全局唯一（如另一 scope 残留同 ID）时按幂等跳过，不让向导整体失败。
       if (error instanceof Error && /AUTOMATION_TASK_EXISTS/.test(error.message)) {
         skipped.push({ taskType: template.taskType, reason: "task_id_conflict" });
         continue;

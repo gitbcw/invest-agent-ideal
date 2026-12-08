@@ -1,7 +1,7 @@
 // 成本统计（cost）视图。
 // Owner：时间筛选 + 双 Tab（总览/各用户）+ Token 与费用汇总 + 按实例/日期/模型表。
-// Partner：仅总览统计（费用大盘），不渲染「各用户统计」Tab 与按客户拆分明细（保护脱敏边界）。
-// 费用口径（E10）：全部读服务端聚合的 costAmount（trace 写入时按 model-pricing 注册表计价落库）；
+// Partner 的拆分明细按客户（cus_xxx）聚合、不含 instanceId，替换在服务端（routes/platform.ts）完成。
+// 费用口径：全部读服务端聚合的 costAmount（trace 写入时按 model-pricing 注册表计价落库）；
 // 当前生效费率由 usage API 的 pricing 摘要下发，本视图不含任何客户端费率表。
 
 export const COST_JS = `
@@ -96,10 +96,7 @@ function renderCostUsersView(scopedTitle,scoped){
     '<div class="cost-summary" style="margin-top:10px">'+renderAgentUsageSummary(t)+'</div>'+renderAgentUsageSource(t)+'</div>'+
     '<div class="section"><h3>当前筛选 Agent trace 按日期</h3>'+renderAgentUsageTable(scoped.agentUsage?.groups||[],'日期')+'</div>';
 }
-// Shared usage renderers (restored 2026-08-15: the eade549 codex→agent
-// rename sweep deleted these definitions while renaming the call sites,
-// leaving the cost panel broken; cost column now reads the server-side
-// trace cost instead of client-side token math).
+// Agent 用量的共享渲染函数；费用列读服务端 trace 费用，不在客户端按 token 计算。
 function renderAgentAssistantTable(rows){if(!rows.length)return '<div class="empty">暂无 Agent trace 用量</div>';return '<div style="overflow:auto"><table class="cost-table"><thead><tr><th>用户助手</th><th>用户</th><th>事件数</th><th>总 Token</th><th>输入</th><th>输出</th><th>推理</th><th>缓存读取</th><th>费用</th></tr></thead><tbody>'+rows.map((row)=>{const assistant=costInstanceById(row.bucket);const selected=row.bucket===selectedCostInstanceId?' style="background:var(--brand-soft)"':'';const label=assistant?(assistant.name||assistant.instanceId):row.bucket;const userLabel=assistant?(assistant.owner?.displayName||assistant.owner?.id||'-'):'-';return '<tr'+selected+' onclick="selectCostAssistant(\\''+esc(row.bucket||'')+'\\')" style="cursor:pointer"><td><strong>'+esc(label||'-')+'</strong><div class="mono">'+esc(row.bucket||'-')+'</div></td><td>'+esc(userLabel)+'</td><td>'+esc(fmtNumber(row.calls))+'</td><td>'+esc(fmtNumber(row.totalTokens))+'</td><td>'+esc(fmtNumber(row.inputTokens))+'</td><td>'+esc(fmtNumber(row.outputTokens))+'</td><td>'+esc(fmtNumber(row.thoughtTokens))+'</td><td>'+esc(fmtNumber(row.cachedReadTokens))+'</td><td class="tnum"><strong>'+fmtCost(row.costAmount)+'</strong></td></tr>';}).join('')+'</tbody></table></div>';}
 function renderAgentUsageSummary(totals){return [stat(fmtNumber(totals.totalTokens),'Agent 总 Token'),stat(fmtNumber(totals.inputTokens),'输入 Token'),stat(fmtNumber(totals.outputTokens),'输出 Token'),stat(fmtNumber(totals.thoughtTokens),'推理 Token'),stat(fmtNumber(totals.cachedReadTokens),'缓存读取')].join('');}
 function renderAgentUsageSource(totals){return '<div class="cost-source">'+badge('agent traces '+fmtNumber(totals.calls||0),'ok')+badge('来源 agent_traces','info')+(totals.unpricedCalls?badge('未入册模型 '+fmtNumber(totals.unpricedCalls)+' 回合（兜底费率）','warn'):'')+(totals.estimatedCalls?badge('估算回合 '+fmtNumber(totals.estimatedCalls),'warn'):'')+'</div>';}

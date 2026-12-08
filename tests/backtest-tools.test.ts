@@ -507,6 +507,21 @@ test("after the user agrees, a repeated run.start starts from the agreed draft i
   assert.deepEqual(outbound.data_policy, { mode: "allow_degraded", allow: ["approximate_limit"] });
 });
 
+test("a replay id serialized as the string \"null\" is treated as not provided", async () => {
+  const f = await fixture;
+  f.engine.mode = "clean";
+  const scope = { userId: "bt-user-null", projectId: PROJECT_ID, instanceId: "bt-instance-null", conversationId: "bt-conv-null" };
+  const context = await createContext(scope);
+  const strategy = await createStrategy(f.tools, context, "空值回放策略", "按收盘价选最高的两只等权持有");
+  const protocol = await freezeProtocol(f, context, strategy, PROTOCOL, "k-null-id", scope);
+  const started = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId, replayOfRunId: "null" }, context) as { status: string; run: { runId: string } };
+  assert.equal(started.status, "started", JSON.stringify(started));
+  const row = f.db.sqlite.prepare("SELECT replay_of_run_id AS replayOfRunId FROM backtest_runs WHERE run_id=?").get(started.run.runId) as { replayOfRunId: string | null };
+  assert.equal(row.replayOfRunId, null, "\"null\" is not stored as a replay id");
+  const second = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId, replayOfRunId: "undefined", tradingDays: 20 }, context) as { status: string; run: { runId: string } };
+  assert.equal(second.status, "started", JSON.stringify(second));
+});
+
 test("an engine outage marks the run failed — a program error, not a quant result", async () => {
   const f = await fixture;
   f.engine.mode = "crash";

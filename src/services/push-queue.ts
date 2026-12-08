@@ -41,7 +41,7 @@ export type PushSender = (job: {
   channel: PushChannel;
   backend: PushBackend;
   message: string;
-  /** 该 job 此前已成功发出的分片数；发送方应跳过这些分片（T-452）。 */
+  /** 该 job 此前已成功发出的分片数；发送方应跳过这些分片。 */
   sentChunks: number;
 }) => Promise<boolean | PushDeliveryResult>;
 
@@ -55,21 +55,15 @@ const RETRY_DELAYS_MS = [
 
 const USER_ACTIVE_DEFER_MS = 2 * 60 * 1000;
 const PUSH_PROCESSING_LEASE_MS = 2 * 60 * 1000;
-// 微信的 context_expired 等"等用户来消息"类失败可挂起为 awaiting_user；
-// QQ 官方主动消息没有这条会话窗口，不走恢复挂起。
+// 微信的 context_expired 等"等用户来消息"类失败可挂起为 awaiting_user；QQ 官方主动消息没有这条会话窗口。
 const DEFERABLE_SOURCES = new Set(["scheduler", "onboarding_commit", "automation"]);
-// automation 推送默认业务有效期：awaiting_user 只恢复"明确未过期"的微信 job
-// （resumeAwaitingWeixinDeliveries 的 gt(expiresAt, now) 谓词），无窗口会永远滞留。
+// automation 推送的默认业务有效期：awaiting_user 只恢复未过期的微信 job，无有效期会永远滞留。
 const envAutomationValidityMs = Number(process.env.AUTOMATION_PUSH_VALIDITY_MS);
 const AUTOMATION_PUSH_VALIDITY_MS = Number.isFinite(envAutomationValidityMs) && envAutomationValidityMs > 0
   ? envAutomationValidityMs
   : 24 * 60 * 60 * 1000;
 
-/**
- * automation 通知的通道（T-824，2026-11-29）：管理员可用
- * AUTOMATION_PUSH_CHANNEL=weixin-mobile 强制全部走微信；否则该 scope 有可用 QQ
- * 收件人（设置页扫码绑定，或管理员显式指定的共享收件人）时走 QQ，未绑定回落微信。
- */
+/** automation 通知的通道：AUTOMATION_PUSH_CHANNEL=weixin-mobile 强制全部走微信；否则 scope 有可用 QQ 收件人时走 QQ，未绑定回落微信。 */
 export function resolvePushChannel(
   source: string | undefined,
   explicitChannel?: PushChannel,
@@ -158,8 +152,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
   let expired = 0;
 
   for (const job of due) {
-    // A job can be observed by the immediate enqueue drain and the interval worker at once.
-    // Only the worker that successfully acquires this lease may call the external channel.
+    // 入队即时 drain 与定时 worker 可能同时看到同一 job，只有拿到租约的一方调用外部通道。
     const claimed = await claimDuePushJob(job.id, now);
     if (!claimed) continue;
 
@@ -226,7 +219,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
       }
       if (job.channel === "weixin-mobile" && isWaitingExternal(result.reason) && DEFERABLE_SOURCES.has(job.source)) {
         await markAwaitingUser(job.id, attempts, result.errorMessage || result.reason, result.sentChunks ?? job.sentChunks ?? 0);
-        // T-584 送达兜底：复盘成果挂起（微信窗口关闭）即登记 Portal 待处理
+        // 送达兜底：复盘成果挂起（微信窗口关闭）即登记 Portal 待处理
         // 落点；resume 补发成功后由 syncAutomationDelivery 自动收口。登记失败
         // 只告警，不影响投递流程。
         if (job.messageKind === "automation_summary" && job.originRunId) {
@@ -412,12 +405,11 @@ async function syncAutomationDelivery(
   } catch (error) {
     logger.warn(`automation delivery status sync failed run=${job.originRunId}: ${(error as Error).message}`);
   }
-  // W7/R1：投递终态同点落 Agent Space 分层事实（delivery outcome 绑定
-  // push_jobs.origin_run_id 与真实 job 终态，服务层校验）。中间态 pending
-  // （重试中）不记；采证失败仅告警，不影响投递流程。
+  // 投递终态同点落 Agent Space 分层事实（delivery outcome 绑定 push_jobs.origin_run_id
+  // 与真实 job 终态，服务层校验）；重试中的中间态不记，采证失败仅告警。
   if (status !== "sent" && status !== "failed") return;
   if (status === "sent") {
-    // T-584：awaiting 期间登记的送达兜底事项在补发送达后自动收口。
+    // awaiting 期间登记的送达兜底事项在补发送达后自动收口。
     try {
       resolveDeliveryFallbackAttentionByRun(
         { userId: job.userId, projectId: job.projectId, instanceId: job.instanceId },

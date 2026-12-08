@@ -277,13 +277,15 @@ const engine = new CompositeIndicatorEngine();
     thresholds: {},
     user_acknowledged: false,
   };
-  const r = engine.evaluate(cfg, { inputs: { a: true } });
-  assert(r.triggered === true, `triggered 应仍为 true`);
-  assert(
-    r.notes.some((n) => n.includes("告知协议")),
-    `应有告知协议 note,实际 notes: ${JSON.stringify(r.notes)}`,
-  );
-  console.log(`[OK] experimental 未签告知协议:notes=${JSON.stringify(r.notes)}`);
+  let rejected = null;
+  try {
+    engine.evaluate(cfg, { inputs: { a: true } });
+  } catch (err) {
+    rejected = err;
+  }
+  assert(rejected, `experimental 未签告知协议应拒绝求值`);
+  assert(String(rejected.message).includes("acknowledgement gate rejected"), `拒绝原因: ${rejected.message}`);
+  console.log(`[OK] experimental 未签告知协议:拒绝求值 (${rejected.message})`);
 }
 
 console.log("\n✅ L3a 规则树引擎冒烟测试通过");

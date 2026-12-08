@@ -88,7 +88,7 @@ export async function runAutomationSchedulerTick(now = new Date(), dependencies:
           `automation scheduler queue-expired task=${task.taskId} revision=${task.currentRevisionId} expired=${expired.expired} run=${expired.run.runId} status=${expired.run.status} queue_delay_ms=${dispatchQueueDelayMs} active=${runningAutomationTasks.size} rss_bytes=${rssBytes()}`,
         );
         if (expired.expired) {
-          // T-479：队列延迟终态化后的失败首条通知决策（幂等，manual 无关此路径）。
+          // 队列延迟终态化后的失败通知决策（幂等）。
           await notifyAutomationRunTerminalQuietly({
             scope: { userId: task.userId, instanceId: task.instanceId, projectId: task.projectId },
             taskId: task.taskId,

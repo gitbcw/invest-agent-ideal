@@ -3,8 +3,7 @@
 import { beijingDateKey } from "./market-calendar.js";
 
 /**
- * SQL：把 created_at（UTC ISO 串）归到北京日历日的表达式。
- * SQLite 无时区库，固定 +8 小时；GROUP BY / 区间过滤都应使用它而不是 substr(created_at,1,10)。
+ * SQL：把 created_at（UTC ISO 串）归到北京日历日的表达式。SQLite 无时区库，固定 +8 小时。
  */
 export const CREATED_AT_BEIJING_DAY_SQL = "substr(datetime(substr(created_at, 1, 19), '+8 hours'), 1, 10)";
 
