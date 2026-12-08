@@ -9,7 +9,7 @@ import { ToolCallTimeline } from "./ToolCallTimeline";
 import { useTypewriter } from "./useTypewriter";
 import { useWaitingHint } from "./useElapsedTime";
 import { fetchAttachment } from "./api";
-import { base64ToBytes, formatBytes, formatExpiry, sha256Hex, svgToDataUrl, svgToPngBytes, triggerBrowserDownload } from "./media-helpers";
+import { base64ToBytes, extensionLabel, formatBytes, formatExpiry, sha256Hex, svgToDataUrl, svgToPngBytes, triggerBrowserDownload } from "./media-helpers";
 import type { ArtifactCardView, AttachmentView, ChatMessageView, InlineSvgVisual, WorkStepView } from "./types";
 import type { AttachmentGetResult } from "@/lib/protocol";
 import { toolDisplayName } from "./tool-display";
@@ -681,11 +681,6 @@ function AttachmentCard({
       </span>
     </button>
   );
-}
-
-function extensionLabel(fileName: string) {
-  const ext = fileName.split(".").pop()?.slice(0, 4).toUpperCase();
-  return ext || "FILE";
 }
 
 function WaitingBlock({ label, seconds, liveSteps }: { label: string; seconds: number; liveSteps?: WorkStepView[] }) {

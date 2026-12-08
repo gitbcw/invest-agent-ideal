@@ -10,7 +10,7 @@ import {
   type ArtifactPayload
 } from "./api";
 import { MarkdownLite } from "./MarkdownLite";
-import { sha256Hex } from "./media-helpers";
+import { formatBytes, sha256Hex } from "./media-helpers";
 import type { ArtifactCardView } from "./types";
 import { WorkbookPreviewBody } from "@/components/file-panel/WorkbookPreview";
 
@@ -652,12 +652,5 @@ function isDownloadableMime(mimeType: string): boolean {
   if (lowered === "text/html" || lowered === "application/xhtml+xml") return false;
   if (lowered === "application/javascript" || lowered === "text/javascript") return false;
   return true;
-}
-
-function formatBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0B";
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)}KB`;
-  return `${bytes}B`;
 }
 

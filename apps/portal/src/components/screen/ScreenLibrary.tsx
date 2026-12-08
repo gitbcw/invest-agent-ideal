@@ -9,6 +9,8 @@ import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { fetchAutomations, fetchAutomationRuns, runAutomationNow } from "@/components/automation/api";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { formatLocalMinute } from "@/lib/format";
+import { withTimeout } from "@/lib/with-timeout";
 import { semanticContextChatUrl } from "@/lib/semantic-context";
 
 import { ScreenSchemeForm } from "@/components/screen/ScreenSchemeForm";
@@ -16,24 +18,7 @@ import { readScreenParams, SCREEN_SCOPE_LABEL, SCREEN_TASK_NAME_PREFIX } from "@
 import { sheetToScreenTable, splitScreenTable, type ScreenCandidate as Candidate, type ScreenTable as Table } from "@/lib/screen-table";
 import type { WorkbookPreviewData } from "@/lib/workbook-preview";
 
-const REQUEST_TIMEOUT_MS = 15_000;
 const RUN_LABEL: Record<string, string> = { running: "选股中", succeeded: "已完成", failed: "失败", skipped: "已跳过", cancelled: "已取消" };
-
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error("请求超时")), REQUEST_TIMEOUT_MS);
-    promise.then(
-      (value) => { window.clearTimeout(timer); resolve(value); },
-      (cause) => { window.clearTimeout(timer); reject(cause); },
-    );
-  });
-}
-
-function formatTime(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
-}
 
 function scheduleLabel(task: AutomationTask): string {
   const schedule = task.revision.schedule;
@@ -89,7 +74,7 @@ export function ScreenLibrary() {
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate">{task.revision.name}</span>
-            <span className="block truncate text-[11px] text-[#8a918d]">{scheduleLabel(task)}{latest?.finishedAt ? ` · 上次 ${formatTime(latest.finishedAt)}` : ""}</span>
+            <span className="block truncate text-[11px] text-[#8a918d]">{scheduleLabel(task)}{latest?.finishedAt ? ` · 上次 ${formatLocalMinute(latest.finishedAt)}` : ""}</span>
           </span>
           {latest ? <span className={`shrink-0 text-[11px] ${toneOf(latest.status)}`}>{RUN_LABEL[latest.status] ?? latest.status}</span> : null}
         </button>
@@ -234,7 +219,7 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
     const objectLabel = candidate.name ? `${candidate.name}${candidate.code ? `（${candidate.code}）` : ""}` : candidate.code;
     const lines = [
       `请结合选股方案「${task.revision.name}」的这次候选结果，分析${objectLabel}。`,
-      published?.finishedAt ? `结果时间：${formatTime(published.finishedAt)}。` : "",
+      published?.finishedAt ? `结果时间：${formatLocalMinute(published.finishedAt)}。` : "",
       `收盘价：${candidate.price || "—"}，涨跌幅：${changeText(candidate.change)}。`,
       `命中规则：${candidate.rules || "—"}。`,
     ];
@@ -249,7 +234,7 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
       <header className="flex flex-wrap items-center gap-3 border-b border-[#dce0dc] px-4 py-3 sm:px-6">
         <div className="min-w-0 w-full flex-none sm:w-auto sm:flex-1">
           <h1 className="truncate text-base font-semibold">{task.revision.name}</h1>
-          <p className="truncate text-xs text-[#6f7c73]">{task.status === "active" ? `自动运行 · ${scheduleLabel(task)}` : "手动运行"}{published ? ` · 候选表 ${formatTime(published.finishedAt)}` : ""}</p>
+          <p className="truncate text-xs text-[#6f7c73]">{task.status === "active" ? `自动运行 · ${scheduleLabel(task)}` : "手动运行"}{published ? ` · 候选表 ${formatLocalMinute(published.finishedAt)}` : ""}</p>
         </div>
         <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={onEdit}><Pencil size={14} aria-hidden="true" />编辑</button>
         <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => void load()} disabled={loading}>刷新</button>
@@ -284,7 +269,7 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
                       <h2 id="screen-candidates-title" className="text-base font-semibold text-[#303632]">本次候选 <span className="ml-1 text-xl tabular-nums">{candidates.length}</span><span className="ml-1 text-sm font-normal text-[#6f7c73]">只</span></h2>
                       <p className="mt-1 text-sm text-[#6f7c73]">逐只看懂为什么入选，以及接下来等什么</p>
                     </div>
-                    <p className="text-xs text-[#8a938c]">结果时间 {formatTime(published.finishedAt) || "—"}</p>
+                    <p className="text-xs text-[#8a938c]">结果时间 {formatLocalMinute(published.finishedAt) || "—"}</p>
                   </div>
                   <CandidateList candidates={candidates} showJudgment={showJudgment} onAsk={askCandidate} />
                 </section>
@@ -335,7 +320,7 @@ function SchemeDetail({ task, onChanged, onEdit }: { task: AutomationTask; onCha
               <ul className="mt-2 divide-y divide-[#edf0ed] text-xs">
                 {runs.slice(0, 6).map((run) => (
                   <li key={run.runId} className="flex items-center gap-2 py-2.5">
-                    <span className="w-14 shrink-0 whitespace-nowrap text-[#8a938c]">{formatTime(run.finishedAt ?? run.startedAt ?? run.claimedAt)}</span>
+                    <span className="w-14 shrink-0 whitespace-nowrap text-[#8a938c]">{formatLocalMinute(run.finishedAt ?? run.startedAt ?? run.claimedAt)}</span>
                     <span className={`shrink-0 ${toneOf(run.status)}`}>{RUN_LABEL[run.status] ?? run.status}</span>
                     <span className="min-w-0 flex-1 truncate text-[#6f7c73]">{run.resultSummary || run.errorMessage || (run.outputAssetId ? "已产出候选表" : "")}</span>
                   </li>

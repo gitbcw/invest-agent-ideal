@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isXlsxFile } from "@/lib/xlsx";
+import { extensionLabel, formatBytes } from "./media-helpers";
 import type { ArtifactCardView } from "./types";
 
 interface ArtifactCardProps {
@@ -52,14 +53,3 @@ export function ArtifactCard({ artifact, onOpen, onSave }: ArtifactCardProps) {
   </div>;
 }
 
-function extensionLabel(fileName: string) {
-  const ext = fileName.split(".").pop()?.slice(0, 4).toUpperCase();
-  return ext || "FILE";
-}
-
-function formatBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0B";
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)}KB`;
-  return `${bytes}B`;
-}

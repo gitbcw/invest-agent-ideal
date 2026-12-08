@@ -10,6 +10,7 @@ import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { activateAutomation, pauseAutomation, runAutomationNow } from "@/components/automation/api";
 import { buildSampleStore } from "@/components/review/method/sample";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { withTimeout } from "@/lib/with-timeout";
 import {
   REVIEW_FREQUENCY_LABEL, STATUS_NULL_LABEL, deriveLayout, entityLabel, formatNumber, headlineMetric, metricCards,
   childTitles, numericColumns, SERIES_COLORS, statusColor, tableTitle,
@@ -20,7 +21,6 @@ const MethodTrendChart = dynamic(() => import("./MethodCharts").then((module) =>
 const MethodRankChart = dynamic(() => import("./MethodCharts").then((module) => module.MethodRankChart), { ssr: false, loading: () => <ChartLoading /> });
 const MethodHeatmapChart = dynamic(() => import("./MethodCharts").then((module) => module.MethodHeatmapChart), { ssr: false, loading: () => <ChartLoading /> });
 
-const REQUEST_TIMEOUT_MS = 15_000;
 const CHART_TYPES = ["trend", "rank", "heatmap"] as const;
 type ChartType = (typeof CHART_TYPES)[number];
 const CHART_LABEL: Record<ChartType, string> = { trend: "趋势", rank: "排行", heatmap: "热度" };
@@ -43,13 +43,6 @@ function readPrefs(methodId: string): DisplayPrefs {
 
 function writePrefs(methodId: string, prefs: DisplayPrefs): void {
   try { window.localStorage.setItem(`review.prefs.v1.${methodId}`, JSON.stringify(prefs)); } catch { /* 存储不可用时本次会话内仍生效 */ }
-}
-
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error("请求超时")), REQUEST_TIMEOUT_MS);
-    promise.then((value) => { window.clearTimeout(timer); resolve(value); }, (cause) => { window.clearTimeout(timer); reject(cause); });
-  });
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {

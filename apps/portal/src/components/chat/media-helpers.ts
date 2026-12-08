@@ -115,6 +115,12 @@ export function formatBytes(bytes: number): string {
   return `${bytes}B`;
 }
 
+/** Badge text for a file: its extension upper-cased and cut to 4 characters, or FILE. */
+export function extensionLabel(fileName: string) {
+  const ext = fileName.split(".").pop()?.slice(0, 4).toUpperCase();
+  return ext || "FILE";
+}
+
 /**
  * Formats an ISO timestamp as a friendly local date+time for display on
  * attachment cards ("保留至 2026-08-01 10:00"). Returns an empty string for

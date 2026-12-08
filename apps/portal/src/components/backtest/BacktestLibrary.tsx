@@ -9,6 +9,8 @@ import type { BacktestRunListItem } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { ACTIVE_CONVERSATION_STORAGE_KEY, conversationNavigationUrl } from "@/components/chat/conversation-navigation";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { formatLocalMinute } from "@/lib/format";
+import { withTimeout } from "@/lib/with-timeout";
 
 // 图表报告走动态加载：ECharts 与报告组件不进页面首屏包（与聊天右栏同一分包）。
 const BacktestReport = dynamic(
@@ -16,7 +18,6 @@ const BacktestReport = dynamic(
   { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-[#8e8ea0]">正在加载回测报告…</div> },
 );
 
-const REQUEST_TIMEOUT_MS = 15_000;
 const START_PROMPT = "用我的主策略最新版本做一次近一年的回测；数据只能近似时先把影响讲清楚，经我同意再跑。";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -25,27 +26,11 @@ const STATUS_LABEL: Record<string, string> = {
 };
 const RESULT_STATUSES = new Set(["succeeded", "degraded"]);
 
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error("回测记录请求超时")), REQUEST_TIMEOUT_MS);
-    promise.then(
-      (value) => { window.clearTimeout(timer); resolve(value); },
-      (cause) => { window.clearTimeout(timer); reject(cause); },
-    );
-  });
-}
-
 async function fetchRuns(): Promise<BacktestRunListItem[]> {
   const response = await fetch("/api/backtest-runs", { credentials: "same-origin" });
   const body = (await response.json().catch(() => null)) as { ok?: boolean; data?: { items?: BacktestRunListItem[] }; error?: { message?: string } } | null;
   if (!body?.ok) throw new Error(body?.error?.message || "回测记录加载失败");
   return body.data?.items ?? [];
-}
-
-function formatTime(value: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
 }
 
 function windowLabel(run: BacktestRunListItem): string {
@@ -75,7 +60,7 @@ export function BacktestLibrary() {
     setLoading(true);
     setError(null);
     try {
-      setRuns(await withTimeout(fetchRuns()));
+      setRuns(await withTimeout(fetchRuns(), "回测记录"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "回测记录加载失败");
     } finally {
@@ -156,7 +141,7 @@ export function BacktestLibrary() {
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-base font-semibold">{selected.strategyName}</h1>
                 <p className="truncate text-xs text-[#6f7c73]">
-                  {windowLabel(selected)} · {STATUS_LABEL[selected.status] ?? selected.status} · {formatTime(selected.finishedAt ?? selected.startedAt ?? selected.createdAt)}
+                  {windowLabel(selected)} · {STATUS_LABEL[selected.status] ?? selected.status} · {formatLocalMinute(selected.finishedAt ?? selected.startedAt ?? selected.createdAt)}
                 </p>
               </div>
               <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => void load()} disabled={loading}>刷新</button>

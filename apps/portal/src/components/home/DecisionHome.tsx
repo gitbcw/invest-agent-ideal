@@ -11,6 +11,7 @@ import { fetchConversations } from "@/components/chat/api";
 import { ACTIVE_CONVERSATION_STORAGE_KEY, conversationNavigationUrl } from "@/components/chat/conversation-navigation";
 import type { ConversationListItem } from "@/components/chat/types";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { withTimeout } from "@/lib/with-timeout";
 
 interface AttentionItem {
   itemId: string;
@@ -55,19 +56,6 @@ function formatRelative(iso: string): string {
   return new Date(then).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 }
 
-// 首页是落地页：某个接口迟迟不回时按「暂时无法获取」降级，不一直转圈。
-const HOME_REQUEST_TIMEOUT_MS = 15_000;
-
-function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(`${label}请求超时`)), HOME_REQUEST_TIMEOUT_MS);
-    promise.then(
-      (value) => { window.clearTimeout(timer); resolve(value); },
-      (cause) => { window.clearTimeout(timer); reject(cause); },
-    );
-  });
-}
-
 const RUN_LABEL: Record<AutomationTaskRun["status"], string> = {
   running: "运行中", succeeded: "成功", failed: "失败", skipped: "跳过", cancelled: "已取消",
 };
@@ -84,6 +72,7 @@ export function DecisionHome({ username }: { username: string }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   const [question, setQuestion] = useState("");
 
+  // 首页是落地页：某个接口迟迟不回时按「暂时无法获取」降级，不一直转圈。
   const load = useCallback(async () => {
     const mark = (key: keyof typeof loaded, ok: boolean) => {
       setLoaded((current) => ({ ...current, [key]: true }));

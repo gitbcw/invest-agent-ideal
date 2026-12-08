@@ -8,6 +8,7 @@ import type { AttachmentView } from "./types";
 import type { ConversationContextRef } from "@/lib/protocol";
 import { CONTEXT_KIND_LABEL } from "@/lib/semantic-context";
 import { DOCUMENT_MIME, IMAGE_MIME, canonicalAttachmentMime, isCsvFile } from "@/lib/attachment-policy";
+import { extensionLabel, formatBytes } from "./media-helpers";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
@@ -452,13 +453,3 @@ function AttachmentChip({ attachment, onRemove }: { attachment: AttachmentView; 
   );
 }
 
-function extensionLabel(fileName: string) {
-  const ext = fileName.split(".").pop()?.slice(0, 4).toUpperCase();
-  return ext || "FILE";
-}
-
-function formatBytes(bytes: number) {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)}KB`;
-  return `${bytes}B`;
-}

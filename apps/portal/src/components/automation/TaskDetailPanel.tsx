@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatIsoMinute } from "@/lib/format";
 import { AlertTriangle, Boxes, ListChecks, Target } from "lucide-react";
 
 /**
@@ -32,11 +33,6 @@ const USER_STATUS_LABELS: Record<string, string> = {
   validation_failed: "结果校验未通过",
   timeout: "执行超时",
 };
-
-function formatTime(value: string | null): string {
-  if (!value) return "—";
-  return value.replace("T", " ").slice(0, 16);
-}
 
 export function TaskDetailPanel({ taskId }: { taskId: string }) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
@@ -111,7 +107,7 @@ export function TaskDetailPanel({ taskId }: { taskId: string }) {
                   <span className={run.status === "succeeded" ? "font-medium text-emerald-700" : run.status === "failed" ? "font-medium text-red-700" : "font-medium text-[#303632]"}>
                     {run.status === "succeeded" ? "执行成功" : run.status === "failed" ? "执行失败" : run.status}
                   </span>
-                  <span className="shrink-0 text-[11px] text-[#7a827c]">{formatTime(run.finishedAt || run.startedAt)}</span>
+                  <span className="shrink-0 text-[11px] text-[#7a827c]">{formatIsoMinute(run.finishedAt || run.startedAt)}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[#7a827c]">
                   <span>产物：{run.artifacts.length > 0 ? run.artifacts.join("、") : run.status === "succeeded" ? "本条无产物登记" : "无"}</span>
@@ -133,7 +129,7 @@ export function TaskDetailPanel({ taskId }: { taskId: string }) {
             {detail.attention.map((item) => (
               <li key={item.itemId} className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs">
                 <p className="font-medium text-amber-900">{item.impactSummary}</p>
-                <p className="mt-0.5 text-[11px] text-amber-800">{USER_STATUS_LABELS[item.systemStatus] || "需要关注"} · {formatTime(item.lastFailedAt)}</p>
+                <p className="mt-0.5 text-[11px] text-amber-800">{USER_STATUS_LABELS[item.systemStatus] || "需要关注"} · {formatIsoMinute(item.lastFailedAt)}</p>
                 <div className="mt-1.5 flex gap-1.5">
                   <a className="rounded border border-amber-300 px-2 py-0.5 text-[11px] text-amber-900 hover:bg-amber-100" href="/attention">前往待处理</a>
                 </div>
