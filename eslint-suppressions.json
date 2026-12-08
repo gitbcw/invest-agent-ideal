@@ -129,9 +129,14 @@
       "count": 1
     }
   },
-  "src/mcp/service-tools-core.ts": {
+  "src/mcp/service-tools/holdings.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
+    }
+  },
+  "src/mcp/service-tools/watch-rules.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/portal/connector.ts": {

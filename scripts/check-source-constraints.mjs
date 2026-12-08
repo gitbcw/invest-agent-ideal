@@ -16,7 +16,7 @@
  * 运行：node --import tsx scripts/check-source-constraints.mjs
  */
 
-import { readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -104,7 +104,9 @@ const coreSource = read(CORE_FILE);
 const { ALL_SERVICE_TOOL_SPECS } = await import("../src/mastra/tools/tool-specs.ts");
 const specIds = new Set(ALL_SERVICE_TOOL_SPECS.map((spec) => spec.id));
 
-// 只取 dispatchServiceTool 函数体：文件内其他 switch 的字面量不属于工具分派。
+// 工具分派分两层：dispatchServiceTool 按工具名前缀转到族文件，族文件里的 dispatch<族名>
+// 再按完整工具名分派。两层的 case 字面量都要在 ALL_SERVICE_TOOL_SPECS 里。
+const FAMILY_DIR = "src/mcp/service-tools";
 const dispatchStart = coreSource.search(/^(?:async )?function dispatchServiceTool\b/m);
 if (dispatchStart === -1) {
   report(CORE_FILE, 1, "S1: 找不到 dispatchServiceTool，检查脚本需要同步更新");
@@ -114,12 +116,34 @@ if (dispatchStart === -1) {
   const baseLine = coreSource.slice(0, dispatchStart).split("\n").length - 1;
   const caseLabel = /^[ \t]*case\s+"([^"]+)":/gm;
   const dispatched = new Set();
+  const familyPrefixes = new Set();
   let match;
   while ((match = caseLabel.exec(body)) !== null) {
+    if (!match[1].includes(".")) { familyPrefixes.add(match[1]); continue; }
     dispatched.add(match[1]);
     if (specIds.has(match[1])) continue;
     const line = baseLine + body.slice(0, match.index).split("\n").length;
     report(CORE_FILE, line, `S1: dispatch 分派的工具 "${match[1]}" 不在 ALL_SERVICE_TOOL_SPECS 里`);
+  }
+  // 族文件：只取 4 空格缩进的顶层 case（族分派函数的 switch），函数内其他 switch 的字面量不属于工具分派。
+  for (const name of readdirSync(FAMILY_DIR).filter((file) => file.endsWith(".ts")).sort()) {
+    const file = `${FAMILY_DIR}/${name}`;
+    const source = read(file);
+    const fnStart = source.search(/^(?:export )?async function dispatch[A-Z]\w*\(/m);
+    // 没有分派函数的是横切模块（context、confirmation、common 等），不在检查范围。
+    if (fnStart === -1) continue;
+    const familyCase = /^ {4}case\s+"([^"]+)":/gm;
+    while ((match = familyCase.exec(source)) !== null) {
+      dispatched.add(match[1]);
+      if (specIds.has(match[1])) continue;
+      report(file, source.slice(0, match.index).split("\n").length, `S1: dispatch 分派的工具 "${match[1]}" 不在 ALL_SERVICE_TOOL_SPECS 里`);
+    }
+  }
+  // 入口按前缀转发：每个已注册工具的前缀都必须能在入口找到对应的族。
+  for (const id of specIds) {
+    const prefix = id.split(".")[0];
+    if (familyPrefixes.has(prefix)) continue;
+    report(CORE_FILE, baseLine + 1, `S1: 入口没有转发前缀 "${prefix}"（工具 ${id} 会报 Unknown service tool）`);
   }
 
   // ─── S2：spec 反向必须可分派 ──────────────────────────────────────

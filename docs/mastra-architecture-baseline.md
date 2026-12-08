@@ -41,7 +41,7 @@
 channels/   微信桥、Portal connector
 runtime/    中性应用层：agent 入口、prompt 构建、scheduled-tasks、trace、protocol
 mastra/     内核层：agent-factory、model-gateway、run-turn、tools registry、workspace-registry
-mcp/        工具注册层：service-tools-core(44) + scope 分类 + 外部 MCP 装配
+mcp/        工具注册层：service-tools-core（入口）+ service-tools/（按工具族分模块）+ scope 分类 + 外部 MCP 装配
 services/   业务逻辑（58 文件）
 lib/        数据后端：mastra 投影为唯一运行时后端（data-backend.ts）
 db/         schema + drizzle
