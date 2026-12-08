@@ -25,7 +25,8 @@ function violatingFiles(pattern: RegExp): string[] {
 test("attention_items 只由 attention-items 服务与 db 迁移写入", () => {
   const writers = violatingFiles(/\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+attention_items\b|\b(?:insert|update|delete)\(attentionItems\b/i);
   assert.deepEqual(
-    writers.filter((file) => !["src/services/attention-items.ts", "src/db/index.ts"].includes(file)).sort(),
+    // db 迁移分散在 src/db 下的各模块里（建表在 migrations/attention.ts）
+    writers.filter((file) => file !== "src/services/attention-items.ts" && !file.startsWith("src/db/")).sort(),
     [],
     "新增写入点时同步更新 services/attention-items.ts 的归属与 src/db/schema.ts 的说明",
   );

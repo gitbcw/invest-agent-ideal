@@ -89,11 +89,6 @@
       "count": 4
     }
   },
-  "src/db/index.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "src/lib/mastra-portfolio-backend.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -414,6 +409,16 @@
   "apps/portal/src/components/automation/workspace/TaskListView.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 3
+    }
+  },
+  "src/db/connection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/db/schema-utils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   }
 }
