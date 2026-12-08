@@ -28,8 +28,6 @@ const REGISTERED_TOOLS = [
   "preferences.apply", "watch_rules.create",
   "watch_rules.update", "watch_rules.delete",
   "confirmations.request", "artifacts.publish", "spreadsheet.create", "spreadsheet.transform",
-  "onboarding.confirm_portfolio",
-  "onboarding.draft.get", "onboarding.draft.upsert_step", "onboarding.draft.request_confirmation",
   "skill.create",
   "skill.list", "skill.install", "skill.set_enabled", "skill.uninstall", "skill.edit",
   "strategy.list", "strategy.create", "strategy.read", "strategy.edit", "strategy.set_primary",

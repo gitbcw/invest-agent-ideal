@@ -18,7 +18,6 @@ import {
   channelIdentityInstances,
   agentTraces,
   conversationMessages,
-  onboardingDrafts,
   platformUsers,
   pushJobs,
   sandboxAuditLogs,
@@ -734,7 +733,6 @@ async function resetDefaultTestInstance(project: AiProjectRuntimeContext) {
     "alert_rules",
     "sandbox_audit_logs",
     "pending_sandbox_confirmations",
-    "onboarding_drafts",
     "conversation_tasks",
     "push_jobs",
     "scheduled_task_runs",
@@ -1039,13 +1037,8 @@ function partnerCustomerLabel(customerKey: string) {
 }
 
 function partnerOnboardingStatus(input: {
-  draftStatus?: string;
   files: Record<string, boolean>;
 }): PartnerOnboardingStatus {
-  if (input.draftStatus === "failed" || input.draftStatus === "exception") return "exception";
-  if (input.draftStatus === "queued" || input.draftStatus === "committing") return "committing";
-  if (input.draftStatus === "completed") return "completed";
-  if (input.draftStatus === "collecting" || input.draftStatus === "confirmed") return "drafting";
   if (Object.values(input.files).every(Boolean)) return "completed";
   if (Object.values(input.files).some(Boolean)) return "drafting";
   return "not_started";
@@ -1114,12 +1107,7 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
   // for JS filtering. Only the row sets that need per-row logic keep fetching:
   // today/7d traces (response elapsed series, success gate, repeat-confirmation
   // detection) stay narrow-columned.
-  const [draftRows, traceAgg, traceDetailRows, messageAgg, pushAgg, latestPush, reviewRows, ruleRows, bindingRows, delivery, weixinState] = await Promise.all([
-    db.select({ status: onboardingDrafts.status, updatedAt: onboardingDrafts.updatedAt })
-      .from(onboardingDrafts)
-      .where(eq(onboardingDrafts.instanceId, project.instanceId))
-      .orderBy(desc(onboardingDrafts.updatedAt))
-      .limit(1),
+  const [ traceAgg, traceDetailRows, messageAgg, pushAgg, latestPush, reviewRows, ruleRows, bindingRows, delivery, weixinState] = await Promise.all([
     sqlite.prepare(`
       SELECT
         COUNT(*) AS traceCount30d,
@@ -1186,14 +1174,13 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
     Promise.resolve(projectWeixinManager(project).getState()).catch(() => null),
   ]);
 
-  const draftStatus = draftRows[0]?.status;
   const onboardingStatus = mastraOnboardingStatus === "completed"
     ? "completed"
     : mastraOnboardingStatus === "queued" || mastraOnboardingStatus === "committing"
       ? "committing"
       : mastraOnboardingStatus === "collecting" || mastraOnboardingStatus === "confirmed"
         ? "drafting"
-        : partnerOnboardingStatus({ draftStatus, files });
+        : partnerOnboardingStatus({ files });
   const traceToday = traceDetailRows.filter((row) => row.createdAt >= todayStart);
   const trace7d = traceDetailRows;
   const traceCount7d = Number(traceAgg.traceCount7d || 0);

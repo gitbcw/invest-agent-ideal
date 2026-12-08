@@ -71,10 +71,6 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   // confirmations.request 绑定确认，delete 批量 ≤20。
   "watch_rules.update",
   "watch_rules.delete",
-  "onboarding.confirm_portfolio",
-  "onboarding.draft.get",
-  "onboarding.draft.upsert_step",
-  "onboarding.draft.request_confirmation",
   // 交互会话内可提出/修订纠错候选；approve 永不暴露。
   // 交互会话内按用户确认的内容创建私有 Skill 草案（批准权在 Portal）。
   "skill.create",

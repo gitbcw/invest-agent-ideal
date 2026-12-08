@@ -335,8 +335,6 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
           })
           .filter((item): item is { name: string; code: string } => item !== null);
         if (holdings.length > 0) {
-          const { upsertOnboardingDraftStep } = await import("./services/onboarding-drafts.js");
-          await upsertOnboardingDraftStep({ ...scope, conversationId: `wizard:${userId}` }, { step: "portfolio", payload: { holdings } });
           portfolioDraft = { parsed: holdings.length };
         }
       }

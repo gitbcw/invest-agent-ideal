@@ -36,7 +36,6 @@
 | `conversation_turn_active` | 当前会话 active turn 标记(跨进程) | MCP `artifacts.publish`/`reviews.save` 在另一进程触发时需要据此绑定 turnId |
 | `sandbox_audit_logs` | 沙箱令牌调用审计 | 合规/安全审计 |
 | `pending_sandbox_confirmations` | 待确认的沙箱操作 | 跨进程状态(微信消息 ↔ 沙箱执行) |
-| `onboarding_drafts` | Onboarding 草稿、确认版本与异步提交快照 | 草稿期不能写 Workspace；需要跨会话确认绑定、后台提交领取、失败恢复和通知去重 |
 | `push_jobs` | 微信推送队列、会话失效后的等待重试内容 | 系统调度器职责；`message_kind`、`expires_at`、`origin_task_key`、受控 `retry_policy` 与 `terminal_reason` 是服务层权威状态；`awaiting_user` 在用户重新发起微信会话后自动重入队，不提供手动补发 |
 | `attention_items` | 用户可见的失败、恢复与交付提醒投影 | 服务层从自动化运行和投递事实生成；`attention_bucket` 等字段只负责处置语义与展示计数，不取代原始 run、push 或审计记录 |
 | `weixin_delivery_attempts` | 微信投递尝试、会话活性和手动探测证据 | 需要跨进程保留“距最近入站多久仍可投递”的可审计样本 |

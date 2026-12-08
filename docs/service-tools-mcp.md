@@ -38,7 +38,6 @@ Codex ACP receives an explicit MCP child-process environment. The wiring must ca
 - Add named tools that wrap service-owned functions or backends.
 - Read tools may run directly.
 - Before asking the user to confirm a durable write, call `confirmations.request` with the exact operation and payload.
-- `confirmations.request` pre-validates onboarding drafts, so an invalid style or portfolio payload is rejected before the user is asked to confirm it.
 - After a later user turn explicitly confirms that draft, call the write tool with its `confirmationId` and `confirmedByUser: true`.
 - The service binds confirmations to user, project, instance, conversation, operation, and payload; confirmations expire and can be consumed only once.
 - A confirmation is consumed only after the durable write succeeds. Failed validation or state progression remains auditable and leaves the confirmation pending instead of forcing the user to confirm the same draft again.
@@ -47,7 +46,7 @@ Codex ACP receives an explicit MCP child-process environment. The wiring must ca
 - Holding removal and watchlist transition are exposed only as part of the revision-bound `portfolio.apply_changes` transaction. Other deletion, disabling, active push, and forced scheduler triggers are not exposed in the first write batch.
 - When a required MCP capability is unavailable, the Agent reports the capability or data gap. It must not discover or call hidden HTTP routes, tokens, ports, or local files as a fallback.
 - MCP and HTTP adapters reuse the same deterministic service functions; neither adapter owns independent product semantics.
-- Core workspace mutations use a cross-process resource lock shared by MCP child processes, the onboarding worker, compatibility HTTP adapters, and Platform admin write routes. The lock covers confirmation/revision validation through durable write and audit, while unrelated resources and read-only research remain concurrent. Portfolio, watchlist, and stock-plan writes currently share one `portfolio` resource because they are stored together in the same portfolio state.
+- Core workspace mutations use a cross-process resource lock shared by MCP child processes, and Platform admin write routes. The lock covers confirmation/revision validation through durable write and audit, while unrelated resources and read-only research remain concurrent. Portfolio, watchlist, and stock-plan writes currently share one `portfolio` resource because they are stored together in the same portfolio state.
 
 ## Current Tools
 
@@ -82,18 +81,9 @@ Confirmation workflow tool:
 
 - `confirmations.request`
 
-Draft-first onboarding tools:
-
-- `onboarding.draft.get`
-- `onboarding.draft.upsert_step`
-- `onboarding.draft.request_confirmation`
-
-Draft-first onboarding keeps each step in a service-owned draft revision: `upsert_step` updates one step of the draft, and `request_confirmation` registers the confirmation for the current revision. The Workspace is not written until the confirmed write tool runs.
-
 Write tools:
 
 - `portfolio.apply_changes`
-- `onboarding.confirm_portfolio`
 - `watchlist.add`
 - `plans.set`
 - `preferences.apply`

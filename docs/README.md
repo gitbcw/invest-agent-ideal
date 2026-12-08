@@ -45,7 +45,6 @@
 | [mcp-registry-and-agent-tooling-refactor-plan.md](./mcp-registry-and-agent-tooling-refactor-plan.md) | MCP 注册、Agent 自主研究、scheduler 简化与窄确定性规则事实（WP0–WP8 已完成并验收） |
 | [mcp-refactor-acceptance-follow-up-tasks.md](./mcp-refactor-acceptance-follow-up-tasks.md) | MCP 重构独立验收后提出的修复任务 |
 | [composite-indicator-system.md](./composite-indicator-system.md) | 复合指标系统当前契约：已实现的 L1、L3a、L3b 能力与安全边界 |
-| [onboarding-draft-commit-design.md](./onboarding-draft-commit-design.md) | Onboarding 草稿确认与统一提交当前契约：草稿状态机与提交不变量 |
 | [preset-system-design.md](./preset-system-design.md) | 预设对象体系设计：通用能力 + 个性化配置，预设注册表与 `applyPreset` |
 | [cost-statistics-design.md](./cost-statistics-design.md) | 开销统计设计：按模型计价表、写入时计价、管理端开销视图；人民币计价与统计起点切换 |
 | [conversation-coherence-state-design.md](./conversation-coherence-state-design.md) | 会话逻辑连贯性补齐设计（已实现） |
@@ -170,7 +169,6 @@
 | `ai-application-diagnosis` | AI 应用故障诊断：竞争性因果假设 + 最小验证实验 |
 | `audit-driven-diagnosis` | 指定时间范围的只读诊断：案例证据、问题聚类、根因置信度 |
 | `invest-eval` | 审计驱动的评估、证据复核与问题分类 |
-| `onboarding-flow-eval` | Onboarding 连续工作流运行、日志审计与问题分类 |
 | `screening-flow-eval` | 选股、候选风险扫描、观察池写入与转自选评估 |
 | `eval-instance-cleanup` | 评估用户/工作空间的检查与用后永久清理 |
 | `local-runtime-restart` | 重启并验证本机 PM2 管理的 runtime（端口 `22655`） |

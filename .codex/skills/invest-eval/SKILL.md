@@ -25,11 +25,9 @@ Also use this skill when a real incident should become a Skill/prompt improvemen
 5. Judge behavior against `AGENTS.md`, the relevant workspace Skills, and the user's stated intent.
 6. Classify the outcome as a service defect, Skill/prompt gap, missing deterministic contract, documentation gap, or archived observation.
 
-For onboarding continuous-flow evaluation, use the dedicated `onboarding-flow-eval` skill. This skill remains the general entry point; flow-specific standards, audit checklists, and failure-mode learning live in that dedicated skill.
-
 ## Running Workflow
 
-For onboarding continuous-flow evaluation, use `onboarding-flow-eval`. For every other evaluation, perform the smallest relevant real interaction and inspect its audit evidence. Do not batch unrelated prompts or manufacture a static score.
+For every evaluation, perform the smallest relevant real interaction and inspect its audit evidence. Do not batch unrelated prompts or manufacture a static score.
 
 ## Evaluation Fixture Lifecycle
 

@@ -4,7 +4,7 @@
  * 执行期比对、时序校验、显式确认文本判断仍由 sandbox-confirmation 与
  * prepareBoundConfirmation 强制。
  *
- * onboarding.confirm_*、preferences.apply 的语义级校验在
+ * preferences.apply 的语义级校验在
  * validateConfirmationDraft（含规划与预检），不在此重复。契约外的未知字段一律拒绝，
  * 让草案字段集确定；执行侧的空值裁剪（pruneConfirmationPayload）与别名容错是二道防线。
  */

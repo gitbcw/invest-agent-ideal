@@ -457,27 +457,6 @@ export const confirmationRejections = sqliteTable("confirmation_rejections", {
  * workspace configuration: workspace files change only after a frozen draft
  * has completed its single commit.
  */
-export const onboardingDrafts = sqliteTable("onboarding_drafts", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull().default("invest-agent"),
-  instanceId: text("instance_id").notNull(),
-  conversationId: text("conversation_id").notNull(),
-  revision: integer("revision").notNull().default(0),
-  status: text("status").notNull().default("collecting"),
-  stepsJson: text("steps_json").notNull().default("{}"),
-  commitSnapshotJson: text("commit_snapshot_json"),
-  commitKey: text("commit_key"),
-  attempts: integer("attempts").notNull().default(0),
-  lastError: text("last_error"),
-  queuedAt: text("queued_at"),
-  handoffMessageId: text("handoff_message_id"),
-  startedAt: text("started_at"),
-  completedAt: text("completed_at"),
-  notifiedAt: text("notified_at"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
 
 /** 失败告知事实。写入点只有 src/services/attention-items.ts；运行时 DDL 在 src/db/index.ts。 */
 export const attentionItems = sqliteTable("attention_items", {

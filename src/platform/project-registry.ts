@@ -14,7 +14,6 @@ import {
   conversationMessages,
   conversationSessions,
   indicatorResults,
-  onboardingDrafts,
   pendingSandboxConfirmations,
   pushJobs,
   sandboxAuditLogs,
@@ -293,7 +292,6 @@ export async function deleteInvestAgentInstance(instanceId: string) {
     tx.delete(alertRules).where(and(eq(alertRules.userId, userId), eq(alertRules.instanceId, instanceIdValue))).run();
     tx.delete(sandboxAuditLogs).where(and(eq(sandboxAuditLogs.userId, userId), eq(sandboxAuditLogs.instanceId, instanceIdValue))).run();
     tx.delete(pendingSandboxConfirmations).where(and(eq(pendingSandboxConfirmations.userId, userId), eq(pendingSandboxConfirmations.instanceId, instanceIdValue))).run();
-    tx.delete(onboardingDrafts).where(and(eq(onboardingDrafts.userId, userId), eq(onboardingDrafts.instanceId, instanceIdValue))).run();
     tx.delete(conversationMessages).where(and(eq(conversationMessages.userId, userId), eq(conversationMessages.instanceId, instanceIdValue))).run();
     // A legacy external conversation ID may have been incorrectly shared by another scope.
     // Keep its session row until every message referencing it has been removed.

@@ -23,8 +23,6 @@ import {
   getUserAsset,
   listUserAssets,
   listUserAssetFolders,
-  listUserAssetReferences,
-  listUserAssetVersions,
   moveUserAsset,
   readCurrentUserAsset,
   readUserAssetVersion,
@@ -82,7 +80,6 @@ import {
   type PortfolioHolding,
   type PortfolioWatchItem,
   type PortfolioYaml,
-  type StrategyYaml,
 } from "../lib/workspace-store.js";
 import { localDateString, saveSkillDailyReview, saveSkillPeriodicReview } from "../handlers/review.js";
 import { researchReadCapability } from "../services/external-evidence-search.js";
@@ -90,17 +87,6 @@ import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById
 import { deleteReviewMemoryRecordsByPrefix, upsertReviewMemoryRecord } from "../lib/review-memory-store.js";
 import { parseAttachmentWithMineru, isMineruAvailable } from "../services/mineru-parse.js";
 import { readAttachmentBytes } from "../services/file-retention.js";
-import {
-  applyOnboardingPortfolioConfirmation,
-  findOnboardingAssetsMissingCode,
-  normalizeOnboardingAssetList,
-} from "../services/onboarding.js";
-import {
-  getOnboardingDraft,
-  requestOnboardingDraftConfirmation,
-  upsertOnboardingDraftStep,
-  type DraftStepKey,
-} from "../services/onboarding-drafts.js";
 import { mutationResourceKeysForOperation } from "../services/mutation-resource-keys.js";
 import { withResourceMutationLock } from "../services/resource-mutation-lock.js";
 import { applyUserPreferenceChange, MastraUserPreferenceStore, planUserPreferenceChange, type UserPreferenceChangeInput, type UserPreferenceStore } from "../services/user-preferences.js";
@@ -202,7 +188,7 @@ export async function callServiceTool(
       ? await withResourceMutationLock(context, resourceKeys, () => dispatchServiceTool(name, input, context))
       : await dispatchServiceTool(name, input, context);
   } catch (error) {
-    if (CONFIRMED_WRITE_OPERATIONS.has(name) || DRAFT_OPERATIONS.has(name) || DIRECT_AUTOMATION_OPERATIONS.has(name) || name === "confirmations.request" || name === "reviews.save" || name === "artifacts.publish" || name === "research.web_search" || name === "research.web_read" || name.startsWith("assets.") || name.startsWith("skill.") || name.startsWith("backtest.") || name.startsWith("operation.") || name.startsWith("review.")) {
+    if (CONFIRMED_WRITE_OPERATIONS.has(name) || DIRECT_AUTOMATION_OPERATIONS.has(name) || name === "confirmations.request" || name === "reviews.save" || name === "artifacts.publish" || name === "research.web_search" || name === "research.web_read" || name.startsWith("assets.") || name.startsWith("skill.") || name.startsWith("backtest.") || name.startsWith("operation.") || name.startsWith("review.")) {
       await audit(context, {
         operation: name,
         resourceType: "service_tool",
@@ -497,14 +483,6 @@ async function dispatchServiceTool(
       return requestConfirmation(input, context);
     case "portfolio.apply_changes":
       return applyPortfolioChanges(input, context);
-    case "onboarding.confirm_portfolio":
-      return confirmOnboardingPortfolio(input, context);
-    case "onboarding.draft.get":
-      return readOnboardingDraft(context);
-    case "onboarding.draft.upsert_step":
-      return upsertOnboardingDraft(input, context);
-    case "onboarding.draft.request_confirmation":
-      return requestOnboardingDraftStepConfirmation(input, context);
     case "watchlist.add":
       return addWatchlist(input, context);
     case "watchlist.add_many":
@@ -1754,56 +1732,6 @@ async function readPendingConfirmations(input: Record<string, unknown> | undefin
   };
 }
 
-async function confirmOnboardingPortfolio(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const confirmation = await prepareBoundConfirmation(input, context, "onboarding.confirm_portfolio");
-  const payload = confirmation.payload;
-  const holdingInputs = normalizeOnboardingAssetList(payload.holdings);
-  const watchInputs = normalizeOnboardingAssetList(payload.watchlist);
-  if (!holdingInputs.length && !watchInputs.length) throw new Error("至少需要一个持仓或观察仓标的");
-  const missingCodes = [
-    ...findOnboardingAssetsMissingCode("holding", holdingInputs),
-    ...findOnboardingAssetsMissingCode("watchlist", watchInputs),
-  ];
-  if (missingCodes.length > 0) {
-    throw new Error(`持仓和观察仓写入前必须补齐 6 位证券代码: ${JSON.stringify(missingCodes)}`);
-  }
-
-  // Shared executor (services/onboarding.ts) enforces the strict code-first
-  // merge; this channel only wires confirmation, audit, and the response.
-  const { state: nextState, holdings, watchlist: watchItems } = await applyOnboardingPortfolioConfirmation({
-    userId: context.userId,
-    instanceId: context.instanceId,
-    projectId: context.projectId,
-    holdings: holdingInputs,
-    watchlist: watchInputs,
-    notes: stringInput(payload.notes),
-  });
-  await confirmation.consume();
-  await audit(context, {
-    operation: "onboarding.confirm_portfolio",
-    resourceType: "onboarding_state",
-    resourceId: "portfolio",
-    requestBody: input,
-    resultSummary: `confirmed portfolio holdings=${holdingInputs.length}; watchlist=${watchInputs.length}; current=style`,
-  });
-  const publication: WorkspaceArtifactPublication = { artifacts: [], failures: [] };
-  return {
-    ok: true,
-    userId: context.userId,
-    instanceId: context.instanceId,
-    state: nextState,
-    holdings,
-    watchlist: watchItems,
-    ...artifactPublicationFields(publication),
-  };
-}
-
-const DRAFT_OPERATIONS = new Set([
-  "onboarding.draft.get",
-  "onboarding.draft.upsert_step",
-  "onboarding.draft.request_confirmation",
-]);
-
 const DIRECT_AUTOMATION_OPERATIONS = new Set([
   "assets.list",
   "automation.list",
@@ -1813,72 +1741,6 @@ const DIRECT_AUTOMATION_OPERATIONS = new Set([
   "automation.activate",
   "automation.pause",
 ]);
-
-function requireDraftConversation(context: ServiceToolContext) {
-  if (!context.conversationId) throw new Error("conversationId is required for onboarding drafts");
-  return {
-    userId: context.userId,
-    instanceId: context.instanceId,
-    projectId: context.projectId || DEFAULT_PROJECT_ID,
-    conversationId: context.conversationId,
-  };
-}
-
-function draftStep(input: Record<string, unknown> | undefined): DraftStepKey {
-  const step = stringInput(input?.step);
-  if (step !== "portfolio" && step !== "style" && step !== "review_schedule" && step !== "market_watch_schedule" && step !== "notification" && step !== "watch_rules") {
-    throw new Error(`非法 onboarding 草稿步骤: ${String(step ?? "")}`);
-  }
-  return step;
-}
-
-async function readOnboardingDraft(context: ServiceToolContext) {
-  const draft = await getOnboardingDraft(context);
-  return { ok: true, userId: context.userId, instanceId: context.instanceId, draft };
-}
-
-async function upsertOnboardingDraft(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const scope = requireDraftConversation(context);
-  const payload = asRecord(input?.payload);
-  const draft = await upsertOnboardingDraftStep(scope, {
-    draftId: stringInput(input?.draftId),
-    step: draftStep(input),
-    payload,
-  });
-  await audit(context, {
-    operation: "onboarding.draft.upsert_step",
-    resourceType: "onboarding_draft",
-    resourceId: draft.id,
-    requestBody: input,
-    resultSummary: `draft=${draft.id}; step=${String(input?.step)}; revision=${draft.revision}`,
-  });
-  return { ok: true, userId: context.userId, instanceId: context.instanceId, draft };
-}
-
-async function requestOnboardingDraftStepConfirmation(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const scope = requireDraftConversation(context);
-  const draftId = stringInput(input?.draftId);
-  if (!draftId) throw new Error("draftId is required");
-  const requested = await requestOnboardingDraftConfirmation(scope, {
-    draftId,
-    step: draftStep(input),
-    revision: Number(input?.revision),
-    sandbox: mcpSandboxContext(context, `mcp-onboarding-draft-request:${Date.now()}`),
-  });
-  await audit(context, {
-    operation: "onboarding.draft.request_confirmation",
-    resourceType: "onboarding_draft_step",
-    resourceId: `${requested.draftId}:${requested.step}:${requested.revision}`,
-    requestBody: input,
-    resultSummary: `draft confirmation requested step=${requested.step}; revision=${requested.revision}`,
-  });
-  return { ok: true, userId: context.userId, instanceId: context.instanceId, ...requested };
-}
-
-
-
-
-
 
 async function addWatchlist(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const confirmation = await prepareBoundConfirmation(input, context, "watchlist.add");
@@ -3618,7 +3480,6 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   // 复盘方法契约（T-837）：首次起草或修改后冻结，草案由 review.method.draft 在服务端登记
   "review.method.freeze",
   "portfolio.apply_changes",
-  "onboarding.confirm_portfolio",
   "watchlist.add",
   "watchlist.add_many",
   "plans.set",
@@ -4133,18 +3994,6 @@ async function validateConfirmationDraft(
       throw new Error(`确认草案不可执行：${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  if (operation === "onboarding.confirm_portfolio") {
-    const holdings = normalizeOnboardingAssetList(payload.holdings);
-    const watchlist = normalizeOnboardingAssetList(payload.watchlist);
-    if (!holdings.length && !watchlist.length) throw new Error("至少需要一个持仓或观察仓标的");
-    const missingCodes = [
-      ...findOnboardingAssetsMissingCode("holding", holdings),
-      ...findOnboardingAssetsMissingCode("watchlist", watchlist),
-    ];
-    if (missingCodes.length > 0) {
-      throw new Error(`持仓和观察仓写入前必须补齐 6 位证券代码: ${JSON.stringify(missingCodes)}`);
-    }
-  }
   if (operation === "portfolio.apply_changes") {
     return planPortfolioChanges(payload, context);
   }
@@ -4307,7 +4156,6 @@ function restoreExecutablePayload(operation: string, requestBody: Record<string,
 function confirmationTarget(operation: string, payload: Record<string, unknown>, context: ServiceToolContext) {
   const resourceByOperation: Record<string, string> = {
     "portfolio.apply_changes": "portfolio",
-    "onboarding.confirm_portfolio": "onboarding_portfolio",
     "watchlist.add": "watchlist",
     "watchlist.add_many": "watchlist",
     "plans.set": "stock_plan",
@@ -4330,8 +4178,6 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
   const resourceType = resourceByOperation[operation];
   if (!resourceType) throw new Error("operation is not confirmable");
   const resourceId = operation === "portfolio.apply_changes"
-    ? context.instanceId
-    : operation === "onboarding.confirm_portfolio"
     ? context.instanceId
       : operation.startsWith("plans.")
         ? stringInput(payload.stockCode ?? payload.code)

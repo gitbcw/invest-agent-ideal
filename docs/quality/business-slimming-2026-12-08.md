@@ -126,3 +126,17 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 - 未动：发布快照与代码回滚里的 Workspace 备份步骤（`backup-volcano-workspaces.sh`）仍在，它备份的是真实工作区。
 
 上文“执行中发现、未处理”里关于 A5 的那条已由本节取代。
+
+### B2 对话内初始化工具（已执行）
+
+边界比清单大：Portal 向导不依赖 `services/onboarding.ts`，对草稿服务只有一次只写不读的调用（写入 `wizard:<userId>` 草稿，而读取草稿的工具要求对话上下文，实际从未被读到）。因此删除：
+
+- 工具 `onboarding.confirm_portfolio`、`onboarding.draft.get/upsert_step/request_confirmation`。
+- `services/onboarding.ts`、`services/onboarding-drafts.ts` 整文件，向导路由里的草稿写入。
+- `onboarding_drafts` 表定义、建表、索引与回填；对话落库后的草稿交接更新；项目删除时的草稿清理；Partner 面初始化状态里的草稿分支（Mastra 状态与文件两个依据不变）。
+- `.codex/skills/onboarding-flow-eval`、`docs/onboarding-draft-commit-design.md` 归档；`mutation-resource-keys` 的初始化锁键。
+- 测试：`onboarding-contract`、`onboarding-confirm-portfolio-merge`、`mastra-onboarding-confirm-write` 三个文件删除，其余用例去掉已删工具的条目。
+
+执行中发现的既有缺陷（未修）：向导里用户填写的持仓文本只被解析成条数返回给前端，从未写入持仓。原本的设计是存成草稿、由对话里的 Agent 读取后确认写入，但读取方要求对话上下文，所以这条链路一直是断的。向导的“完成”实际只应用风格、使用模式与通知时间。修复需要让向导直接写入持仓并推进初始化状态，会改动微信引导门禁依赖的状态，单独处理。
+
+模板 `templates/workspace/config/skills.yaml` 仍引用 `onboarding.draft.get`，按模板红线未动。

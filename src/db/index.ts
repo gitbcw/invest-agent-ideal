@@ -452,27 +452,6 @@ export function initDb() {
       detail TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS onboarding_drafts (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      project_id TEXT NOT NULL DEFAULT 'invest-agent',
-      instance_id TEXT NOT NULL,
-      conversation_id TEXT NOT NULL,
-      revision INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'collecting',
-      steps_json TEXT NOT NULL DEFAULT '{}',
-      commit_snapshot_json TEXT,
-      commit_key TEXT,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      last_error TEXT,
-      queued_at TEXT,
-      handoff_message_id TEXT,
-      started_at TEXT,
-      completed_at TEXT,
-      notified_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS push_jobs (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL DEFAULT 'primary',
@@ -1067,8 +1046,6 @@ export function initDb() {
   ensureColumn("sandbox_audit_logs", "trace_id", "TEXT");
   ensureColumn("pending_sandbox_confirmations", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("pending_sandbox_confirmations", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("onboarding_drafts", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
-  ensureColumn("onboarding_drafts", "handoff_message_id", "TEXT");
   ensureColumn("conversation_attachments", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("channel_identities", "welcomed_at", "TEXT");
   ensureColumn("push_jobs", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
@@ -1097,7 +1074,6 @@ export function initDb() {
   backfillHistoricalInstanceAssignments();
   migrateConversationIdempotencyScope();
   stripRetiredInvestmentProfileProjectionKeys();
-  backfillOnboardingDraftHandoffs();
   ensureGenericAutomationTaskMigration();
   dropLegacyAlertsTable();
   ensureAgentSpaceTables();
@@ -1164,9 +1140,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_sandbox_audit_logs_operation ON sandbox_audit_logs(operation, created_at);
     CREATE INDEX IF NOT EXISTS idx_pending_sandbox_confirmations_user_status ON pending_sandbox_confirmations(user_id, status, expires_at);
     CREATE INDEX IF NOT EXISTS idx_pending_sandbox_confirmations_conversation ON pending_sandbox_confirmations(conversation_id, status, created_at);
-    CREATE INDEX IF NOT EXISTS idx_onboarding_drafts_scope_status ON onboarding_drafts(user_id, instance_id, status, updated_at);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_onboarding_drafts_commit_key ON onboarding_drafts(commit_key) WHERE commit_key IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS idx_onboarding_drafts_handoff ON onboarding_drafts(status, handoff_message_id, queued_at);
     CREATE INDEX IF NOT EXISTS idx_push_jobs_due ON push_jobs(status, next_retry_at);
     CREATE INDEX IF NOT EXISTS idx_push_jobs_user_time ON push_jobs(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_push_jobs_instance_status ON push_jobs(instance_id, status, next_retry_at);
@@ -1391,34 +1364,6 @@ function migrateConversationIdempotencyScope() {
     markMigration(migrationKey);
   });
   transaction();
-}
-
-/** Records the persisted ACP handoff for queued drafts created before the marker existed. */
-function backfillOnboardingDraftHandoffs() {
-  const migrationKey = "onboarding_draft_handoff_message_v1";
-  if (hasMigration(migrationKey)) return;
-  const rows = sqlite.prepare(`
-    SELECT id, user_id AS userId, instance_id AS instanceId, conversation_id AS conversationId, queued_at AS queuedAt
-    FROM onboarding_drafts
-    WHERE status = 'queued' AND handoff_message_id IS NULL AND queued_at IS NOT NULL
-  `).all() as Array<{ id: string; userId: string; instanceId: string; conversationId: string; queuedAt: string }>;
-  const findMessage = sqlite.prepare(`
-    SELECT message_id AS messageId FROM conversation_messages
-    WHERE user_id = ? AND instance_id = ? AND conversation_id = ? AND role = 'assistant' AND created_at > ?
-    ORDER BY created_at ASC LIMIT 1
-  `);
-  const mark = sqlite.prepare(`
-    UPDATE onboarding_drafts SET handoff_message_id = ?, updated_at = ?
-    WHERE id = ? AND status = 'queued' AND handoff_message_id IS NULL
-  `);
-  const now = new Date().toISOString();
-  sqlite.transaction(() => {
-    for (const row of rows) {
-      const message = findMessage.get(row.userId, row.instanceId, row.conversationId, row.queuedAt) as { messageId: string } | undefined;
-      if (message) mark.run(message.messageId, now, row.id);
-    }
-    markMigration(migrationKey);
-  })();
 }
 
 

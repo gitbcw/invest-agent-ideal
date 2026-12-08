@@ -8,13 +8,6 @@ test("portfolio-backed writes share one physical resource lock", () => {
   }
 });
 
-test("onboarding locks only the core files", () => {
-  assert.deepEqual(
-    [...mutationResourceKeysForOperation("onboarding.draft.commit", undefined)].sort(),
-    ["notification", "onboarding-state", "portfolio", "schedules", "strategy", "watch", "watch-rules"],
-  );
-});
-
 test("review locks are date-scoped while unrelated research stays unlocked", () => {
   assert.deepEqual(mutationResourceKeysForOperation("reviews.save", { date: "2026-07-27" }), ["daily-review:2026-07-27"]);
   assert.deepEqual(

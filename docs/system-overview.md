@@ -66,10 +66,9 @@ The service is the machine room. Keep these responsibilities in code and SQLite/
 - Scheduler, scheduled market-watch briefs, reviews, data-quality jobs, and deterministic rule inspection.
 - Market data fetching, source telemetry, and source-quality reporting.
 - Scoped permissions, confirmations, and audit.
-- Onboarding service contract (`src/services/onboarding.ts`) behind the MCP onboarding tools, so state validation and durable writes have one implementation.
-- Onboarding drafts and confirmation binding. Workspace onboarding files change only after a confirmed write succeeds.
+- Onboarding runs through the Portal wizard (`/api/onboarding/wizard/complete`); there are no conversational onboarding tools.
 - Local HTTP APIs used by Platform, portal connector, operations, and compatibility callers. They are not exposed in workspace prompts or skills.
-- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to workspace Agents — it carries confirmed writes (portfolio changes, onboarding, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
+- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to workspace Agents — it carries confirmed writes (portfolio changes, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
 - Canonical conversation log for user-visible web and WeChat history.
 
 ### Automation notification channels
@@ -173,5 +172,5 @@ The accepted decision is [data-source-policy-decision.md](./data-source-policy-d
 - Runtime work: [watch-runtime-phased-implementation.md](./watch-runtime-phased-implementation.md), [table-ownership.md](./table-ownership.md), [23-multi-user-sandbox-design.md](./23-multi-user-sandbox-design.md).
 - Portal current contract: [user-portal.md](./user-portal.md). Exact connector schemas: [user-portal-protocol.md](./user-portal-protocol.md). Initial design and acceptance documents are archived and provide historical context only.
 - Platform work: [platform-partner-admin-design.md](./platform-partner-admin-design.md).
-- Onboarding work: [onboarding-draft-commit-design.md](./onboarding-draft-commit-design.md), [service-tools-mcp.md](./service-tools-mcp.md).
+- Onboarding work: Portal 向导（`apps/portal/src/app/api/onboarding`）与 `src/server.ts` 的 `/api/onboarding/wizard/complete`；对话内没有初始化工具。
 - Investment workflow work: [investment-model-design.md](./investment-model-design.md), [trading-strategy-design.md](./trading-strategy-design.md), [04-core-workflows.md](./04-core-workflows.md).

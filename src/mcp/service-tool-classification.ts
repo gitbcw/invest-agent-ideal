@@ -71,11 +71,6 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "automation.activate": "other-write",
   "automation.pause": "other-write",
   "automation.delete": "other-write",
-  // ── other-write: onboarding 族 (4) ──
-  "onboarding.confirm_portfolio": "other-write",
-  "onboarding.draft.get": "other-write",
-  "onboarding.draft.upsert_step": "other-write",
-  "onboarding.draft.request_confirmation": "other-write",
   // 纠错候选：只能创建/修订草案，用户批准才生效。
   "skill.create": "other-write",
   "skill.list": "read",

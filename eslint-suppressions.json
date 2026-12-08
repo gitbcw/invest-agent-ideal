@@ -249,9 +249,6 @@
   "src/mcp/service-tools-core.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "src/portal/connector.ts": {
@@ -388,16 +385,6 @@
       "count": 2
     }
   },
-  "src/services/onboarding-drafts.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/onboarding.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
-    }
-  },
   "src/services/presets.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -530,14 +517,6 @@
       "count": 2
     }
   },
-  "tests/mastra-onboarding-confirm-write.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "tests/mastra-spreadsheet-delivery-guidance.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -556,11 +535,6 @@
   "tests/mcp-skill-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 36
-    }
-  },
-  "tests/onboarding-contract.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
     }
   },
   "tests/operation-records.test.ts": {

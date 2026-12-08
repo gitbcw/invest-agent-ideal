@@ -1,12 +1,3 @@
-const ONBOARDING_CORE_KEYS = [
-  "onboarding-state",
-  "notification",
-  "portfolio",
-  "schedules",
-  "strategy",
-  "watch",
-];
-
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
@@ -33,10 +24,6 @@ export function mutationResourceKeysForOperation(
     case "plans.remove":
       // Workspace portfolio, watchlist, and stock plans currently share portfolio.yaml.
       return ["portfolio"];
-    case "onboarding.confirm_portfolio":
-      return ["onboarding-state", "portfolio"];
-    case "onboarding.draft.commit":
-      return [...ONBOARDING_CORE_KEYS, "watch-rules"];
     case "strategies.set":
     case "strategies.remove":
     case "profiles.investment.set":
