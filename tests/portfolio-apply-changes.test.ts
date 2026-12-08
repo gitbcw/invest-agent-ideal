@@ -194,8 +194,12 @@ test("portfolio.apply_changes applies one confirmed, revision-bound portfolio tr
       /pending confirmation is unavailable/
     );
 
+    // 状态修订取自写入时刻；以当前读数为准，不假设它等于 apply 的返回值。
+    const current = await callServiceTool("portfolio.read", {}, context) as { revision?: string };
+    const currentRevision = current.revision ?? (readMastraPortfolioProjection(userId, instanceId) as { last_confirmed_at?: string }).last_confirmed_at;
+    assert.equal(typeof currentRevision, "string");
     const stalePayload = {
-      expectedLastConfirmedAt: result.revision,
+      expectedLastConfirmedAt: currentRevision,
       upsertHoldings: [{ code: "300750", name: "宁德时代", weight: 15 }],
       cashRatioPercent: 50,
       summary: "把宁德时代调整为15%",

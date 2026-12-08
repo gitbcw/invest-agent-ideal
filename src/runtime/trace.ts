@@ -65,6 +65,9 @@ export interface AgentTraceInput {
    * 多一条坏证据。成功轮不受影响。
    */
   modelFeedbackRecorded?: boolean;
+  /** true 表示失败发生在模型调用之外（装配、授权、预算或模型返回后的处理），
+   * 调用方已知其不可归因模型，trace 不记坏证据。 */
+  nonModelFailure?: boolean;
 }
 
 function truncate(value: unknown, limit = TEXT_LIMIT) {
@@ -157,7 +160,7 @@ export async function recordAgentTrace(input: AgentTraceInput) {
     // model-health.isModelAttributableFailure），且轮内兜底已记过账的失败不重
     // 复计——此前同一失败被兜底 catch 与 trace 各记一次，单次上游故障即凑满
     // consecutiveBad=2 触发降级，误伤整条链路。
-    if (input.status === "success" || (!input.modelFeedbackRecorded && isModelAttributableFailure(input.errorMessage))) {
+    if (input.status === "success" || (!input.nonModelFailure && !input.modelFeedbackRecorded && isModelAttributableFailure(input.errorMessage))) {
       recordModelFeedback(input.agentModel, { ok: input.status === "success", firstTokenMs: input.firstTokenMs });
     }
     // T-459 TRACE 载荷：仅自动化 run（runId 存在）落库；交互会话不落。

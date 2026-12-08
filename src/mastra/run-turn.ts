@@ -580,6 +580,21 @@ async function collectStream(value: unknown, onFirstText?: () => void, onChunk?:
   return { text: chunks.join(""), usage, toolCalls, ...(firstTextAtMs !== undefined ? { firstTextAtMs } : {}) };
 }
 
+/** 失败轮次错误对象上的 toolCalls 是流事件列表（同一次调用的分片与结果各占
+ * 一条），对外报调用次数必须按 toolCallId 去重；无 id 的事件各计一次。 */
+export function countObservedToolCalls(events: readonly unknown[]): number {
+  const ids = new Set<string>();
+  let anonymous = 0;
+  for (const event of events) {
+    if (!isRecord(event)) continue;
+    const payload = isRecord(event.payload) ? event.payload : event;
+    const callId = stringValue(payload.toolCallId) ?? stringValue(payload.id);
+    if (callId) ids.add(callId);
+    else anonymous += 1;
+  }
+  return ids.size + anonymous;
+}
+
 /** T-595 强制收尾守卫上下文：collectStream 观测到阈值个去重工具调用时触发。 */
 interface BudgetForceFinalGuard {
   threshold: number;
@@ -634,8 +649,10 @@ function normalizeMaxSteps(value: number | undefined): number {
   const maxSteps = value ?? DEFAULT_MASTRA_MAX_STEPS;
   // 2026-08-27：上限 20 -> 50。通用自动化预算已调至 30（多标的逐股取数），
   // 20 的硬顶会让这类运行在起跑瞬间抛 MASTRA_MAX_STEPS_INVALID（mgreplay
-  // 回放实测暴露）。50 仍保留防失控守卫意义。
-  if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 50) {
+  // 回放实测暴露）。50 仍保留防失控守卫意义；评测进程的 AUTOMATION_UNLIMITED
+  // 放宽到覆盖 runner 的工具请求值，与 runtime/agent.ts 的步数上限同步。
+  const ceiling = process.env.AUTOMATION_UNLIMITED === "1" ? 200 : 50;
+  if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > ceiling) {
     throw new Error(`MASTRA_MAX_STEPS_INVALID: ${maxSteps}`);
   }
   return maxSteps;

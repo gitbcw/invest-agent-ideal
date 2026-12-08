@@ -198,7 +198,7 @@ export async function buildAgentSpaceTurnOptions(input: {
   scope: { userId: string; projectId: string; instanceId: string };
   conversationId: string;
   messageId: string;
-  /** 请求原文：用于判定入门技能是否适用于本轮；缺省时不做这项过滤。 */
+  /** 请求原文：用于判定入门技能是否适用于本轮；缺省或空白时不做这项过滤。 */
   promptText?: string;
   /** 入口通道（平台 L1 通道呈现规则需要；缺省无通道段）。 */
   channel?: string | null;
@@ -314,7 +314,7 @@ export async function buildAgentSpaceTurnOptions(input: {
   for (const skill of basis.resolution.skills) {
     const meta = sqlite.prepare("SELECT slug, name, is_core FROM agent_space_skills WHERE skill_id=?")
       .get(skill.skillId) as { slug: string; name: string; is_core: number } | undefined;
-    if (entryKind === "conversation" && input.promptText !== undefined && meta && !isStarterSkillApplicable(meta.slug, input.promptText)) {
+    if (entryKind === "conversation" && (input.promptText ?? "").trim() !== "" && meta && !isStarterSkillApplicable(meta.slug, input.promptText!)) {
       sections.push({ section: `skill:${skill.skillId}`, originalChars: 0, keptChars: 0, reason: "not-applicable-to-request" });
       continue;
     }

@@ -9,7 +9,7 @@ aside.sidebar{background:var(--surface-raised);border-right:1px solid var(--line
 .brand{color:var(--ink);font-size:16px;font-weight:750;padding:0 8px}
 .brand small{display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:5px}
 .nav{display:flex;flex-direction:column;gap:4px;margin-top:24px}
-.nav a,.nav button{border:0;background:transparent;border-radius:var(--radius-sm);padding:10px 11px;text-align:left;color:#475569;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;transition:background .12s,color .12s}
+.nav a,.nav button{border:0;background:transparent;border-radius:var(--radius-sm);padding:10px 11px;text-align:left;color:var(--neutral-ink);cursor:pointer;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;transition:background .12s,color .12s}
 .nav a:hover,.nav button:hover{background:var(--brand-hover);color:var(--brand-strong)}
 .nav a.active,.nav button.active{background:var(--brand-soft);color:var(--brand-strong);font-weight:650}
 .nav a .chev,.nav button .chev{color:var(--muted);transition:transform .12s}

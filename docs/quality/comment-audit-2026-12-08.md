@@ -88,24 +88,26 @@ ESLint 已接入（`eslint.config.mjs`，`npm run lint`，并入 `npm run verify
 - 从 Portal 巡检页面编辑 macd / kdj / rsi 规则再保存，现在会得到「规则类型不可变更」的明确错误（之前被服务层拒绝）。页面要支持指标类规则需加表单字段。
 - `src/mastra/external-mcp.ts` 现在静态引入数据库模块，模块加载时打开 SQLite；表缺失的进程每轮记一条 warn。
 
-## 新发现的缺陷（未修）
+## 处理过程中新发现的缺陷（已修）
 
-按影响排序，均为处理过程中读代码发现，前两条已由主 Agent 核实或复现。
+第二轮提交修复，逐条有测试。
 
-| # | 问题 | 位置 |
-|---|---|---|
-| 1 | 非模型错误被记成模型坏证据：装配抛 `AGENT_SPACE_NOT_FOUND` 即触发「模型降级 consecutiveBad」 | `src/runtime/agent.ts` 的 `isModelAttributableFailure` |
-| 2 | `executionToolCallCount` 数的是流事件数，一次工具调用记成 5 | `src/mastra/run-turn.ts` 的 `observedToolCalls` |
-| 3 | 登录接口账号不存在时不跑 bcrypt，与密码错误的耗时不同 | `apps/portal/src/app/api/auth/login/route.ts` |
-| 4 | `saveQqBinding` 在 rename 失败时留下含密钥的临时文件 | `src/channels/qq-binding-store.ts` |
-| 5 | 审计「仅异常」把在途运行（`claimed`）算作异常 | `src/routes/platform.ts` |
-| 6 | `clearMcpServerOverride` 不把 registry 的启用状态恢复到 env 基线，管理页显示要重启才一致 | `src/services/mcp-control-plane.ts` |
-| 7 | 可挂起来源有两份定义，会漂移 | `src/services/weixin-delivery.ts` 与 `push-queue.ts` |
-| 8 | 向导修订后的 `activateAutomationTask` 不带 `expectedRevision` | `src/server.ts` |
-| 9 | `AUTOMATION_UNLIMITED=1` 下步数预算对不上；`fallbackMinRemainingMs` 没有上限 | `src/runtime/agent.ts` |
-| 10 | `buildAgentSpaceTurnOptions` 传 `promptText: ""` 会跳过全部入门技能 | `src/runtime/agent-space-context.ts` |
-| 11 | 色值只在 `tokens.ts` 定义的约束没有规则，已有 26 处硬编码 | `src/admin/platform-ui/` |
-| 12 | `tests/portfolio-apply-changes.test.ts` 偶发失败：两次 `new Date()` 跨毫秒时修订号差 1 毫秒 | 该测试用 `result.revision` 当当前修订 |
+| 问题 | 修复 |
+|---|---|
+| 非模型错误被记成模型坏证据（装配抛 `AGENT_SPACE_*` 即触发模型降级） | `AGENT_SPACE_` 加入非模型失败标记；模型调用前与成功返回后的失败不记账 |
+| `executionToolCallCount` 数的是流事件数，一次工具调用记成 5 | 按 `toolCallId` 去重计数 |
+| 登录接口账号不存在时不跑 bcrypt | 抽出纯函数 `verifyLoginPassword`，账号缺失时对占位哈希比较一次 |
+| `saveQqBinding` 写入失败时留下含密钥的临时文件 | 失败路径删除临时文件后重抛；强杀进程的残留不处理（窗口微秒级，拦不住） |
+| 审计「仅异常」把在途运行算作异常 | 排除 `claimed` |
+| `clearMcpServerOverride` 不恢复 registry 的启用状态 | 清除后恢复到 env 基线 |
+| 可挂起来源有两份定义 | 收敛为 `weixin-delivery.ts` 的单一导出 |
+| 向导激活不带 `expectedRevision` | 传入刚拿到的修订版本 |
+| `AUTOMATION_UNLIMITED=1` 下步数硬顶低于请求值；`fallbackMinRemainingMs` 无上限 | 该模式硬顶跟随请求值；兜底预留加上限 |
+| `buildAgentSpaceTurnOptions` 传空 `promptText` 跳过全部入门技能 | 空串与未传等价 |
+| 色值只在 `tokens.ts` 定义无规则且已被违反 | 35 处色值收进令牌（新增 14 个），加 lint 规则，新增平台页渲染测试 |
+| `tests/portfolio-apply-changes.test.ts` 偶发失败 | 用例改用 `portfolio.read` 的当前修订 |
+
+行为口径的变化：模型成功返回后、后处理阶段抛错的轮次不再记作模型坏证据；向导遇并发冲突返回 `AUTOMATION_REVISION_CONFLICT`（该路由没有错误映射，表现为 500）。向导的 `updateAutomationTask` 本身仍未带 `expectedRevision`。
 
 ## 后续可做的清理
 

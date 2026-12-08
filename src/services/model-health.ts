@@ -145,11 +145,11 @@ function isBadEvidence(ok: boolean, firstTokenMs?: number): boolean {
  * 失败归因过滤（2026-11-05 微信 5 分钟事故复盘）：回合失败记模型坏证据前先过
  * 本判定。TASK_CANCELLED（用户取消/执行预算截止）、MASTRA_TURN_BUSY（会话并发
  * 锁）与 MASTRA_STEP_BUDGET_FORCE_FINAL（工具预算强制收尾——多为行情取数侧限
- * 流/空错导致模型反复调用）不是模型上游健康证据，计入会把健康模型误降级
- * （11-04 晚 glm 被「27 次取数收尾」打冷却 16 小时即此机制）。上游连接失败/
- * 空响应/超时/未知错误保持计入——未知失败默认归因模型，宁降级不漏检。
+ * 流/空错导致模型反复调用），以及 AGENT_SPACE_*（装配、授权、状态迁移的规则
+ * 拒绝，发生在模型调用之外）不是模型上游健康证据，计入会把健康模型误降级。
+ * 上游连接失败/空响应/超时/未知错误保持计入——未知失败默认归因模型，宁降级不漏检。
  */
-const NON_MODEL_FAILURE_MARKERS = ["task_cancelled", "mastra_turn_busy", "mastra_step_budget_force_final"] as const;
+const NON_MODEL_FAILURE_MARKERS = ["task_cancelled", "mastra_turn_busy", "mastra_step_budget_force_final", "agent_space_"] as const;
 
 export function isModelAttributableFailure(errorMessage: string | undefined): boolean {
   if (!errorMessage) return true;

@@ -21,3 +21,4 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
   const user = new UserRepository(openDatabase()).getById(payload.sub);
   return user ? payload : null;
 }
+export * from "./credentials";

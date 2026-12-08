@@ -82,6 +82,12 @@ export async function getWeixinDeliveryHealth(userId: string, instanceId: string
   };
 }
 
+/**
+ * 微信通道上可以挂起为 awaiting_user 的推送来源：挂起（push-queue）与挂起后恢复（本模块）
+ * 必须是同一集合，否则会出现永远不被恢复的挂起消息，或恢复了本不该挂起的来源。
+ */
+export const DEFERABLE_SOURCES: ReadonlySet<string> = new Set(["scheduler", "onboarding_commit", "automation"]);
+
 export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId: string) {
   const now = new Date().toISOString();
   const expired = await db
@@ -102,7 +108,7 @@ export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId:
       eq(pushJobs.userId, userId),
       eq(pushJobs.instanceId, instanceId),
       eq(pushJobs.channel, "weixin-mobile"),
-      inArray(pushJobs.source, ["scheduler", "onboarding_commit", "automation"]),
+      inArray(pushJobs.source, [...DEFERABLE_SOURCES]),
       eq(pushJobs.status, "awaiting_user"),
       gt(pushJobs.expiresAt, now),
     ));

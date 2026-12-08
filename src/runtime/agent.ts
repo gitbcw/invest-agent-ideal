@@ -16,7 +16,7 @@ import { createMastraToolMap, filterServiceToolsByGrant } from "../mastra/tools/
 import type { MastraToolContext } from "../mastra/tools/scope-guard.js";
 import { classifyThinkingDepth, THINKING_DEPTH_MODELS, type ThinkingDepthDecision } from "../services/thinking-depth-router.js";
 import { getMastraBindings } from "../mastra/bindings.js";
-import { runMastraTurn } from "../mastra/run-turn.js";
+import { countObservedToolCalls, runMastraTurn } from "../mastra/run-turn.js";
 import { isModelAttributableFailure, isModelDisabled, recordModelFeedback, resolveAutoModel } from "../services/model-health.js";
 import { createRegisteredMastraWorkspace } from "../mastra/workspace-registry.js";
 import { buildAgentSpaceTurnOptions, isAgentSpaceAssemblyModeEnabled } from "./agent-space-context.js";
@@ -161,11 +161,14 @@ const INTERACTIVE_HEAVY_TURN_TIMEOUT_MS = 900_000;
 const INTERNAL_AUTOMATION_ATTEMPT_TIMEOUT_MS = 840_000;
 const INTERNAL_AUTOMATION_FALLBACK_RESERVE_MS = 300_000;
 // AUTOMATION_UNLIMITED=1 仅用于回放/评测进程，不进生产 .env：放宽步数与
-// 尝试超时（步数上限对齐 run-turn 守卫），租约由 AUTOMATION_TASK_LEASE_MS 放大。
-function internalAutomationCeilings(): { maxSteps: number; attemptTimeoutMs: number } {
+// 尝试超时，租约由 AUTOMATION_TASK_LEASE_MS 放大。步数与兜底预留须覆盖
+// generic-automation-runner 在同一开关下的请求值（工具 200、兜底 600s）。
+const INTERNAL_AUTOMATION_UNLIMITED_MAX_STEPS = 200;
+const INTERNAL_AUTOMATION_UNLIMITED_FALLBACK_RESERVE_MS = 600_000;
+function internalAutomationCeilings(): { maxSteps: number; attemptTimeoutMs: number; fallbackReserveMs: number } {
   return process.env.AUTOMATION_UNLIMITED === "1"
-    ? { maxSteps: 50, attemptTimeoutMs: 3_600_000 }
-    : { maxSteps: INTERNAL_AUTOMATION_MAX_STEPS, attemptTimeoutMs: INTERNAL_AUTOMATION_ATTEMPT_TIMEOUT_MS };
+    ? { maxSteps: INTERNAL_AUTOMATION_UNLIMITED_MAX_STEPS, attemptTimeoutMs: 3_600_000, fallbackReserveMs: INTERNAL_AUTOMATION_UNLIMITED_FALLBACK_RESERVE_MS }
+    : { maxSteps: INTERNAL_AUTOMATION_MAX_STEPS, attemptTimeoutMs: INTERNAL_AUTOMATION_ATTEMPT_TIMEOUT_MS, fallbackReserveMs: INTERNAL_AUTOMATION_FALLBACK_RESERVE_MS };
 }
 
 /** Service-owned limits for generic automation ACP turns. */
@@ -192,7 +195,7 @@ export function resolveInternalAutomationBudget(input: {
     enabled: true,
     maxSteps: Math.min(ceilings.maxSteps, Math.max(1, requestedMaxSteps)),
     attemptTimeoutMs: Math.min(ceilings.attemptTimeoutMs, Math.max(1, requestedAttemptTimeout)),
-    fallbackMinRemainingMs: Math.max(1, requestedReserve),
+    fallbackMinRemainingMs: Math.min(ceilings.fallbackReserveMs, Math.max(1, requestedReserve)),
   };
 }
 
@@ -260,6 +263,9 @@ export function createRuntimeAgent(): RuntimeAgent {
       // 轮内兜底已记过模型反馈时置 true，外层 trace 不再重复记：一次失败最多
       // 一条坏证据。
       let modelFeedbackRecordedForTurn = false;
+      // 模型被调用之前（装配、授权、预算）与模型成功返回之后的失败都不是模型证据。
+      let modelTurnStarted = false;
+      let modelTurnCompleted = false;
 
       try {
         if (cancelSignal?.aborted) throw new Error("TASK_CANCELLED");
@@ -573,6 +579,7 @@ export function createRuntimeAgent(): RuntimeAgent {
           };
           if (!autoRoute) {
             stampToolModel(selectedModel);
+            modelTurnStarted = true;
             mastraResult = await runMastraTurn(turnParams, turnDeps);
           } else {
             const excluded: string[] = [];
@@ -589,6 +596,7 @@ export function createRuntimeAgent(): RuntimeAgent {
                   throw new Error("TASK_CANCELLED: execution deadline exceeded");
                 }
                 stampToolModel(attemptModel);
+                modelTurnStarted = true;
                 mastraResult = await runMastraTurn(
                   { ...turnParams, model: attemptModel, timeoutMs: attemptBudget.timeoutMs, firstTokenTimeoutMs: attemptBudget.firstTokenTimeoutMs },
                   turnDeps,
@@ -598,7 +606,7 @@ export function createRuntimeAgent(): RuntimeAgent {
                 const errorText = formatUnknownError(error);
                 // 取消/并发锁/预算强制收尾不归因模型；归因成立的失败在此记账并
                 // 置位去重标记，外层 trace 不再重复记。
-                if (isModelAttributableFailure(errorText)) {
+                if (!modelTurnCompleted && isModelAttributableFailure(errorText)) {
                   recordModelFeedback(attemptModel, { ok: false, firstTokenMs: (error as { firstTokenMs?: number }).firstTokenMs });
                   modelFeedbackRecordedForTurn = true;
                 }
@@ -626,6 +634,7 @@ export function createRuntimeAgent(): RuntimeAgent {
               }
             }
           }
+          modelTurnCompleted = true;
           const extractedVisuals = userChannel === "web"
             ? extractInlineSvgVisuals(mastraResult.text)
             : { text: mastraResult.text, visuals: [] };
@@ -706,6 +715,7 @@ export function createRuntimeAgent(): RuntimeAgent {
           modelSource,
           // 轮内兜底已记账的失败不重复记（见 modelFeedbackRecordedForTurn 声明处）。
           modelFeedbackRecorded: modelFeedbackRecordedForTurn,
+          nonModelFailure: !modelTurnStarted || modelTurnCompleted,
         });
         const partialText = typeof (error as { partialText?: unknown }).partialText === "string"
           ? (error as { partialText: string }).partialText.trim()
@@ -746,7 +756,7 @@ export function createRuntimeAgent(): RuntimeAgent {
             executionRetryable: taskError.retryable,
             // 空响应且本轮发生过工具调用时，把计数带给 conversation 层用于专用降级文案。
             ...(isEmptyResponse && Array.isArray((error as { toolCalls?: unknown[] }).toolCalls) && (error as { toolCalls?: unknown[] }).toolCalls!.length > 0
-              ? { executionToolCallCount: (error as { toolCalls?: unknown[] }).toolCalls!.length }
+              ? { executionToolCallCount: countObservedToolCalls((error as { toolCalls: unknown[] }).toolCalls) }
               : {}),
           },
         );

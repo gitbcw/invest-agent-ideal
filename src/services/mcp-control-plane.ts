@@ -16,7 +16,8 @@
 
 import { sqlite } from "../db/index.js";
 import { logger } from "../lib/logger.js";
-import { getMcpRegistry } from "../mcp/mcp-registry.js";
+import { getMcpRegistry, type McpServerRegistration } from "../mcp/mcp-registry.js";
+import { isExternalRegistrationActivated } from "../mcp/external-mcp-registrations.js";
 
 export type McpServerOverride = {
   serverId: string;
@@ -84,13 +85,21 @@ export function applyMcpServerOverride(
 }
 
 /**
- * 清除一条覆盖 (回到 env 基线)。
- * 清除后按 activation 规则重新求值并应用 —— 但 env 基线在进程启动时已固化,
- * 这里只把覆盖行删除,registry 的 enabled 字段保持当前值 (下次重启回归 env 基线)。
+ * 清除一条覆盖 (回到 env 基线)：删行的同时把 registry 的 enabled 恢复为 env 激活结果，
+ * 使管理接口展示与会话侧求值立即一致。
+ * 有 activateIf 的 server 按当前 env 重新求值；没有 activateIf 的只有内建项，注册即启用。
+ * server 未注册时只删行（覆盖本就不该存在）。
  */
 export function clearMcpServerOverride(serverId: string): boolean {
   const result = sqlite.prepare("DELETE FROM mcp_server_overrides WHERE server_id = ?").run(serverId);
+  const registry = getMcpRegistry();
+  const reg = registry.getRegistration(serverId);
+  if (reg) registry.setEnabled(serverId, envBaselineEnabled(reg));
   return result.changes > 0;
+}
+
+function envBaselineEnabled(reg: McpServerRegistration): boolean {
+  return reg.activateIf ? isExternalRegistrationActivated(reg) : true;
 }
 
 /**

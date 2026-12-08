@@ -388,9 +388,9 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
           } else if (choice.time && timeRe.test(choice.time)) {
             schedule.time = choice.time;
           }
-          await updateAutomationTask({ ...scope, taskId, schedule: schedule as never });
+          const revised = await updateAutomationTask({ ...scope, taskId, schedule: schedule as never });
           // schedule 修订会把任务重置为 paused；向导里用户已明确选择，直接激活。
-          await activateAutomationTask({ ...scope, taskId });
+          await activateAutomationTask({ ...scope, taskId, expectedRevision: revised.currentRevision });
         };
         if (notify.dailyReview) await adjust("scheduled-daily-review", notify.dailyReview, "time");
         if (notify.marketWatch) await adjust("scheduled-market-watch", notify.marketWatch, "windows");

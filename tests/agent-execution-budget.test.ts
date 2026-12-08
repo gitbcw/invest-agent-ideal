@@ -46,6 +46,19 @@ test("generic automation internal hints cap max steps and preserve a fallback re
     attemptTimeoutMs: 840_000,
     fallbackMinRemainingMs: 300_000,
   });
+  // 提示无法抬高上限：兜底预留超过服务层上限时被压回。
+  assert.equal(resolveInternalAutomationBudget({
+    channel: "automation",
+    taskType: "automation-execution",
+    maxToolCalls: 30,
+    attemptTimeoutMs: 840_000,
+    fallbackMinRemainingMs: 600_000,
+  }).fallbackMinRemainingMs, 300_000);
+  assert.equal(resolveInternalAutomationBudget({
+    channel: "automation",
+    taskType: "automation-execution",
+    fallbackMinRemainingMs: 0,
+  }).fallbackMinRemainingMs, 1);
   assert.deepEqual(resolveInternalAutomationBudget({
     channel: "api",
     taskType: "automation-execution",
@@ -77,7 +90,7 @@ test("AUTOMATION_UNLIMITED relaxes automation ceilings for co-creation observati
       maxToolCalls: 999,
       attemptTimeoutMs: 9_000_000,
     });
-    assert.equal(unlimited.maxSteps, 50, "unlimited steps align with the run-turn guard ceiling");
+    assert.equal(unlimited.maxSteps, 200, "unlimited steps cover the runner request and the run-turn guard in the same mode");
     assert.equal(unlimited.attemptTimeoutMs, 3_600_000);
   } finally {
     if (previous === undefined) delete process.env.AUTOMATION_UNLIMITED;
@@ -99,4 +112,42 @@ test("automation ceilings cover the runner request and fit inside the run lease"
   assert.ok((ceiling.attemptTimeoutMs ?? 0) >= GENERIC_AUTOMATION_ATTEMPT_TIMEOUT_MS, "agent attempt cap must cover the runner request");
   const totalMs = (ceiling.attemptTimeoutMs ?? 0) + ceiling.fallbackMinRemainingMs + GENERIC_AUTOMATION_COMMIT_RESERVE_MS;
   assert.ok(totalMs <= DEFAULT_AUTOMATION_RUN_LEASE_MS, `attempt + fallback + commit (${totalMs}ms) must fit the run lease (${DEFAULT_AUTOMATION_RUN_LEASE_MS}ms)`);
+});
+
+test("AUTOMATION_UNLIMITED: agent ceilings cover the runner request in the same mode", async () => {
+  // runner 在该模式下请求工具 200 次、兜底预留 600s；其常量在模块加载时读
+  // 开关，无法在本进程内切换，故按其无限制口径的字面值比对。
+  const previous = process.env.AUTOMATION_UNLIMITED;
+  try {
+    process.env.AUTOMATION_UNLIMITED = "1";
+    const budget = resolveInternalAutomationBudget({
+      channel: "automation",
+      taskType: "automation-execution",
+      maxToolCalls: 200,
+      attemptTimeoutMs: 3_600_000,
+      fallbackMinRemainingMs: 600_000,
+    });
+    assert.equal(budget.maxSteps, 200);
+    assert.equal(budget.attemptTimeoutMs, 3_600_000);
+    assert.equal(budget.fallbackMinRemainingMs, 600_000);
+    assert.equal(resolveInternalAutomationBudget({
+      channel: "automation",
+      taskType: "automation-execution",
+      fallbackMinRemainingMs: 9_000_000,
+    }).fallbackMinRemainingMs, 600_000);
+    // 预算通过 run-turn 的步数校验，否则起跑即抛 MASTRA_MAX_STEPS_INVALID。
+    const { runMastraTurn } = await import("../src/mastra/run-turn.js");
+    let invokedMaxSteps: unknown;
+    await runMastraTurn(
+      { conversationId: `unlimited-steps-${process.pid}-${Date.now()}`, text: "test", maxSteps: budget.maxSteps },
+      { agentFactory: (options) => {
+        invokedMaxSteps = (options as { maxSteps?: unknown }).maxSteps;
+        return { stream: () => ({ text: "ok" }) };
+      } },
+    );
+    assert.equal(invokedMaxSteps, 200);
+  } finally {
+    if (previous === undefined) delete process.env.AUTOMATION_UNLIMITED;
+    else process.env.AUTOMATION_UNLIMITED = previous;
+  }
 });

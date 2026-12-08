@@ -20,8 +20,15 @@ const fixture = (async () => {
   const push = await import("../src/services/push-queue.js");
   const weixinDelivery = await import("../src/services/weixin-delivery.js");
   const attention = await import("../src/services/attention-items.js");
+  insertRun = db.sqlite.prepare(
+    "INSERT INTO automation_task_runs (run_id, task_id, revision_id, user_id, project_id, instance_id, origin, idempotency_key, claimed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?)",
+  );
   return { db, automation, push, weixinDelivery, attention };
 })();
+
+let insertRun: { run: (...args: string[]) => unknown };
+const insertScopedRun = (scope: { userId: string; projectId: string; instanceId: string }, runId: string) =>
+  insertRun.run(runId, "fallback-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${runId}-${process.pid}-${Date.now()}`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
 
 const SUMMARY_MESSAGE = "**本周复盘要点**\n\n上证回落至 3813 后放量反弹，情绪回暖；持仓无触发动作。";
 
@@ -42,7 +49,8 @@ async function createTask(taskId: string) {
 
 test("summary push hitting closed WeChat window registers a delivery_fallback attention item (T-584)", async () => {
   const { push, attention, db } = await fixture;
-  const task = await createTask("fallback-awaiting");
+  const task = await createTask(`fallback-awaiting-${process.pid}-${Date.now()}`);
+  insertScopedRun(baseScope, "atrun-fallback-awaiting");
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
@@ -86,6 +94,7 @@ test("summary push hitting closed WeChat window registers a delivery_fallback at
   assert.equal(again.length, 1);
 
   // 非 summary 的挂起推送不登记兜底。
+  insertScopedRun(baseScope, "atrun-fallback-nosummary");
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
@@ -117,7 +126,8 @@ test("resumed summary delivery auto-resolves the fallback item", async () => {
 
 test("opening the fallback conversation seeds the full summary content", async () => {
   const { push, attention } = await fixture;
-  const task = await createTask("fallback-conversation");
+  const task = await createTask(`fallback-conversation-${process.pid}-${Date.now()}`);
+  insertScopedRun(baseScope, "atrun-fallback-conv");
   await push.enqueuePushJob({
     ...baseScope,
     source: "automation",
@@ -147,9 +157,6 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
   const { push, db } = await fixture;
   const suffix = `${process.pid}-${Date.now()}`;
   const scope = { userId: `outcome-user-${suffix}`, projectId: "invest-agent", instanceId: `outcome-instance-${suffix}` };
-  const insertRun = db.sqlite.prepare(
-    "INSERT INTO automation_task_runs (run_id, task_id, revision_id, user_id, project_id, instance_id, origin, idempotency_key, claimed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?)",
-  );
   const outcomesFor = (runId: string) =>
     db.sqlite
       .prepare("SELECT kind, detail_json AS detailJson FROM agent_space_run_outcomes WHERE user_id=? AND run_id=? ORDER BY created_at")
@@ -157,7 +164,7 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
 
   // sent -> delivery_succeeded
   const sentRunId = `outcome-run-sent-${suffix}`;
-  insertRun.run(sentRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-1`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  insertScopedRun(scope, sentRunId);
   const sentJob = await push.enqueuePushJob({
     ...scope,
     source: "automation",
@@ -173,7 +180,7 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
 
   // dead -> delivery_failed
   const deadRunId = `outcome-run-dead-${suffix}`;
-  insertRun.run(deadRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-2`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  insertScopedRun(scope, deadRunId);
   const deadJob = await push.enqueuePushJob({
     ...scope,
     source: "automation",
@@ -189,7 +196,7 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
 
   // a retried (non-terminal) delivery records nothing yet
   const retryRunId = `outcome-run-retry-${suffix}`;
-  insertRun.run(retryRunId, "outcome-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${suffix}-3`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  insertScopedRun(scope, retryRunId);
   await push.enqueuePushJob({
     ...scope,
     source: "automation",
@@ -214,4 +221,28 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
   const noRunOutcome = await push.processDuePushJobs(async () => true);
   assert.equal(noRunOutcome.sent, 1);
   assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS c FROM agent_space_run_outcomes WHERE user_id=?").get(scope.userId) as { c: number }).c, 2);
+});
+
+test("the sources that can suspend a WeChat push are exactly the ones a new inbound message resumes", async () => {
+  const { push, weixinDelivery } = await fixture;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const scope = { userId: `deferable-user-${suffix}`, projectId: "invest-agent", instanceId: `deferable-instance-${suffix}` };
+  const sources = [...weixinDelivery.DEFERABLE_SOURCES, "manual"];
+  assert.ok(sources.length > 1 && !weixinDelivery.DEFERABLE_SOURCES.has("manual"));
+
+  for (const source of sources) {
+    await push.enqueuePushJob({
+      ...scope,
+      source,
+      channel: "weixin-mobile",
+      message: `挂起来源 ${source}`,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      idempotencyKey: `deferable:${suffix}:${source}`,
+    });
+  }
+  const outcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "context_expired" as const }));
+  assert.equal(outcome.awaitingUser, weixinDelivery.DEFERABLE_SOURCES.size, "sources outside the set fail instead of suspending");
+
+  const { resumed } = await weixinDelivery.resumeAwaitingWeixinDeliveries(scope.userId, scope.instanceId);
+  assert.equal(resumed, weixinDelivery.DEFERABLE_SOURCES.size);
 });

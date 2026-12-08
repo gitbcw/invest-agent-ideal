@@ -29,7 +29,7 @@ const PARTNER_CSS = `
 .field input{width:100%;border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:10px 11px;outline:none;background:var(--surface-raised);color:var(--ink);transition:border-color .12s,box-shadow .12s}
 .field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
 .login-card .btn-primary{width:100%;margin-top:18px}
-.login-error{display:none;border:1px solid #fecdd3;background:var(--danger-soft);color:#9f1239;border-radius:var(--radius-sm);padding:9px 10px;font-size:12px;margin-top:12px}
+.login-error{display:none;border:1px solid var(--danger-line);background:var(--danger-soft);color:var(--danger-strong);border-radius:var(--radius-sm);padding:9px 10px;font-size:12px;margin-top:12px}
 .grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:var(--gap);align-items:start}
 .detail{margin-top:var(--gap)}
 .detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap-sm)}

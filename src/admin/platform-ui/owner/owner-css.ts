@@ -26,9 +26,9 @@ export const OWNER_CSS = `
 .health-card strong{display:block;font-size:26px;line-height:1;color:var(--ink)}
 .health-card span{display:block;color:var(--muted);font-size:12px;margin-top:7px}
 .health-card em{display:block;color:var(--muted);font-style:normal;font-size:11px;margin-top:4px;opacity:.85}
-.health-card.is-warn{background:var(--warn-soft);border-color:#fde68a}
+.health-card.is-warn{background:var(--warn-soft);border-color:var(--warn-line)}
 .health-card.is-warn strong{color:var(--warn)}
-.health-card.is-ok{background:var(--ok-soft);border-color:#bbf7d0}
+.health-card.is-ok{background:var(--ok-soft);border-color:var(--ok-line)}
 .health-card.is-ok strong{color:var(--ok)}
 .health-cards .empty{padding:14px;text-align:center;color:var(--muted)}
 .health-cov{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -38,8 +38,8 @@ export const OWNER_CSS = `
 .autom-summary{margin-bottom:10px}
 /* 卡片内链路诊断入口徽章 */
 .audit-ids{margin-top:9px}
-.id-chip{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;background:var(--brand-soft);color:var(--brand-strong);border:1px solid #bfd4f5;border-radius:999px;padding:2px 9px;cursor:pointer;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:border-color .12s,background .12s}
-.id-chip:hover{border-color:var(--brand);background:#dbeafe}
+.id-chip{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;background:var(--brand-soft);color:var(--brand-strong);border:1px solid var(--brand-line);border-radius:999px;padding:2px 9px;cursor:pointer;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:border-color .12s,background .12s}
+.id-chip:hover{border-color:var(--brand);background:var(--brand-hover-strong)}
 .id-chip b{font-weight:750;margin-right:4px;text-transform:uppercase}
 /* 上下文窗口占用条 */
 .ctxbar{position:relative;height:16px;border-radius:999px;background:var(--surface-inset);border:1px solid var(--line-soft);overflow:hidden;margin-top:9px}
@@ -63,12 +63,12 @@ export const OWNER_CSS = `
 .diag-na{color:var(--muted);font-size:12px;font-style:italic;padding:2px 0}
 .diag-more{color:var(--muted);font-size:11px;padding:2px 1px}
 .diag-missing,.diag-ok-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:var(--radius-sm);padding:10px 12px;font-size:12px}
-.diag-missing{background:var(--warn-soft);border:1px solid #fde68a}
+.diag-missing{background:var(--warn-soft);border:1px solid var(--warn-line)}
 .diag-missing-title{display:flex;gap:8px;align-items:center;width:100%}
-.diag-missing-item{display:flex;gap:7px;align-items:center;background:rgba(255,255,255,.6);border:1px solid #fde68a;border-radius:var(--radius-sm);padding:4px 9px}
+.diag-missing-item{display:flex;gap:7px;align-items:center;background:rgba(255,255,255,.6);border:1px solid var(--warn-line);border-radius:var(--radius-sm);padding:4px 9px}
 .diag-missing-item strong{color:var(--warn);font-size:15px}
 .diag-missing-item span{color:var(--ink-soft)}
-.diag-ok-note{background:var(--ok-soft);border:1px solid #bbf7d0;color:var(--ink-soft)}
+.diag-ok-note{background:var(--ok-soft);border:1px solid var(--ok-line);color:var(--ink-soft)}
 .diag-notes{margin-top:10px;color:var(--muted);font-size:11px;line-height:1.7}
 .view.audit-grid{display:none}
 .view.audit-grid.active{display:grid}
@@ -79,8 +79,8 @@ export const OWNER_CSS = `
 .owner-stats{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:12px;margin-bottom:16px}
 .instance-list{display:flex;flex-direction:column;gap:9px}
 .instance-card{border:1px solid var(--line);background:var(--surface-raised);border-radius:var(--radius);padding:11px;cursor:pointer;transition:border-color .12s,background .12s,box-shadow .12s}
-.instance-card:hover{background:var(--surface-sunken);border-color:#9db3d1}
-.instance-card.selected{background:var(--brand-soft);border-color:#60a5fa;box-shadow:0 0 0 1px rgba(96,165,250,.22)}
+.instance-card:hover{background:var(--surface-sunken);border-color:var(--card-line)}
+.instance-card.selected{background:var(--brand-soft);border-color:var(--brand-focus);box-shadow:0 0 0 1px rgba(96,165,250,.22)}
 .row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .name{color:var(--ink);font-weight:650;font-size:13px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;color:var(--muted);word-break:break-all}
@@ -96,16 +96,16 @@ export const OWNER_CSS = `
 .list{display:flex;flex-direction:column;gap:7px}
 .item{background:var(--surface-inset);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px}
 .item-line{display:flex;justify-content:space-between;gap:10px;color:var(--ink-soft);font-size:12px}
-.error{background:var(--danger-soft);border:1px solid #fda4af;color:var(--danger);border-radius:var(--radius);padding:12px;font-size:13px;margin-bottom:14px;display:none}
+.error{background:var(--danger-soft);border:1px solid var(--danger-line-soft);color:var(--danger);border-radius:var(--radius);padding:12px;font-size:13px;margin-bottom:14px;display:none}
 /* owner 旧版 .stat 结构与新令牌 .stat 兼容（value/label 而非 stat-value/stat-label）*/
 .stat .value{color:var(--ink);font-size:24px;font-weight:750;line-height:1}
 .stat .label{color:var(--muted);font-size:12px;margin-top:8px}
 /* 浮动通知（owner 用 fixed notice，区别于 partner 的 inline notice）*/
 .notice{position:fixed;right:22px;bottom:22px;z-index:30;min-width:260px;max-width:min(420px,calc(100vw - 44px));border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px;box-shadow:var(--shadow-md);font-size:13px;line-height:1.45;display:none}
 .notice strong{display:block;color:var(--ink);font-size:13px;margin-bottom:3px}
-.notice-ok{border-color:#bbf7d0;background:var(--ok-soft);color:var(--ok)}
-.notice-warn{border-color:#fde68a;background:var(--warn-soft);color:var(--warn)}
-.notice-error{border-color:#fecdd3;background:var(--danger-soft);color:var(--danger)}
+.notice-ok{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
+.notice-warn{border-color:var(--warn-line);background:var(--warn-soft);color:var(--warn)}
+.notice-error{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger)}
 /* cost-table 复用共享 table 样式，补 owner 专属表头 */
 .cost-table{width:100%;border-collapse:collapse;font-size:12px}
 .cost-table th,.cost-table td{border-bottom:1px solid var(--line-soft);padding:9px 8px;text-align:right;white-space:nowrap}
@@ -124,7 +124,7 @@ export const OWNER_CSS = `
 .cost-toolbar .field{min-width:150px}
 /* segmented（audit scope 切换）*/
 .segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface-inset);border:1px solid var(--line);border-radius:var(--radius);padding:4px}
-.segment{border:0;background:transparent;color:#475569;border-radius:6px;padding:7px 8px;font-size:12px;cursor:pointer}
+.segment{border:0;background:transparent;color:var(--neutral-ink);border-radius:6px;padding:7px 8px;font-size:12px;cursor:pointer}
 .segment.active{background:var(--surface-raised);color:var(--brand-strong);font-weight:650;box-shadow:var(--shadow-sm)}
 /* audit 时间线 */
 .audit-list{display:flex;flex-direction:column;gap:10px}
@@ -142,21 +142,21 @@ export const OWNER_CSS = `
 .audit-meta span{background:var(--surface-inset);border:1px solid var(--line-soft);border-radius:999px;padding:2px 7px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .audit-section{margin-top:11px}
 .audit-section-title{color:var(--muted);font-size:11px;font-weight:650;margin-bottom:5px}
-.audit-text{white-space:pre-wrap;word-break:break-word;background:var(--surface-sunken);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px;max-height:190px;overflow:auto;color:#243447;font-size:12px;line-height:1.55}
-.audit-text.primary{background:var(--brand-soft);border-color:#bfd4f5;color:var(--ink);font-size:13px}
+.audit-text{white-space:pre-wrap;word-break:break-word;background:var(--surface-sunken);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px;max-height:190px;overflow:auto;color:var(--audit-ink);font-size:12px;line-height:1.55}
+.audit-text.primary{background:var(--brand-soft);border-color:var(--brand-line);color:var(--ink);font-size:13px}
 .audit-details{margin-top:10px;border-top:1px solid var(--line-soft);padding-top:8px}
-.audit-details summary{cursor:pointer;color:#475569;font-size:12px;font-weight:650}
+.audit-details summary{cursor:pointer;color:var(--neutral-ink);font-size:12px;font-weight:650}
 .audit-columns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.audit-error{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+.audit-error{background:var(--warn-surface);border-color:var(--warn-line-soft);color:var(--warn-strong-ink)}
 .kv-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
 .kv-table th,.kv-table td{border-bottom:1px solid var(--line-soft);padding:6px 8px;text-align:left}
 .kv-table th{color:var(--muted);font-weight:650;background:var(--surface-sunken)}
 .kv-table tr:last-child td{border-bottom:0}
 #investmentStatePanel details{margin-top:6px}
-#investmentStatePanel summary{cursor:pointer;color:#475569;font-size:12px;font-weight:650}
+#investmentStatePanel summary{cursor:pointer;color:var(--neutral-ink);font-size:12px;font-weight:650}
 .log{white-space:pre-wrap;word-break:break-word;background:var(--surface-inset);color:var(--ink-soft);border:1px solid var(--line-soft);border-radius:var(--radius);padding:10px;max-height:160px;overflow:auto;font-size:12px}
 .qr-box{margin-top:10px;display:none;gap:8px;justify-items:start}
-.qr-box img{width:220px;max-width:100%;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+.qr-box img{width:220px;max-width:100%;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-raised)}
 @media (max-width:980px){
   .shell{display:block}
   aside.sidebar{border-right:0;border-bottom:1px solid var(--line)}

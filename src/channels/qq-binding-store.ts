@@ -88,8 +88,13 @@ export function saveQqBinding(
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   // 先写临时文件再改名，避免崩溃时留下半截密钥文件。
   const tempPath = `${filePath}.${process.pid}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(record, null, 2), { encoding: "utf-8", mode: 0o600 });
-  fs.renameSync(tempPath, filePath);
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(record, null, 2), { encoding: "utf-8", mode: 0o600 });
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
   return record;
 }
 

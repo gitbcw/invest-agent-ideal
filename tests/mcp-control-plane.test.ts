@@ -103,9 +103,11 @@ test("clearMcpServerOverride removes the row", () => {
   try {
     applyMcpServerOverride(TEST_SERVER_ID, false, "待清除");
     assert.ok(readMcpServerOverride(TEST_SERVER_ID));
+    assert.equal(getMcpRegistry().getRegistration(TEST_SERVER_ID)?.enabled, false);
     const removed = clearMcpServerOverride(TEST_SERVER_ID);
     assert.equal(removed, true);
     assert.equal(readMcpServerOverride(TEST_SERVER_ID), null);
+    assert.equal(getMcpRegistry().getRegistration(TEST_SERVER_ID)?.enabled, true, "clearing restores the env baseline in the registry");
     // 再清一次返回 false
     assert.equal(clearMcpServerOverride(TEST_SERVER_ID), false);
   } finally {
@@ -156,6 +158,63 @@ test("override toggles only the enabled flag; trustClass, transport and owner st
     assert.deepEqual(after?.transport, registered.transport);
     assert.equal(after?.owner, "external");
     assert.deepEqual(after?.sessionKinds, ["interactive"]);
+  } finally {
+    sqlite.prepare("DELETE FROM mcp_server_overrides WHERE server_id = ?").run(serverId);
+    resetMcpRegistryForTest();
+  }
+});
+
+const MARKET_DATA_ENV = {
+  INVEST_AGENT_MCP_MARKET_DATA_ENABLED: "true",
+  MARKET_DATA_MCP_URL: "http://127.0.0.1:1/mcp",
+  MARKET_DATA_MCP_TOKEN: "test-token",
+};
+
+function activateMarketDataEnv(): () => void {
+  const previous = Object.fromEntries(Object.keys(MARKET_DATA_ENV).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, MARKET_DATA_ENV);
+  resetMcpRegistryForTest();
+  return () => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    resetMcpRegistryForTest();
+  };
+}
+
+test("clearing an override on an env-activated external server restores it to the env activation result", () => {
+  initDb();
+  const serverId = "market-data-tool";
+  const restore = activateMarketDataEnv();
+  try {
+    const registry = getMcpRegistry();
+    assert.equal(registry.getRegistration(serverId)?.enabled, true);
+
+    assert.equal(applyMcpServerOverride(serverId, false, "停用"), true);
+    assert.equal(clearMcpServerOverride(serverId), true);
+    assert.equal(registry.getRegistration(serverId)?.enabled, true);
+
+    // env 在进程启动后关闭：会话侧按当前 env 不再装配，registry 展示同一结果。
+    assert.equal(applyMcpServerOverride(serverId, true), true);
+    process.env.INVEST_AGENT_MCP_MARKET_DATA_ENABLED = "false";
+    assert.equal(clearMcpServerOverride(serverId), true);
+    assert.equal(registry.getRegistration(serverId)?.enabled, false);
+  } finally {
+    sqlite.prepare("DELETE FROM mcp_server_overrides WHERE server_id = ?").run(serverId);
+    restore();
+  }
+});
+
+test("clearing an override on the builtin service tools server restores it to enabled", () => {
+  initDb();
+  resetMcpRegistryForTest();
+  const serverId = "invest-agent-service-tools";
+  try {
+    assert.equal(applyMcpServerOverride(serverId, false), true);
+    assert.equal(getMcpRegistry().getRegistration(serverId)?.enabled, false);
+    assert.equal(clearMcpServerOverride(serverId), true);
+    assert.equal(getMcpRegistry().getRegistration(serverId)?.enabled, true);
   } finally {
     sqlite.prepare("DELETE FROM mcp_server_overrides WHERE server_id = ?").run(serverId);
     resetMcpRegistryForTest();

@@ -1853,6 +1853,67 @@ test("starter skills inject only for matching conversation requests", async () =
   assert.equal(isStarterSkillApplicable("my-private-skill", "任意请求"), true, "private skills retain their existing behavior");
 });
 
+test("empty prompt text is treated like an absent one: starter skills are not filtered out", async (t) => {
+  const { space, db } = await fixture;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const scope = { userId: `empty-prompt-user-${suffix}`, projectId: "invest-agent", instanceId: `empty-prompt-inst-${suffix}` };
+  const { registerTestProject } = await import("./helpers/mastra-project.js");
+  const projectRoot = await registerTestProject(scope);
+  const seed = db.sqlite;
+  seed.prepare(`INSERT INTO conversation_sessions (conversation_id,user_id,project_id,instance_id,assistant_id,channel,title,last_message_preview,message_count,status,created_at,updated_at)
+                VALUES (?,?,?,?,?,'weixin','空请求会话','',2,'active',?,?)`)
+      .run(`conv-empty-prompt-${suffix}`, scope.userId, scope.projectId, scope.instanceId, scope.instanceId, now, now);
+  for (const label of ["approve", "install"]) {
+    seed.prepare(`INSERT INTO conversation_messages (message_id,conversation_id,user_id,project_id,instance_id,assistant_id,channel,role,content,status,created_at)
+                  VALUES (?,?,?,? ,? ,?,'weixin','user','空请求授权来源','sent',?)`)
+        .run(`empty-prompt-${label}-${suffix}`, `conv-empty-prompt-${suffix}`, scope.userId, scope.projectId, scope.instanceId, scope.instanceId, now);
+  }
+  seed.prepare(`INSERT INTO user_assets (asset_id,user_id,project_id,instance_id,name,status,current_version_id,created_at,updated_at)
+                VALUES ('asset_empty_prompt',?,?,?,'空请求技能资产','active',NULL,?,?)`).run(scope.userId, scope.projectId, scope.instanceId, now, now);
+  const versionDir = path.join(projectRoot, "assets", "asset_empty_prompt", "versions", "ver_empty_prompt");
+  mkdirSync(versionDir, { recursive: true });
+  writeFileSync(path.join(versionDir, "strategy.md"), W2_BODY_V2);
+  seed.prepare(`INSERT INTO user_asset_versions (version_id,asset_id,user_id,project_id,instance_id,version_number,file_name,format,mime_type,size_bytes,checksum,storage_path,source,created_at)
+                VALUES ('ver_empty_prompt','asset_empty_prompt',?,?,?,1,'strategy.md','markdown','text/markdown',?,?,?,'system',?)`)
+      .run(scope.userId, scope.projectId, scope.instanceId, W2_BODY_V2.length, W2_CHK_2, "assets/asset_empty_prompt/versions/ver_empty_prompt/strategy.md", now);
+  const agent = space.createAgent({ scope, name: "空请求助手", actor: "user:a" });
+  space.setAgentStatus(scope, agent.agent_id, "active", "user:a");
+  const skill = space.upsertSkill({ domain: "user", scope, slug: "technical-analysis", name: "技术面", actor: "user:a" });
+  const version = await space.addSkillVersion({
+    domain: "user", scope, skillId: skill.skill_id,
+    contentRef: { contentRefType: "user_asset_version", assetId: "asset_empty_prompt", assetVersionId: "ver_empty_prompt", contentChecksum: W2_CHK_2 },
+    origin: "private_edit", actor: "user:a",
+  });
+  space.approveSkillVersion({ domain: "user", scope, skillId: skill.skill_id, versionId: version.version_id, approvedBy: "user:a", approvalRef: await authz(scope, `empty-prompt-approve-${suffix}`, { operation: "skill.version.approve", objectType: "agent_space_skill_version", objectId: version.version_id, versionId: version.version_id, extraBinding: { skillId: skill.skill_id } }), actor: "user:a" });
+  space.installSkill({ scope, agentId: agent.agent_id, skillId: skill.skill_id, source: "private", versionId: version.version_id, installedBy: "user:a", approvalRef: await authz(scope, `empty-prompt-install-${suffix}`, { operation: "skill.install", objectType: "agent_space_agent_skill_installation", objectId: agent.agent_id, versionId: version.version_id, extraBinding: { skillId: skill.skill_id, source: "private" } }), actor: "user:a" });
+  t.after(() => {
+    db.sqlite.prepare("DELETE FROM conversation_messages WHERE user_id=?").run(scope.userId);
+    db.sqlite.prepare("DELETE FROM conversation_sessions WHERE user_id=?").run(scope.userId);
+    for (const table of ["agent_space_run_basis", "agent_space_agent_skill_installations", "agent_space_skill_versions", "agent_space_skills", "agent_space_agents", "user_asset_versions", "user_assets"]) {
+      db.sqlite.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(scope.userId);
+    }
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  const { buildAgentSpaceTurnOptions } = await import("../src/runtime/agent-space-context.js");
+  const build = (label: string, promptText?: string) => buildAgentSpaceTurnOptions({
+    scope, conversationId: `conv-empty-prompt-${suffix}`, messageId: `${suffix}-${label}`,
+    channel: "api", grantedTools: {}, toolAllowlist: null,
+    ...(promptText !== undefined ? { promptText } : {}),
+  });
+  const filteredOut = async (label: string, promptText?: string) => {
+    const options = await build(label, promptText);
+    return space.getRunBasis(scope, options.basisKey).injection!.sections
+      .filter((section) => section.reason === "not-applicable-to-request")
+      .map((section) => section.section);
+  };
+  assert.deepEqual(await filteredOut("absent"), [], "precondition: an absent prompt keeps every starter skill");
+  assert.deepEqual(await filteredOut("empty", ""), [], "an empty prompt keeps every starter skill, same as an absent one");
+  assert.deepEqual(await filteredOut("blank", "   "), [], "a whitespace-only prompt keeps every starter skill, same as an absent one");
+  assert.deepEqual(await filteredOut("matching", `看${suffix}股票的均线`), [], "a matching request keeps the starter skill");
+  assert.deepEqual(await filteredOut("other", `帮我修改每天的定时任务 ${suffix}`), [`skill:${skill.skill_id}`], "precondition: a non-matching request still filters the starter skill out");
+});
+
 test("W4 rework R1: real-entry wiring — isolated injection captures the final model context", async (t) => {
   const { db, space } = await fixture;
   const { randomUUID } = await import("node:crypto");
@@ -2270,12 +2331,17 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   wf(v1File, Buffer.concat([v1Original, Buffer.from("r6-real-tampered")]));
   const beforeBlocked = assemblyCaptures().length;
   const r6MessageId = randomUUID();
+  // 装配失败发生在模型调用之前：不是模型坏证据，模型健康状态必须原样。
+  const readModelHealthState = () => (db.sqlite.prepare("SELECT value FROM settings WHERE key='model_health_state'").get() as { value: string } | undefined)?.value;
+  const modelHealthBeforeBlocked = readModelHealthState();
+  assert.notEqual(modelHealthBeforeBlocked, undefined, "precondition: the earlier successful turn wrote model health state");
   await runtimeAgent.handleMessage({
     id: r6MessageId, from: scopeA.userId, timestamp: Date.now(),
     content: { text: "R6 真实入口阻断验证" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(assemblyCaptures().length, beforeBlocked, "real conversation entry makes ZERO assembly model calls while required method content is broken");
+  assert.equal(readModelHealthState(), modelHealthBeforeBlocked, "an assembly failure before the model call leaves model health state untouched");
   const blockedBasis = space.findRunBasis(scopeA, `conversation:conv_w1:message:${r6MessageId}`);
   assert.ok(blockedBasis === null || blockedBasis.injection === null, "a blocked entry never records a successful injection (resolution may remain as failure evidence)");
   wf(v1File, v1Original);
@@ -2885,7 +2951,7 @@ test("runtime agent model boundary: disabled model, automation thinking hint, re
   assert.equal(emittedToolCalls > 0, true, "precondition: the model made tool calls before the empty response");
   assert.equal((emptyTurn.response.data ?? {}).executionErrorCode, "MASTRA_EMPTY_RESPONSE");
   assert.equal(typeof (emptyTurn.response.data ?? {}).executionToolCallCount, "number", "the empty response carries the tool-call count when tools ran");
-  assert.ok(((emptyTurn.response.data ?? {}).executionToolCallCount as number) >= emittedToolCalls);
+  assert.equal((emptyTurn.response.data ?? {}).executionToolCallCount, emittedToolCalls, "one model-issued call counts once, not once per stream event");
   const emptyNoToolTurn = await send({ channel: "web" }, `请处理 ${EMPTY_WITHOUT_TOOL}`);
   assert.equal((emptyNoToolTurn.response.data ?? {}).executionErrorCode, "MASTRA_EMPTY_RESPONSE");
   assert.equal((emptyNoToolTurn.response.data ?? {}).executionToolCallCount, undefined, "no tool-call count is attached when no tool ran");

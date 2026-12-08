@@ -41,6 +41,23 @@ export const TOKENS_CSS = `:root{
   --shadow-sm:0 1px 2px rgba(14,34,54,.06);
   --shadow-md:0 14px 40px rgba(14,34,54,.10);
   --gap:14px;--gap-sm:9px;--gap-lg:24px;
+  /* 视图层引用的语义色：状态边框、中性灰阶、审计强调 */
+  --danger-line:#fecdd3;
+  --danger-strong:#9f1239;
+  --danger-deep:#991b1b;
+  --neutral-line:#94a3b8;
+  --neutral-ink:#475569;
+  --warn-line:#fde68a;
+  --ok-line:#bbf7d0;
+  --brand-line:#bfd4f5;
+  --brand-hover-strong:#dbeafe;
+  --card-line:#9db3d1;
+  --brand-focus:#60a5fa;
+  --danger-line-soft:#fda4af;
+  --audit-ink:#243447;
+  --warn-surface:#fff7ed;
+  --warn-line-soft:#fed7aa;
+  --warn-strong-ink:#9a3412;
 }`;
 
 // 全局重置与 body 基线。

@@ -7,7 +7,7 @@ import { badRequest, fail, getIp, getUserAgent, ok } from "@/lib/http";
 import {
   createSessionToken,
   setSessionCookie,
-  verifyPassword
+  verifyLoginPassword
 } from "@/lib/auth";
 
 const LoginSchema = z.object({
@@ -38,26 +38,15 @@ export async function POST(request: Request) {
   const genericFail = () =>
     fail("INVALID_CREDENTIALS", "账号或密码错误", { status: 401, retryable: false });
 
-  if (!user) {
+  const verdict = await verifyLoginPassword(user, password);
+  if (!user || !verdict.ok) {
     audit.recordAuthEvent({
+      ...(user ? { userId: user.id } : {}),
       username,
       event: "login_failed",
       ip: getIp(request as never),
       userAgent: getUserAgent(request as never),
-      details: "user_not_found"
-    });
-    return genericFail();
-  }
-
-  const passwordOk = await verifyPassword(password, user.passwordHash);
-  if (!passwordOk) {
-    audit.recordAuthEvent({
-      userId: user.id,
-      username,
-      event: "login_failed",
-      ip: getIp(request as never),
-      userAgent: getUserAgent(request as never),
-      details: "password_mismatch"
+      details: verdict.failure ?? "password_mismatch"
     });
     return genericFail();
   }

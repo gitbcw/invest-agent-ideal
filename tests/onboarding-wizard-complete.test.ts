@@ -68,6 +68,54 @@ test("onboarding wizard completion applies notify choices and times to the defau
     const invalidTasks = tasksOf(invalidUser);
     assert.equal(invalidTasks["scheduled-daily-review"].status, "active");
     assert.equal(invalidTasks["scheduled-daily-review"].schedule.time, "19:00");
+
+    // 修订与激活之间若被并发改动版本，激活必须拒绝，而不是激活一个没人确认过的版本。
+    // 两步之间没有 SQL，只能在 JS 层制造窗口：updateAutomationTask 收尾时「读任务行 → 读修订行」
+    // 是它返回前的最后一组读取，在那次修订行读取之后改版本号，等价于它返回后被人改了版本。
+    const raceUser = `wizard-race-${suffix}`;
+    const rawPrepare = sqlite.prepare.bind(sqlite);
+    const isTaskRead = (sql: string) => /FROM automation_tasks\s+WHERE task_id = \?/.test(sql);
+    const isRevisionRead = (sql: string) => /FROM automation_task_revisions\s+WHERE (revision_id|task_id) = \?/.test(sql);
+    let armed = false;
+    let injected = false;
+    let taskReadsAfterArm = 0;
+    sqlite.prepare = ((sql: string) => {
+      const statement = rawPrepare(sql);
+      if (/SELECT schedule_json AS scheduleJson FROM automation_task_revisions/.test(sql)) {
+        armed = true;
+        return statement;
+      }
+      if (!armed || injected) return statement;
+      if (isTaskRead(sql)) {
+        const get = statement.get.bind(statement);
+        statement.get = ((...args: unknown[]) => {
+          taskReadsAfterArm += 1;
+          return get(...args);
+        }) as typeof statement.get;
+      } else if (isRevisionRead(sql)) {
+        const get = statement.get.bind(statement);
+        statement.get = ((...args: unknown[]) => {
+          const row = get(...args);
+          // 第 1 组是修订前的校验读取，第 2 组是收尾读取。
+          if (taskReadsAfterArm === 2) {
+            injected = true;
+            rawPrepare("UPDATE automation_tasks SET current_revision = current_revision + 1 WHERE user_id = ? AND task_type = 'scheduled-daily-review'").run(raceUser);
+          }
+          return row;
+        }) as typeof statement.get;
+      }
+      return statement;
+    }) as typeof sqlite.prepare;
+    let raced;
+    try {
+      raced = await complete({ userId: raceUser, notify: { dailyReview: { enabled: true, time: "20:15" } } });
+    } finally {
+      sqlite.prepare = rawPrepare;
+    }
+    assert.equal(injected, true, "并发修订注入点未命中");
+    assert.notEqual(raced.statusCode, 200, raced.body);
+    assert.match(raced.body, /AUTOMATION_REVISION_CONFLICT/);
+    assert.equal(tasksOf(raceUser)["scheduled-daily-review"].status, "paused");
   } finally {
     await app.close();
   }

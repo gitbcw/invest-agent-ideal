@@ -263,7 +263,7 @@ test("a save interrupted before rename leaves no readable binding and keeps the 
   }
   assert.deepEqual(store.loadQqBinding(scope, dir), first);
   assert.deepEqual(JSON.parse(readFileSync(target, "utf-8")), first);
-  for (const name of tempFiles()) rmSync(path.join(dir, name));
+  assert.deepEqual(tempFiles(), [], "the temp file holding the rejected secret is removed");
   rmSync(dir, { recursive: true, force: true });
 });
 

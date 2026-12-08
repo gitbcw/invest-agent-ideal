@@ -6,7 +6,7 @@ import { logger } from "../lib/logger.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { hasActiveWeixinComplexTask } from "../channels/weixin-activity.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";
-import { recordWeixinDeliveryAttempt, type WeixinDeliveryResult } from "./weixin-delivery.js";
+import { DEFERABLE_SOURCES, recordWeixinDeliveryAttempt, type WeixinDeliveryResult } from "./weixin-delivery.js";
 import { recordDeliveryFallbackAttention, resolveDeliveryFallbackAttentionByRun } from "./attention-items.js";
 import { hasQqRecipient, type QqDeliveryResult } from "../channels/qq-bot.js";
 
@@ -56,7 +56,6 @@ const RETRY_DELAYS_MS = [
 const USER_ACTIVE_DEFER_MS = 2 * 60 * 1000;
 const PUSH_PROCESSING_LEASE_MS = 2 * 60 * 1000;
 // 微信的 context_expired 等"等用户来消息"类失败可挂起为 awaiting_user；QQ 官方主动消息没有这条会话窗口。
-const DEFERABLE_SOURCES = new Set(["scheduler", "onboarding_commit", "automation"]);
 // automation 推送的默认业务有效期：awaiting_user 只恢复未过期的微信 job，无有效期会永远滞留。
 const envAutomationValidityMs = Number(process.env.AUTOMATION_PUSH_VALIDITY_MS);
 const AUTOMATION_PUSH_VALIDITY_MS = Number.isFinite(envAutomationValidityMs) && envAutomationValidityMs > 0

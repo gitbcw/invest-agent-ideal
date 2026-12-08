@@ -10,7 +10,7 @@ process.env.PLATFORM_BOOTSTRAP_PASSWORD = `owner-password-${process.pid}-${Date.
 process.env.PLATFORM_ANONYMIZATION_SECRET = `audit-issues-secret-${process.pid}-${Date.now()}`;
 process.env.PLATFORM_WEIXIN_AUTO_START = "false";
 
-test("audit issuesOnly keeps only failed pushes and non-successful scheduler runs", async () => {
+test("audit issuesOnly keeps failed pushes and finished non-successful runs, but not in-flight claimed runs", async () => {
   const { sqlite } = await import("../src/db/index.js");
   const { createServer } = await import("../src/server.js");
   const app = await createServer();
@@ -58,8 +58,9 @@ test("audit issuesOnly keeps only failed pushes and non-successful scheduler run
     const probeIds = items.map((item) => String(item.id)).filter((id) => id.endsWith(suffix));
     assert.deepEqual(
       probeIds.map((id) => id.slice("audit-".length, id.length - suffix.length - 1)).sort(),
-      ["push-dead", "push-expired", "push-failed", "run-claimed", "run-error", "run-failed"],
+      ["push-dead", "push-expired", "push-failed", "run-error", "run-failed"],
     );
+    assert.ok(!probeIds.includes(`audit-run-claimed-${suffix}`), "在途 claimed 运行不算异常");
   } finally {
     await app.close();
   }

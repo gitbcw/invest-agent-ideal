@@ -120,4 +120,19 @@ export default tseslint.config(
     files: ["src/lib/logger.ts", "src/scripts/**", "apps/**"],
     rules: { "no-console": "off" },
   },
+  {
+    // 色值只能定义在 tokens.ts；其他视图层一律引用 var(--xxx)。
+    files: ["src/admin/platform-ui/**/*.ts"],
+    ignores: ["src/admin/platform-ui/tokens.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(Literal[value.raw=/#[0-9a-fA-F]{3,8}\\b/], TemplateElement[value.raw=/#[0-9a-fA-F]{3,8}\\b/])",
+          message: "色值只能在 tokens.ts 定义，视图层请引用 var(--xxx) 令牌。",
+        },
+      ],
+    },
+  },
 );

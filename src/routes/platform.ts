@@ -253,9 +253,9 @@ async function loadAuditTimeline(input: { userId?: string; instanceId?: string; 
   if (input.userId) taskConditions.push(eq(scheduledTaskRuns.userId, input.userId));
   if (input.instanceId) taskConditions.push(eq(scheduledTaskRuns.instanceId, input.instanceId));
   if (input.sinceIso) taskConditions.push(gte(scheduledTaskRuns.createdAt, input.sinceIso));
-  // 调度运行侧 success/succeeded/skipped 之外都算异常（含仍在执行的 claimed）。
+  // claimed 是执行中的在途状态，只有结束且非成功的运行才算异常。
   if (input.issuesOnly) {
-    taskConditions.push(sql`${scheduledTaskRuns.status} IS NOT NULL AND ${scheduledTaskRuns.status} NOT IN ('success', 'succeeded', 'skipped')`);
+    taskConditions.push(sql`${scheduledTaskRuns.status} IS NOT NULL AND ${scheduledTaskRuns.status} NOT IN ('success', 'succeeded', 'skipped', 'claimed')`);
   }
   // The rule-alert page owns the full sampling history. Keep general audit focused on
   // actionable scheduler activity while preserving rule hits, errors, and suppression.

@@ -56,6 +56,9 @@ test("isModelAttributableFailure：取消/并发锁/预算收尾不归因模型�
   assert.equal(isModelAttributableFailure("Error: TASK_CANCELLED: execution deadline exceeded"), false);
   assert.equal(isModelAttributableFailure("MastraTurnBusyError: MASTRA_TURN_BUSY: conversation busy"), false);
   assert.equal(isModelAttributableFailure(FORCE_FINAL_ERROR), false);
+  // Agent Space 的规则拒绝（授权、状态迁移、归属校验）发生在模型调用之外，不是模型证据。
+  assert.equal(isModelAttributableFailure("AgentSpaceError: AGENT_SPACE_NOT_FOUND: agent missing"), false);
+  assert.equal(isModelAttributableFailure("AgentSpaceError: AGENT_SPACE_APPROVAL_REQUIRED: token missing"), false);
   // 模型侧失败：保持计入（含未知错误默认归因）。
   assert.equal(isModelAttributableFailure(UPSTREAM_ERROR), true);
   assert.equal(isModelAttributableFailure("MASTRA_EMPTY_RESPONSE: 空响应"), true);
