@@ -33,9 +33,8 @@ test("Mastra backend reads scoped portfolio projections and daily records withou
         "daily-2", "alice", "invest-agent", "invest-agent-alice", "daily_plan", "2026-08-02", JSON.stringify({ plan_date: "2026-08-02", generated_at: "2026-08-02T01:00:00Z", summary: "s2", content: "c2", data: null }), "plans/daily/2026-08-02.yaml", "source", "batch", new Date().toISOString()
       );
       const backends = (await import("./src/lib/data-backend.ts")).default;
-      const { ACTIVE_BACKEND, portfolioBackend, watchlistBackend, planBackend } = backends;
+      const { portfolioBackend, watchlistBackend, planBackend } = backends;
       const dailyPlanBackend = (await import("./src/lib/daily-plan-backend.ts")).default.dailyPlanBackend;
-      assert.equal(ACTIVE_BACKEND, "mastra");
       assert.equal((await portfolioBackend.listActive("alice", "invest-agent-alice")).length, 1);
       assert.equal((await portfolioBackend.listAll("alice", "invest-agent-alice")).length, 2);
       assert.equal((await watchlistBackend.list("alice", "invest-agent-alice"))[0].code, "600000");

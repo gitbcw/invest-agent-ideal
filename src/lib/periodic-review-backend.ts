@@ -19,7 +19,6 @@ import { ensureWorkspace, resolveWorkspacePath } from "./workspace.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "./user-context.js";
 import { logger } from "./logger.js";
 import { sqlite } from "../db/index.js";
-import { ACTIVE_BACKEND } from "./data-backend.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 import { DEFAULT_PROJECT_ID } from "./user-context.js";
 

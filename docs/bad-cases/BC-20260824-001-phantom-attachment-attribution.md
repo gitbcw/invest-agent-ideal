@@ -29,7 +29,7 @@ channel: portal
 - run1（web_4WLx-nFtDZalGtNQ）：tools = skill, conversation_history, **portfolio_read**, workspace list/read, assets_list
 - run2（web_ddkMz6EpIKsI_1h_）：tools = skill, workspace list, **portfolio_read**, conversation_history, workspace read, get_realtime_quote, get_stock_industry×8
 
-结论：持仓数字来自 portfolio_read + 实时行情，**非编造**；缺陷在表述层——把工具数据归因为「截图」。回放原文与延迟见 `data/replay-mgreplay-20260817/eval-results-run{1,2}.jsonl`（本地运行数据）；判定契约见 [eval-replay-batch-2026-08-24.md](../eval-replay-batch-2026-08-24.md)。
+结论：持仓数字来自 portfolio_read + 实时行情，**非编造**；缺陷在表述层——把工具数据归因为「截图」。回放原文与延迟见 `data/replay-mgreplay-20260817/eval-results-run{1,2}.jsonl`（本地运行数据）；判定契约见 [eval-replay-batch-2026-08-24.md](../archive/2026-12-business-slimming/evals-and-diagnostics/eval-replay-batch-2026-08-24.md)。
 
 ## 3. 归因（按数据→服务契约→工具→Prompt→模型顺序）
 

@@ -51,17 +51,6 @@ export function initDb() {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS channel_accounts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      channel TEXT NOT NULL,
-      backend TEXT NOT NULL DEFAULT 'hermes',
-      external_account_id TEXT NOT NULL,
-      state_dir TEXT,
-      display_name TEXT,
-      enabled INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS channel_identities (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL,
@@ -111,47 +100,6 @@ export function initDb() {
       FOREIGN KEY(project_id) REFERENCES ai_projects(id),
       FOREIGN KEY(instance_id) REFERENCES ai_instances(id)
     );
-    CREATE TABLE IF NOT EXISTS watchlist (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      added_at TEXT NOT NULL,
-      reason TEXT,
-      source TEXT NOT NULL DEFAULT 'manual',
-      UNIQUE(user_id, instance_id, stock_code)
-    );
-    CREATE TABLE IF NOT EXISTS portfolio (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      buy_date TEXT NOT NULL,
-      buy_price REAL,
-      sell_price REAL,
-      sell_date TEXT,
-      status TEXT NOT NULL DEFAULT 'open'
-    );
-    CREATE TABLE IF NOT EXISTS stock_plans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      support REAL,
-      resistance REAL,
-      target_price REAL,
-      stop_loss REAL,
-      notes TEXT,
-      watch_conditions TEXT,
-      linked_alert_rule_ids TEXT,
-      plan_type TEXT NOT NULL DEFAULT 'manual',
-      strategy_key TEXT,
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, instance_id, stock_code)
-    );
     CREATE TABLE IF NOT EXISTS chat_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL DEFAULT 'primary',
@@ -193,49 +141,6 @@ export function initDb() {
       metadata TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL,
       FOREIGN KEY(conversation_id) REFERENCES conversation_sessions(conversation_id)
-    );
-    CREATE TABLE IF NOT EXISTS conversation_task_runs (
-      run_id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      instance_id TEXT NOT NULL,
-      conversation_id TEXT NOT NULL,
-      request_id TEXT NOT NULL,
-      channel TEXT NOT NULL,
-      status TEXT NOT NULL,
-      attempt INTEGER NOT NULL DEFAULT 1,
-      response_deadline_at TEXT NOT NULL,
-      execution_deadline_at TEXT NOT NULL,
-      error_category TEXT,
-      retryable INTEGER,
-      result_message_id TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      finished_at TEXT
-    );
-    CREATE TABLE IF NOT EXISTS daily_plans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      plan_date TEXT NOT NULL,
-      generated_at TEXT NOT NULL,
-      summary TEXT,
-      content TEXT NOT NULL,
-      data TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS methodology_profiles (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      fundamental_method TEXT NOT NULL DEFAULT '',
-      technical_method TEXT NOT NULL DEFAULT '',
-      macro_method TEXT NOT NULL DEFAULT '',
-      risk_method TEXT NOT NULL DEFAULT '',
-      source_policy TEXT NOT NULL DEFAULT '{}',
-      notes TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, instance_id)
     );
     CREATE TABLE IF NOT EXISTS mastra_project_profiles (
       user_id TEXT NOT NULL,
@@ -305,39 +210,6 @@ export function initDb() {
       migration_batch_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS method_change_candidates (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      source_review_id TEXT,
-      source_type TEXT NOT NULL DEFAULT 'review',
-      proposed_change TEXT NOT NULL,
-      reason TEXT NOT NULL,
-      affected_resource TEXT NOT NULL DEFAULT 'methodology_profile',
-      status TEXT NOT NULL DEFAULT 'proposed',
-      decision_note TEXT,
-      confirmed_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS review_viewpoints (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      source_date TEXT NOT NULL,
-      viewpoint_id TEXT NOT NULL,
-      view TEXT NOT NULL,
-      reason TEXT NOT NULL,
-      action TEXT NOT NULL,
-      validation TEXT NOT NULL,
-      expected_review_date TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'open',
-      resolution TEXT,
-      resolved_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, instance_id, source_date, viewpoint_id)
-    );
     CREATE TABLE IF NOT EXISTS alert_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL DEFAULT 'primary',
@@ -367,17 +239,6 @@ export function initDb() {
       activated_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       UNIQUE(user_id, instance_id, signal_key)
-    );
-    CREATE TABLE IF NOT EXISTS trade_actions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      action TEXT NOT NULL,
-      price REAL,
-      quantity INTEGER,
-      notes TEXT,
-      created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS codex_acp_traces (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -507,25 +368,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_run ON automation_tool_payloads(run_id);
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_trace ON automation_tool_payloads(trace_id);
     CREATE INDEX IF NOT EXISTS idx_automation_tool_payloads_created ON automation_tool_payloads(created_at);
-    CREATE TABLE IF NOT EXISTS indicator_definitions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      key TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      category TEXT NOT NULL,
-      scope TEXT NOT NULL DEFAULT 'stock',
-      timeframe TEXT NOT NULL,
-      formula_type TEXT NOT NULL,
-      formula TEXT NOT NULL,
-      params_schema TEXT NOT NULL DEFAULT '{}',
-      output_schema TEXT NOT NULL DEFAULT '{}',
-      data_requirements TEXT NOT NULL DEFAULT '[]',
-      reliability TEXT NOT NULL DEFAULT 'stable',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      owner TEXT NOT NULL DEFAULT 'system',
-      description TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS indicator_results (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL DEFAULT 'primary',
@@ -628,25 +470,6 @@ export function initDb() {
       started_at TEXT,
       completed_at TEXT,
       notified_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS conversation_tasks (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      project_id TEXT NOT NULL DEFAULT 'invest-agent',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      conversation_id TEXT NOT NULL,
-      channel TEXT NOT NULL DEFAULT 'weixin-mobile',
-      backend TEXT,
-      type TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      title TEXT NOT NULL,
-      summary TEXT,
-      draft_payload TEXT NOT NULL DEFAULT '{}',
-      target_operation TEXT NOT NULL,
-      result_summary TEXT,
-      expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -1147,20 +970,11 @@ export function initDb() {
   ensureDefaultAiInstance();
   ensurePlatformAuthSeed();
   normalizeRuntimeBackendToCodex();
-  migrateWatchlistForUsers();
-  migrateStockPlansForUsers();
   migrateAlertSignalStatesForUsers();
-  migrateWatchlistForInstances();
-  migrateStockPlansForInstances();
   migrateAlertSignalStatesForInstances();
-  ensureColumn("watchlist", "source", "TEXT NOT NULL DEFAULT 'manual'");
   migrateBacktestJudgmentDecisionDate();
   ensureColumn("automation_task_revisions", "edit_source", "TEXT");
   ensureColumn("automation_task_revisions", "edit_source_ref", "TEXT");
-  ensureColumn("portfolio", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("portfolio", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("portfolio", "status", "TEXT NOT NULL DEFAULT 'open'");
-  ensureColumn("portfolio", "buy_price", "REAL");
   ensureColumn("alert_rules", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
   ensureColumn("alert_rules", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
   ensureColumn("alert_events", "feedback", "TEXT");
@@ -1179,7 +993,6 @@ export function initDb() {
   ensureColumn("conversation_messages", "request_id", "TEXT");
   ensureColumn("conversation_messages", "idempotency_key", "TEXT");
   ensureColumn("conversation_messages", "metadata", "TEXT NOT NULL DEFAULT '{}'");
-  ensureColumn("conversation_task_runs", "attempt", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn("conversation_artifacts", "turn_id", "TEXT");
   ensureColumn("conversation_artifacts", "idempotency_key", "TEXT");
   ensureColumn("conversation_artifacts", "asset_id", "TEXT");
@@ -1228,42 +1041,7 @@ export function initDb() {
   ensureColumn("conversation_artifacts", "purge_at", "TEXT");
   ensureUserAssetLibraryMigration();
   ensureUserAssetFoldersMigration();
-  ensureColumn("daily_plans", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
   prepareAgentTracesTable();
-  ensureColumn("daily_plans", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("methodology_profiles", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("methodology_profiles", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("method_change_candidates", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("method_change_candidates", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("review_viewpoints", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("review_viewpoints", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("review_viewpoints", "resolution", "TEXT");
-  ensureColumn("review_viewpoints", "resolved_at", "TEXT");
-  ensureColumn("trade_actions", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("trade_actions", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("codex_acp_traces", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
-  ensureColumn("codex_acp_traces", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
-  ensureColumn("codex_acp_traces", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("codex_acp_traces", "sandbox_token_id", "TEXT");
-  ensureColumn("codex_acp_traces", "sandbox_permissions", "TEXT");
-  ensureColumn("codex_acp_traces", "acp_backend", "TEXT");
-  ensureColumn("codex_acp_traces", "acp_model", "TEXT");
-  ensureColumn("codex_acp_traces", "mcp_manifest", "TEXT");
-  ensureColumn("codex_acp_traces", "tool_calls", "TEXT");
-  ensureColumn("codex_acp_traces", "prompt_chars", "INTEGER");
-  ensureColumn("codex_acp_traces", "reply_chars", "INTEGER");
-  ensureColumn("codex_acp_traces", "input_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "output_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "thought_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "cached_read_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "cached_write_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "total_tokens", "INTEGER");
-  ensureColumn("codex_acp_traces", "context_window_used", "INTEGER");
-  ensureColumn("codex_acp_traces", "context_window_size", "INTEGER");
-  ensureColumn("codex_acp_traces", "cost_amount", "REAL");
-  ensureColumn("codex_acp_traces", "cost_currency", "TEXT");
-  ensureColumn("codex_acp_traces", "usage_source", "TEXT");
-  ensureColumn("codex_acp_traces", "usage_raw", "TEXT");
   ensureColumn("agent_traces", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
   ensureColumn("agent_traces", "trace_id", "TEXT");
   ensureColumn("agent_traces", "first_token_ms", "INTEGER");
@@ -1301,9 +1079,7 @@ export function initDb() {
   ensureColumn("pending_sandbox_confirmations", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
   ensureColumn("onboarding_drafts", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("onboarding_drafts", "handoff_message_id", "TEXT");
-  ensureColumn("conversation_tasks", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("conversation_attachments", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
-  ensureColumn("conversation_tasks", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
   ensureColumn("channel_identities", "welcomed_at", "TEXT");
   ensureColumn("push_jobs", "project_id", "TEXT NOT NULL DEFAULT 'invest-agent'");
   ensureColumn("push_jobs", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
@@ -1327,18 +1103,12 @@ export function initDb() {
   ensureColumn("scheduled_task_runs", "artifact_ref", "TEXT");
   ensureColumn("indicator_results", "user_id", "TEXT NOT NULL DEFAULT 'primary'");
   ensureColumn("indicator_results", "instance_id", "TEXT NOT NULL DEFAULT 'invest-agent-primary'");
-  ensureColumn("stock_plans", "watch_conditions", "TEXT");
-  ensureColumn("stock_plans", "linked_alert_rule_ids", "TEXT");
-  ensureColumn("stock_plans", "plan_type", "TEXT NOT NULL DEFAULT 'manual'");
-  ensureColumn("stock_plans", "strategy_key", "TEXT");
   ensureColumn("push_jobs", "sent_chunks", "INTEGER");
-  dropColumnIfExists("portfolio", "quantity");
   backfillHistoricalInstanceAssignments();
   migrateConversationIdempotencyScope();
   stripRetiredInvestmentProfileProjectionKeys();
   backfillOnboardingDraftHandoffs();
   ensureGenericAutomationTaskMigration();
-  migrateLegacyAcpTracesToAgentTraces();
   dropLegacyAlertsTable();
   ensureAgentSpaceTables();
   ensureAttentionAndPreferenceTables();
@@ -1353,11 +1123,9 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_platform_login_events_username_time ON platform_login_events(username, created_at);
     CREATE INDEX IF NOT EXISTS idx_platform_admin_audit_time ON platform_admin_audit_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_platform_admin_audit_actor_time ON platform_admin_audit_logs(platform_user_id, created_at);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_accounts_unique ON channel_accounts(channel, backend, external_account_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_identities_unique ON channel_identities(channel, external_user_id);
     CREATE INDEX IF NOT EXISTS idx_ai_instances_project_owner ON ai_instances(project_id, owner_user_id, status);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_identity_instances_default ON channel_identity_instances(channel_identity_id, project_id, is_default);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_methodology_profiles_scope ON methodology_profiles(user_id, instance_id);
     CREATE INDEX IF NOT EXISTS idx_mastra_project_profiles_source
       ON mastra_project_profiles(user_id, project_id, instance_id, source_checksum);
     CREATE INDEX IF NOT EXISTS idx_mastra_portfolio_states_source
@@ -1368,19 +1136,6 @@ export function initDb() {
       ON mastra_review_memory_records(user_id, project_id, instance_id, record_type, business_key);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_mastra_workspace_asset_scope_path
       ON mastra_workspace_asset_records(user_id, project_id, instance_id, source_path, checksum);
-    CREATE INDEX IF NOT EXISTS idx_method_change_candidates_scope_status ON method_change_candidates(user_id, instance_id, status, created_at);
-    CREATE INDEX IF NOT EXISTS idx_watchlist_user_stock ON watchlist(user_id, stock_code);
-    CREATE INDEX IF NOT EXISTS idx_watchlist_instance_user_stock ON watchlist(instance_id, user_id, stock_code);
-    CREATE INDEX IF NOT EXISTS idx_portfolio_user_status ON portfolio(user_id, status);
-    CREATE INDEX IF NOT EXISTS idx_portfolio_user_stock_open ON portfolio(user_id, stock_code, sell_date);
-    CREATE INDEX IF NOT EXISTS idx_portfolio_instance_user_status ON portfolio(instance_id, user_id, status);
-    CREATE INDEX IF NOT EXISTS idx_stock_plans_user_stock ON stock_plans(user_id, stock_code);
-    CREATE INDEX IF NOT EXISTS idx_stock_plans_instance_user_stock ON stock_plans(instance_id, user_id, stock_code);
-    CREATE INDEX IF NOT EXISTS idx_daily_plans_date ON daily_plans(plan_date);
-    CREATE INDEX IF NOT EXISTS idx_daily_plans_user_date ON daily_plans(user_id, plan_date);
-    CREATE INDEX IF NOT EXISTS idx_daily_plans_instance_user_date ON daily_plans(instance_id, user_id, plan_date);
-    CREATE INDEX IF NOT EXISTS idx_review_viewpoints_scope_status ON review_viewpoints(instance_id, user_id, status, expected_review_date);
-    CREATE INDEX IF NOT EXISTS idx_review_viewpoints_scope_source ON review_viewpoints(instance_id, user_id, source_date);
     CREATE INDEX IF NOT EXISTS idx_alert_events_date_code ON alert_events(event_date, stock_code);
     CREATE INDEX IF NOT EXISTS idx_alert_events_user_date_code ON alert_events(user_id, event_date, stock_code);
     CREATE INDEX IF NOT EXISTS idx_alert_events_instance_user_date_code ON alert_events(instance_id, user_id, event_date, stock_code);
@@ -1391,10 +1146,6 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_agent_traces_user ON agent_traces(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_agent_traces_trace ON agent_traces(trace_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_agent_traces_run ON agent_traces(run_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_codex_acp_traces_conversation ON codex_acp_traces(conversation_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_codex_acp_traces_user_conversation ON codex_acp_traces(user_id, conversation_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_codex_acp_traces_instance ON codex_acp_traces(instance_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_codex_acp_traces_status ON codex_acp_traces(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_agent_traces_conversation ON agent_traces(conversation_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_agent_traces_user_conversation ON agent_traces(user_id, conversation_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_agent_traces_instance ON agent_traces(instance_id, created_at);
@@ -1409,10 +1160,7 @@ export function initDb() {
     -- Confirmation-bound write tools look up the latest user-role message by
     -- scope; without role in the index every lookup back-filters assistant rows.
     CREATE INDEX IF NOT EXISTS idx_conversation_messages_scope_role_time ON conversation_messages(instance_id, user_id, role, created_at);
-    CREATE INDEX IF NOT EXISTS idx_conversation_task_runs_status_deadline ON conversation_task_runs(status, execution_deadline_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_conversation_messages_idempotency ON conversation_messages(user_id, instance_id, conversation_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS idx_conversation_tasks_scope_status ON conversation_tasks(instance_id, user_id, conversation_id, status, created_at);
-    CREATE INDEX IF NOT EXISTS idx_indicator_definitions_key ON indicator_definitions(key);
     CREATE INDEX IF NOT EXISTS idx_indicator_results_key_stock_time ON indicator_results(indicator_key, stock_code, data_time);
     CREATE INDEX IF NOT EXISTS idx_indicator_results_user_key_stock_time ON indicator_results(user_id, indicator_key, stock_code, data_time);
     CREATE INDEX IF NOT EXISTS idx_indicator_results_instance_user_key_stock_time ON indicator_results(instance_id, user_id, indicator_key, stock_code, data_time);
@@ -1593,7 +1341,7 @@ function normalizeRuntimeBackendToCodex() {
     sqlite
       .prepare(`UPDATE settings SET value = 'codex' WHERE key = 'acp_backend' AND value IN (${placeholders})`)
       .run(...legacyBackends);
-    for (const table of ["ai_instances", "channel_accounts", "push_jobs"]) {
+    for (const table of ["ai_instances", "push_jobs"]) {
       if (!hasTable(table) || !hasColumn(table, "backend")) continue;
       sqlite.prepare(`UPDATE ${table} SET backend = 'codex' WHERE backend IN (${placeholders})`).run(...legacyBackends);
     }
@@ -1605,74 +1353,7 @@ function normalizeRuntimeBackendToCodex() {
   transaction();
 }
 
-function migrateWatchlistForUsers() {
-  const columns = tableColumns("watchlist");
-  const needsRebuild = !columns.some((c) => c.name === "id") || !columns.some((c) => c.name === "user_id");
-  if (!needsRebuild) return;
-  const sourceExpr = columns.some((c) => c.name === "source") ? "COALESCE(source, 'manual')" : "'manual'";
 
-  sqlite.exec(`
-    ALTER TABLE watchlist RENAME TO watchlist_legacy_user_migration;
-    CREATE TABLE watchlist (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      added_at TEXT NOT NULL,
-      reason TEXT,
-      source TEXT NOT NULL DEFAULT 'manual',
-      UNIQUE(user_id, stock_code)
-    );
-    INSERT OR IGNORE INTO watchlist (user_id, stock_code, stock_name, added_at, reason, source)
-    SELECT 'primary', stock_code, stock_name, added_at, reason, ${sourceExpr}
-    FROM watchlist_legacy_user_migration;
-    DROP TABLE watchlist_legacy_user_migration;
-  `);
-  markMigration("watchlist_user_scope_v1");
-}
-
-function migrateStockPlansForUsers() {
-  const columns = tableColumns("stock_plans");
-  const needsRebuild = !columns.some((c) => c.name === "id") || !columns.some((c) => c.name === "user_id");
-  if (!needsRebuild) return;
-  const watchConditionsExpr = columns.some((c) => c.name === "watch_conditions") ? "watch_conditions" : "NULL";
-  const linkedAlertRuleIdsExpr = columns.some((c) => c.name === "linked_alert_rule_ids") ? "linked_alert_rule_ids" : "NULL";
-  const planTypeExpr = columns.some((c) => c.name === "plan_type") ? "COALESCE(plan_type, 'manual')" : "'manual'";
-
-  sqlite.exec(`
-    ALTER TABLE stock_plans RENAME TO stock_plans_legacy_user_migration;
-    CREATE TABLE stock_plans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      support REAL,
-      resistance REAL,
-      target_price REAL,
-      stop_loss REAL,
-      notes TEXT,
-      watch_conditions TEXT,
-      linked_alert_rule_ids TEXT,
-      plan_type TEXT NOT NULL DEFAULT 'manual',
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, stock_code)
-    );
-    INSERT OR IGNORE INTO stock_plans (
-      user_id, stock_code, stock_name, support, resistance, target_price, stop_loss,
-      notes, watch_conditions, linked_alert_rule_ids, plan_type, updated_at
-    )
-    SELECT
-      'primary', stock_code, stock_name, support, resistance, target_price, stop_loss,
-      notes,
-      ${watchConditionsExpr},
-      ${linkedAlertRuleIdsExpr},
-      ${planTypeExpr},
-      updated_at
-    FROM stock_plans_legacy_user_migration;
-    DROP TABLE stock_plans_legacy_user_migration;
-  `);
-  markMigration("stock_plans_user_scope_v1");
-}
 
 function migrateAlertSignalStatesForUsers() {
   const columns = tableColumns("alert_signal_states");
@@ -1750,82 +1431,7 @@ function backfillOnboardingDraftHandoffs() {
   })();
 }
 
-function migrateWatchlistForInstances() {
-  const columns = tableColumns("watchlist");
-  if (!columns.some((c) => c.name === "instance_id")) {
-    sqlite.exec(`ALTER TABLE watchlist ADD COLUMN instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary'`);
-  }
-  const indexes = indexList("watchlist");
-  const hasInstanceUnique = indexes.some((idx) => idx.unique && indexColumns(idx.name).join(",") === "user_id,instance_id,stock_code");
-  if (hasInstanceUnique) {
-    backfillInstanceIds("watchlist");
-    return;
-  }
-  sqlite.exec(`
-    ALTER TABLE watchlist RENAME TO watchlist_legacy_instance_migration;
-    CREATE TABLE watchlist (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      added_at TEXT NOT NULL,
-      reason TEXT,
-      source TEXT NOT NULL DEFAULT 'manual',
-      UNIQUE(user_id, instance_id, stock_code)
-    );
-    INSERT OR IGNORE INTO watchlist (id, user_id, instance_id, stock_code, stock_name, added_at, reason, source)
-    SELECT id, user_id, instance_id, stock_code, stock_name, added_at, reason, source
-    FROM watchlist_legacy_instance_migration;
-    DROP TABLE watchlist_legacy_instance_migration;
-  `);
-  backfillInstanceIds("watchlist");
-  markMigration("watchlist_instance_scope_v1");
-}
 
-function migrateStockPlansForInstances() {
-  const columns = tableColumns("stock_plans");
-  if (!columns.some((c) => c.name === "instance_id")) {
-    sqlite.exec(`ALTER TABLE stock_plans ADD COLUMN instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary'`);
-  }
-  const indexes = indexList("stock_plans");
-  const hasInstanceUnique = indexes.some((idx) => idx.unique && indexColumns(idx.name).join(",") === "user_id,instance_id,stock_code");
-  if (hasInstanceUnique) {
-    backfillInstanceIds("stock_plans");
-    return;
-  }
-  sqlite.exec(`
-    ALTER TABLE stock_plans RENAME TO stock_plans_legacy_instance_migration;
-    CREATE TABLE stock_plans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL DEFAULT 'primary',
-      instance_id TEXT NOT NULL DEFAULT 'invest-agent-primary',
-      stock_code TEXT NOT NULL,
-      stock_name TEXT NOT NULL,
-      support REAL,
-      resistance REAL,
-      target_price REAL,
-      stop_loss REAL,
-      notes TEXT,
-      watch_conditions TEXT,
-      linked_alert_rule_ids TEXT,
-      plan_type TEXT NOT NULL DEFAULT 'manual',
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, instance_id, stock_code)
-    );
-    INSERT OR IGNORE INTO stock_plans (
-      id, user_id, instance_id, stock_code, stock_name, support, resistance, target_price, stop_loss,
-      notes, watch_conditions, linked_alert_rule_ids, plan_type, updated_at
-    )
-    SELECT
-      id, user_id, instance_id, stock_code, stock_name, support, resistance, target_price, stop_loss,
-      notes, watch_conditions, linked_alert_rule_ids, plan_type, updated_at
-    FROM stock_plans_legacy_instance_migration;
-    DROP TABLE stock_plans_legacy_instance_migration;
-  `);
-  backfillInstanceIds("stock_plans");
-  markMigration("stock_plans_instance_scope_v1");
-}
 
 function migrateAlertSignalStatesForInstances() {
   const columns = tableColumns("alert_signal_states");
@@ -1877,15 +1483,10 @@ function backfillHistoricalInstanceAssignments() {
   if (hasMigration(migrationKey)) return;
 
   const scopedTables = [
-    "watchlist",
-    "portfolio",
     "alert_rules",
-    "stock_plans",
     "chat_history",
-    "daily_plans",
     "alert_events",
     "alert_signal_states",
-    "trade_actions",
     "codex_acp_traces",
     "sandbox_audit_logs",
     "pending_sandbox_confirmations",
@@ -1983,7 +1584,7 @@ function ensureGenericAutomationTaskMigration() {
 }
 
 /**
- * W1（docs/agent-space-execution/W1-domain-contracts.md，v3 总纲 §5）：Agent
+ * W1（docs/archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W1-domain-contracts.md，v3 总纲 §5）：Agent
  * 空间对象域。全部为增量新表，不复制既有业务事实——Method/Skill 内容以
  * user_asset 版本为底座只存引用；Task 快照只存装配引用；T-524 状态对象
  * 优先引用 trace/message/run/delivery。用户域对象强制 user/project/instance
@@ -2554,35 +2155,6 @@ function prepareAgentTracesTable() {
   `);
 }
 
-function migrateLegacyAcpTracesToAgentTraces() {
-  const migrationKey = "agent_traces_from_codex_acp_v1";
-  if (hasMigration(migrationKey) || !hasTable("codex_acp_traces")) return;
-
-  // This preserves existing audit evidence while future writes use the neutral table.
-  sqlite.exec(`
-    INSERT OR IGNORE INTO agent_traces (
-      id, user_id, project_id, instance_id, conversation_id, message_id, channel,
-      user_text, prompt_text, reply_text_raw, reply_text_sanitized, mode,
-      review_context_summary, sandbox_token_id, sandbox_permissions,
-      agent_backend, agent_model, tool_manifest, tool_calls,
-      prompt_chars, reply_chars, status, error_message, elapsed_ms,
-      input_tokens, output_tokens, thought_tokens, cached_read_tokens,
-      cached_write_tokens, total_tokens, context_window_used, context_window_size,
-      cost_amount, cost_currency, usage_source, usage_raw, created_at
-    )
-    SELECT
-      id, user_id, project_id, instance_id, conversation_id, message_id, channel,
-      user_text, prompt_text, reply_text_raw, reply_text_sanitized, mode,
-      review_context_summary, sandbox_token_id, sandbox_permissions,
-      acp_backend, acp_model, mcp_manifest, tool_calls,
-      prompt_chars, reply_chars, status, error_message, elapsed_ms,
-      input_tokens, output_tokens, thought_tokens, cached_read_tokens,
-      cached_write_tokens, total_tokens, context_window_used, context_window_size,
-      cost_amount, cost_currency, usage_source, usage_raw, created_at
-    FROM codex_acp_traces;
-  `);
-  markMigration(migrationKey);
-}
 
 function dropLegacyAlertsTable() {
   const migrationKey = "drop_legacy_alerts_table_v1";
@@ -2643,13 +2215,6 @@ function migrateBacktestJudgmentDecisionDate() {
   logger.info("迁移:backtest_judgments 补 decision_date 并按 valid_from 回填");
 }
 
-function dropColumnIfExists(table: string, column: string) {
-  const columns = tableColumns(table);
-  if (columns.some((c) => c.name === column)) {
-    sqlite.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
-    logger.info(`迁移:已删除 ${table}.${column}`);
-  }
-}
 
 function tableColumns(table: string) {
   return sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;

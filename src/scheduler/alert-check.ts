@@ -1,12 +1,11 @@
 import { db } from "../db/index.js";
-import { alertEvents, alertSignalStates, indicatorResults } from "../db/schema.js";
+import { alertEvents, alertSignalStates } from "../db/schema.js";
 import { logger } from "../lib/logger.js";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { DEFAULT_INSTANCE_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
 import { planBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { WorkspaceStore, type RiskLevel } from "../lib/workspace-store.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { MastraUserPreferenceStore } from "../services/user-preferences.js";
 import { DEFAULT_PROJECT_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
 import { beijingNow, isBeijingTradingDay } from "../lib/schedules-loader.js";
@@ -411,7 +410,6 @@ export async function filterAndRecordAlerts(
       status: "pending",
       createdAt,
     });
-    await recordIndicatorResultSnapshot(userId, instanceId, item, createdAt);
     if (usesStateDedupe(item)) {
       await upsertActiveSignalState(userId, instanceId, item, createdAt);
     }
@@ -420,102 +418,6 @@ export async function filterAndRecordAlerts(
   }
 
   return result;
-}
-
-async function recordIndicatorResultSnapshot(userId: string, instanceId: string, item: AlertItem, nowIso: string) {
-  const indicatorKey = indicatorKeyFromSignal(item.signalKey);
-  await db.insert(indicatorResults).values({
-    userId,
-    instanceId,
-    indicatorKey,
-    stockCode: item.stockCode,
-    stockName: item.stockName,
-    timeframe: timeframeFromIndicator(indicatorKey),
-    calculatedAt: nowIso,
-    dataTime: nowIso,
-    value: JSON.stringify({
-      triggered: true,
-      signalKey: item.signalKey,
-      type: item.type,
-      price: item.price ?? null,
-      severity: item.severity,
-    }),
-    level: item.severity,
-    confidence: confidenceFromIndicator(indicatorKey),
-    explanation: item.message,
-    sourceSnapshot: JSON.stringify({
-      relationToPlan: item.relationToPlan,
-      price: item.price ?? null,
-      source: "watch_rule_check",
-    }),
-    missingData: JSON.stringify(missingDataForIndicator(indicatorKey)),
-  });
-}
-
-function indicatorKeyFromSignal(signalKey: string) {
-  const suffix = signalKey.split(":").slice(1).join(":");
-  if (suffix.startsWith("price:")) return "price_change";
-  if (suffix === "near-support") return "near_support";
-  if (suffix === "near-resistance") return "near_resistance";
-  if (suffix === "near-target") return "near_target";
-  if (suffix === "stop-loss") return "stop_loss";
-  if (suffix.startsWith("target-price")) return "custom_target_price";
-  if (suffix.startsWith("support-price")) return "custom_support_price";
-  if (suffix === "breakout-with-volume") return "breakout_with_volume";
-  if (suffix === "break-support") return "break_support";
-  if (suffix === "capital-flow-main") return "capital_flow_main";
-  if (suffix === "capital-flow-super-large") return "capital_flow_super_large";
-  if (suffix.startsWith("vol-price-div")) return "volume_price_divergence";
-  if (suffix.startsWith("ma-breakout-above")) return "ma_breakout_above";
-  if (suffix.startsWith("ma-breakout-below")) return "ma_breakout_below";
-  if (suffix === "macd-golden-cross") return "macd_golden_cross";
-  if (suffix === "macd-death-cross") return "macd_death_cross";
-  if (suffix.startsWith("kdj-oversold")) return "kdj_oversold";
-  if (suffix.startsWith("kdj-overbought")) return "kdj_overbought";
-  if (suffix.startsWith("watch-rule:price-cross")) return "watch_rule_price_cross";
-  if (suffix.startsWith("watch-rule:ma-cross")) return "watch_rule_ma_cross";
-  if (suffix.startsWith("watch-rule:macd-cross")) return "watch_rule_macd_cross";
-  if (suffix.startsWith("watch-rule:kdj-cross")) return "watch_rule_kdj_cross";
-  if (suffix.startsWith("watch-rule:rsi-threshold")) return "watch_rule_rsi_threshold";
-  if (suffix.startsWith("watch-rule:boll-break")) return "watch_rule_boll_break";
-  if (suffix.startsWith("watch-rule:wr-threshold")) return "watch_rule_wr_threshold";
-  if (suffix.startsWith("watch-rule:volume-ratio")) return "watch_rule_volume_ratio";
-  if (suffix.startsWith("watch-rule:near-plan-level")) return "watch_rule_near_plan_level";
-  if (suffix.startsWith("composite:")) return `composite_${suffix.split(":")[1] ?? "unknown"}`;
-  if (suffix.startsWith("script:")) return `script_${suffix.split(":")[1] ?? "unknown"}`;
-  return suffix || "unknown";
-}
-
-function timeframeFromIndicator(indicatorKey: string) {
-  if (indicatorKey === "volume_price_divergence") return "1m";
-  if (
-    indicatorKey === "macd" ||
-    indicatorKey === "breakout_with_volume" ||
-    indicatorKey.startsWith("watch_rule_ma") ||
-    indicatorKey.startsWith("watch_rule_macd") ||
-    indicatorKey.startsWith("watch_rule_kdj") ||
-    indicatorKey.startsWith("watch_rule_rsi") ||
-    indicatorKey.startsWith("watch_rule_boll") ||
-    indicatorKey.startsWith("watch_rule_wr") ||
-    indicatorKey.startsWith("watch_rule_volume")
-  ) return "daily";
-  return "realtime";
-}
-
-function confidenceFromIndicator(indicatorKey: string) {
-  if (indicatorKey.startsWith("capital_flow")) return "low";
-  if (indicatorKey === "volume_price_divergence") return "medium";
-  return "medium";
-}
-
-function missingDataForIndicator(indicatorKey: string) {
-  if (indicatorKey.startsWith("capital_flow")) {
-    return ["资金流不是主力控盘或建仓结论"];
-  }
-  if (indicatorKey === "volume_price_divergence") {
-    return ["未接入逐笔成交和盘口队列"];
-  }
-  return [];
 }
 
 async function upsertActiveSignalState(userId: string, instanceId: string, item: AlertItem, nowIso: string) {

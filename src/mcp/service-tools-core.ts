@@ -48,7 +48,7 @@ import {
   pauseAutomationTask,
   updateAutomationTask,
 } from "../services/automation-tasks.js";
-import { ACTIVE_BACKEND, isWorkspaceBackend, planBackend, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
+import { planBackend, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
 import { getMastraPortfolioRevision, isSameRevisionInstant, readMastraPortfolioProjection, replaceMastraPortfolioProjection } from "../lib/mastra-portfolio-backend.js";
 import { recordSandboxAudit } from "../lib/sandbox-audit.js";
 import { listReportAssetMappings, registerReportAssetMapping } from "../services/report-asset-mappings.js";
@@ -87,7 +87,6 @@ import {
   type StrategyYaml,
 } from "../lib/workspace-store.js";
 import { localDateString, saveSkillDailyReview, saveSkillPeriodicReview } from "../handlers/review.js";
-import { setPlanWatchConditions, type PlanWatchConditionInput } from "../handlers/plan-conditions.js";
 import { researchReadCapability } from "../services/external-evidence-search.js";
 import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById, listWatchRuleCatalog, listWatchRules, updateWatchRule, validateWatchRule, validateWatchRuleUpdate } from "../services/watch-rules.js";
 import { methodChangeBackend } from "../lib/method-change-backend.js";
@@ -98,18 +97,13 @@ import {
   applyConfirmedOnboardingStep,
   applyOnboardingPortfolioConfirmation,
   findOnboardingAssetsMissingCode,
-  isOnboardingStep as isSharedOnboardingStep,
   normalizeOnboardingAssetList,
   normalizeOnboardingState as normalizeSharedOnboardingState,
   openMastraOnboardingStore,
-  validateOnboardingStepPayload,
 } from "../services/onboarding.js";
 import {
-  acceptOnboardingDraftStep,
-  enqueueOnboardingDraftCommit,
   getOnboardingDraft,
   requestOnboardingDraftConfirmation,
-  skipOnboardingDraftWatchRules,
   upsertOnboardingDraftStep,
   type DraftStepKey,
 } from "../services/onboarding-drafts.js";
@@ -525,8 +519,6 @@ async function dispatchServiceTool(
       return addWatchlistMany(input, context);
     case "plans.set":
       return setPlan(input, context);
-    case "plans.watch_conditions":
-      return setPlanConditions(input, context);
     case "method_changes.propose":
       return proposeMethodChange(input, context);
     case "method_changes.apply":
@@ -2186,31 +2178,6 @@ async function setPlan(input: Record<string, unknown> | undefined, context: Serv
     message: `${stockName}(${stockCode}) 预案已${existing ? "更新" : "创建"}`,
     ...artifactPublicationFields(publication),
   };
-}
-
-async function setPlanConditions(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
-  const confirmation = await prepareBoundConfirmation(input, context, "plans.watch_conditions");
-  const payload = confirmation.payload;
-  const stockCode = stringInput(payload.stockCode ?? payload.code);
-  if (!stockCode) throw new Error("缺少股票代码");
-  if (!Array.isArray(payload.conditions)) throw new Error("conditions 必须是数组");
-  const result = await setPlanWatchConditions({
-    userId: context.userId,
-    instanceId: context.instanceId,
-    stockCode,
-    stockName: stringInput(payload.stockName ?? payload.name),
-    conditions: payload.conditions as PlanWatchConditionInput[],
-  });
-  await confirmation.consume();
-  await audit(context, {
-    operation: "plans.watch_conditions",
-    resourceType: "stock_plan",
-    resourceId: stockCode,
-    requestBody: input,
-    resultSummary: `updated ${result.conditionCount} conditions for ${result.stockName}(${result.stockCode})`,
-  });
-  const publication: WorkspaceArtifactPublication = { artifacts: [], failures: [] };
-  return { ok: true, userId: context.userId, instanceId: context.instanceId, ...result, ...artifactPublicationFields(publication) };
 }
 
 async function proposeMethodChange(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
@@ -4092,11 +4059,9 @@ const CONFIRMED_WRITE_OPERATIONS = new Set([
   "review.method.freeze",
   "portfolio.apply_changes",
   "onboarding.confirm_portfolio",
-  "onboarding.confirm_step",
   "watchlist.add",
   "watchlist.add_many",
   "plans.set",
-  "plans.watch_conditions",
   "method_changes.propose",
   "method_changes.apply",
   "preferences.apply",
@@ -4611,11 +4576,6 @@ async function validateConfirmationDraft(
       throw new Error(`确认草案不可执行：${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  if (operation === "onboarding.confirm_step") {
-    const step = stringInput(payload.step);
-    if (!isSharedOnboardingStep(step)) throw new Error(`非法 onboarding step: ${String(step ?? "")}`);
-    validateOnboardingStepPayload(step, payload);
-  }
   if (operation === "onboarding.confirm_portfolio") {
     const holdings = normalizeOnboardingAssetList(payload.holdings);
     const watchlist = normalizeOnboardingAssetList(payload.watchlist);
@@ -4800,11 +4760,9 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
   const resourceByOperation: Record<string, string> = {
     "portfolio.apply_changes": "portfolio",
     "onboarding.confirm_portfolio": "onboarding_portfolio",
-    "onboarding.confirm_step": "onboarding_step",
     "watchlist.add": "watchlist",
     "watchlist.add_many": "watchlist",
     "plans.set": "stock_plan",
-    "plans.watch_conditions": "stock_plan",
     "method_changes.propose": "method_change_candidate",
     "method_changes.apply": "method_change_candidate",
     "preferences.apply": "user_preferences",
@@ -4829,8 +4787,6 @@ function confirmationTarget(operation: string, payload: Record<string, unknown>,
     ? context.instanceId
     : operation === "onboarding.confirm_portfolio"
     ? context.instanceId
-    : operation === "onboarding.confirm_step"
-      ? stringInput(payload.step)
       : operation.startsWith("plans.")
         ? stringInput(payload.stockCode ?? payload.code)
         : operation === "method_changes.apply"

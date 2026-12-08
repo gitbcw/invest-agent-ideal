@@ -3,14 +3,12 @@ import type { DailyReviewContext } from "../handlers/review.js";
 import { createSandboxToken, sandboxContextFromUserContext, type SandboxContext } from "../lib/sandbox-context.js";
 import type { UserContext } from "../lib/user-context.js";
 import { buildMobilePrompt, compactDailyReviewContext, type CompactDailyReviewContext } from "./mobile-prompt.js";
-import { buildContextPacket, type ContextPacket } from "./context-packet.js";
 
 export interface BuiltPromptContext {
   promptText: string;
   sandboxContext: SandboxContext;
   sandboxToken: string;
   compactReviewContext: CompactDailyReviewContext | null;
-  contextPacket?: ContextPacket;
   reviewContextSummary?: Record<string, unknown>;
 }
 
@@ -19,8 +17,6 @@ export async function buildAgentPromptContext(input: {
   userContext: UserContext;
   reviewContext?: DailyReviewContext | null;
   allowReviewPublication?: boolean;
-  contextPacket?: ContextPacket;
-  includeContextPacket?: boolean;
 }): Promise<BuiltPromptContext> {
   const sandboxContext = {
     ...sandboxContextFromUserContext(input.userContext),
@@ -28,9 +24,6 @@ export async function buildAgentPromptContext(input: {
   };
   const sandboxToken = createSandboxToken(sandboxContext);
   const compactReviewContext = input.reviewContext ? compactDailyReviewContext(input.reviewContext) : null;
-  const contextPacket = input.includeContextPacket === false
-    ? undefined
-    : input.contextPacket ?? await buildContextPacket(input.userContext);
   const reviewContextSummary = compactReviewContext
     ? {
         date: compactReviewContext.date,
@@ -53,7 +46,6 @@ export async function buildAgentPromptContext(input: {
     sandboxContext,
     sandboxToken,
     compactReviewContext,
-    contextPacket,
     reviewContextSummary,
   };
 }

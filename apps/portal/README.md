@@ -1,15 +1,15 @@
 # invest-agent-portal
 
-用户门户。云端 Web 入口通过 Relay 与本地 `invest-agent-ideal` connector 协作。
+用户门户（本仓库 `apps/portal`，生产由 PM2 `mastra-portal` 承担）。云端 Web 入口通过 Relay 与本地 runtime connector（`src/portal/connector.ts`）协作。
 
-当前协议见 [user-portal-protocol.md](./user-portal-protocol.md)，交互验收见 [MANUAL_TESTING.md](./MANUAL_TESTING.md)。初始设计与第一阶段验收契约已经归档到 `docs/archive/initial-spec/`。
+当前协议见 [user-portal-protocol.md](../../docs/user-portal-protocol.md)，页面契约与验证方式见 [user-portal.md](../../docs/user-portal.md)。初始设计与第一阶段验收契约已经归档到 `docs/archive/initial-spec/`。
 
 ## 仓库定位
 
-- 本仓库 = 云端门户(Next.js)+ Relay + Mock Connector + 协议。
-- 不依赖 invest-agent-ideal 内部源码,只通过协议与运行时连接协作。
-- Mock connector 用于本地 UI/协议验收，真实 connector 由 `invest-agent-ideal` 实现并作为生产链路。
-- 工作空间目录是只读入口，只展示 Markdown、HTML 和图片；网页端不编辑、移动、重命名或删除文件。
+- 本应用 = 云端门户(Next.js)+ Relay + Mock Connector + 协议。
+- 不依赖 runtime 内部源码,只通过协议与本地 runtime 连接协作。
+- Mock connector 用于本地 UI/协议验收，真实 connector 由本仓库 runtime 的 `src/portal/connector.ts` 实现并作为生产链路。
+- 文件只经产物与附件接口只读展示（Markdown、HTML、图片、工作簿）；网页端不编辑、移动、重命名或删除工作空间文件。
 - 图片和 SVG 直接进入大图预览，Markdown/HTML 在可调宽右侧栏中以去重标签打开；本轮新产出的文件在桌面端自动在右侧栏打开，无需点击（规则见 [AGENTS.md](./AGENTS.md)）。
 
 ## 快速开始
@@ -18,8 +18,7 @@
 # 1. 安装依赖
 npm install
 
-# 2. 拷贝环境配置
-cp .env.example .env
+# 2. 按需创建本地环境配置(.env 或 .env.local;不提交)
 # 生成更安全的 JWT secret:openssl rand -hex 32
 
 # 3. 初始化默认账号
@@ -62,7 +61,6 @@ src/
       admin/              # reset-password (管理员)
       conversations/      # 列表 / 详情 / 消息
       assistant/          # status
-      workspace/          # 当前用户 workspace 的只读 list/get
     chat/page.tsx         # 聊天主页
     login/page.tsx
     change-password/page.tsx
@@ -75,6 +73,7 @@ src/
     auth/                 # 密码哈希、JWT session
     db/                   # schema、users、conversations(SQLite 镜像)
     mock/                 # mock connector + fixtures
+    protocol/             # 协议(envelope / types)
     protocol/             # 协议(envelope / types)
     relay/                # WebSocket Relay server + connector registry
 scripts/
@@ -100,10 +99,10 @@ NODE_ENV=production npm run start
 
 不要在生产环境把 `npm run start` 和 `npm run dev:relay` / `scripts/start-relay.ts` 拆成两个进程。拆开后 HTTP API 和 Relay 不共享 connector registry,页面会把已连接的助手误判为离线。
 
-推荐用 PM2 管理:
+生产用仓库自带的 PM2 配置管理(进程名 `mastra-portal`):
 
 ```bash
-pm2 start npm --name invest-agent-portal -- run start
+pm2 start ecosystem.config.cjs
 pm2 save
 ```
 
@@ -122,7 +121,7 @@ PORTAL_RUNTIME_API_TOKEN=<与运行时 INVEST_AGENT_API_TOKEN 相同>
 
 `PORTAL_DISTRIBUTION_TOKEN` 必须不同于 `PORTAL_CONNECTOR_TOKEN`。火山云生产使用固定公网 IP + HTTP，并通过同机 `ws://` Relay 连接；没有备案域名，HTTPS 不能作为功能前提。其他具备域名和证书的部署可以选择 HTTPS/WSS 反向代理。
 
-完整生产部署、反向代理、备份恢复和回滚步骤见 [docs/production-runbook.md](./docs/production-runbook.md)。
+完整生产部署、备份恢复和回滚步骤见 [docs/production-runbook.md](./docs/production-runbook.md)。
 
 ## 环境与部署 Profile
 
@@ -135,39 +134,23 @@ npm run seed
 npm run dev
 ```
 
-历史阿里云部署:
+火山云生产(当前唯一生产部署):
 
 ```bash
-# 只在服务器上创建,不要提交
-cp .env.production.example .env.production
-
-# 本机执行部署
-npm run deploy:aliyun
-```
-
-生产入口保持:
-
-- Web: `http://47.107.151.70:8088`
-- Relay: `ws://47.107.151.70:18088/`
-
-`invest-agent` 的生产 connector 可以跑在火山云，只要它使用同一套 `PORTAL_CONNECTOR_TOKEN` 连接上述 Relay。Portal 不直接连接火山云 `22655`，双方仍通过 WebSocket Relay 互联。
-
-火山云生产:
-
-```bash
-npm run deploy:volcano
+# 在仓库根目录执行
+./scripts/deploy-volcano.sh
 ```
 
 当前火山云入口约定:
 
 - 用户门户公网地址: `http://118.145.115.197:23657/login`
-- Relay: `ws://127.0.0.1:23658/`，供同机火山云 `invest-agent` connector 使用
+- Relay: `ws://127.0.0.1:23658/`，供同机火山云 runtime connector 使用
 - Platform 不是门户的一部分；管理员从本机用 `ssh -L 22648:127.0.0.1:22655 claude@118.145.115.197` 访问 `http://127.0.0.1:22648/platform`
 - 本机 `23657` 不用于 Platform tunnel，避免和火山云公网门户端口混淆
 
 ## 验收路径(Mock)
 
-按 [MANUAL_TESTING.md](./MANUAL_TESTING.md) 执行当前聊天、workspace、图片和右侧栏验收。基础聊天检查包括:
+Mock 场景下的基础聊天检查(页面契约见 [user-portal.md](../../docs/user-portal.md)):
 
 1. 未登录访问 `/chat` → 自动跳转 `/login`。
 2. `primary / User@2026` 测试账号登录成功,进入聊天页。
@@ -194,12 +177,11 @@ invest-agent-ideal 实现的 connector 需要:
 4. 写入本地 canonical conversation log(`conversation_sessions / conversation_messages`),并通过 `conversation.sync` 事件把会话/消息推给 Relay。
 5. `assistantId` 默认使用 `invest-agent-primary`(与门户默认测试账号绑定一致)。
 
-参考协议:[user-portal-protocol.md](./user-portal-protocol.md)。
+参考协议:[user-portal-protocol.md](../../docs/user-portal-protocol.md)。
 
 ## 端到端验收(真实 connector)
 
-1. 启动 portal 合并进程:`npm run dev`。
-2. 启动 invest-agent-ideal 本地 connector(参考其 runbook)。
-3. 登录网页,看到助手在线。
-4. 发送消息,确认本地 canonical log 与云端镜像同时落库。
-5. 刷新页面,历史仍可读。
+1. 在仓库根目录运行 `npm run mastra:portal:local`(构建后启动 runtime、Portal 合并进程与 connector，Portal 在 `http://127.0.0.1:23657`)。
+2. 登录网页,看到助手在线。
+3. 发送消息,确认本地 canonical log 与云端镜像同时落库。
+4. 刷新页面,历史仍可读。

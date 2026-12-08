@@ -1,13 +1,13 @@
 # 火山云生产操作手册
 
-> 当前基线：2026-08-20。本文是火山云日常发布、健康检查和回滚的当前操作手册。首次迁移阶段、旧端口方案和历史接管记录见 `volcano-runtime-migration-plan.md`，不得用历史步骤替代本手册。
+> 当前基线：2026-08-20。本文是火山云日常发布、健康检查和回滚的当前操作手册。首次迁移阶段、旧端口方案和历史接管记录见 `docs/archive/2026-12-business-slimming/superseded-designs/volcano-runtime-migration-plan.md`，不得用历史步骤替代本手册。
 
 ## 1. 当前拓扑
 
 ```text
 真实用户微信
   -> 火山云 invest-agent runtime
-  -> workspace-scoped Codex ACP
+  -> Mastra agent (chat + scheduler)
   -> invest-agent-service-tools MCP
   -> SQLite / Workspace / scheduler / push
 

@@ -20,15 +20,6 @@ function beijingDateKey(date = new Date()): string {
   }).format(date);
 }
 
-function onboardingStepKeys(step: string): string[] {
-  const state = ["onboarding-state"];
-  if (step === "style") return [...state, "strategy"];
-  if (step === "review_schedule" || step === "market_watch_schedule") return [...state, "schedules"];
-  if (step === "notification") return [...state, "notification", "schedules"];
-  if (step === "watch_rules") return [...state, "watch"];
-  return state;
-}
-
 /** Maps deterministic write operations to the physical resources they mutate. */
 export function mutationResourceKeysForOperation(
   operation: string,
@@ -39,16 +30,11 @@ export function mutationResourceKeysForOperation(
     case "watchlist.add":
     case "watchlist.remove":
     case "plans.set":
-    case "plans.watch_conditions":
     case "plans.remove":
       // Workspace portfolio, watchlist, and stock plans currently share portfolio.yaml.
       return ["portfolio"];
     case "onboarding.confirm_portfolio":
       return ["onboarding-state", "portfolio"];
-    case "onboarding.confirm_step":
-      return onboardingStepKeys(text(input?.step));
-    case "onboarding.complete_watch_setup":
-      return ["onboarding-state", "watch", "watch-rules"];
     case "onboarding.draft.commit":
       return [...ONBOARDING_CORE_KEYS, "watch-rules"];
     case "strategies.set":

@@ -9,7 +9,7 @@ import type { AgentMessage, AgentResponse } from "../runtime/protocol.js";
 import { assemblyEntryAnnotation } from "../runtime/agent-space-context.js";
 import { OUTPUT_VOLUME_POLICY } from "../runtime/spreadsheet-output-policy.js";
 import { serverTimeFact } from "../runtime/mobile-prompt.js";
-import { ACTIVE_BACKEND, portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
+import { portfolioBackend, watchlistBackend } from "../lib/data-backend.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { periodicReviewBackend } from "../lib/periodic-review-backend.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";

@@ -10,10 +10,7 @@ import { logger } from "./lib/logger.js";
 import { listSchedulableScopes, registerPush, triggerScheduledMarketWatchNow, triggerScheduledReviewNow } from "./scheduler/index.js";
 import { weixinMobileManager } from "./channels/weixin-mobile.js";
 import { registerPortalRoutes } from "./routes/portal.js";
-import { registerSandboxRoutes } from "./routes/sandbox.js";
-import { registerExternalMcpObserverRoutes } from "./routes/external-mcp-observer.js";
 import { assertPlatformPartnerKeySafety, autoStartPlatformWeixinListeners, projectWeixinManagerForInstance, registerPlatformRoutes } from "./routes/platform.js";
-import { ensureBuiltInIndicatorDefinitions } from "./handlers/indicator-definitions.js";
 import { enqueuePushJob, getPushJob, getPushQueueSummary, processDuePushJobs, type PushBackend, type PushChannel, type PushDeliveryResult } from "./services/push-queue.js";
 import { sendQqTextMessage } from "./channels/qq-bot.js";
 import { QqBindSessions } from "./channels/qq-bind-session.js";
@@ -24,11 +21,10 @@ import { ensureDefaultProjectForUser } from "./platform/project-registry.js";
 import { db } from "./db/index.js";
 import { agentTraces, pushJobs, scheduledTaskRuns } from "./db/schema.js";
 import { and, desc, eq } from "drizzle-orm";
-import { assertServiceAuthConfiguration, hasServiceApiAuthorization, isPublicServicePath, isSandboxPath } from "./lib/service-auth.js";
+import { assertServiceAuthConfiguration, hasServiceApiAuthorization, isPublicServicePath } from "./lib/service-auth.js";
 import { hasPlatformSession, isLoopbackAddress } from "./lib/platform-session.js";
 import { hasPersistentPlatformSession } from "./lib/platform-auth.js";
 import { consumeRequestRateLimit } from "./lib/request-rate-limit.js";
-import { recoverInterruptedConversationTaskRuns } from "./services/conversation-task-runs.js";
 
 const agent = createRuntimeAgent();
 
@@ -115,10 +111,9 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     const platformPageRequest = requestPath === "/platform";
     const platformLoginRequest = requestPath === "/api/platform/auth/login";
     if (isPublicServicePath(request.url) || platformLoginRequest || platformPageRequest) return;
-    const sandboxRequest = isSandboxPath(request.url);
     const platformSessionRequest = requestPath.startsWith("/api/platform/") && isLoopbackAddress(request.ip) && hasPlatformSession(request.headers.cookie);
     const platformAuthRequest = requestPath.startsWith("/api/platform/") && await hasPersistentPlatformSession(request.headers.cookie);
-    if (!sandboxRequest && !platformSessionRequest && !platformAuthRequest && !hasServiceApiAuthorization(request.headers)) {
+    if (!platformSessionRequest && !platformAuthRequest && !hasServiceApiAuthorization(request.headers)) {
       return reply
         .header("www-authenticate", "Basic realm=\"Invest Agent Local API\"")
         .status(401)
@@ -132,17 +127,10 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     }
   });
   await ensureBuiltInAiProjects();
-  await ensureBuiltInIndicatorDefinitions();
   await assertPlatformPartnerKeySafety();
-  const recoveredConversationRuns = recoverInterruptedConversationTaskRuns();
-  if (recoveredConversationRuns > 0) {
-    logger.warn(`已收敛 ${recoveredConversationRuns} 条服务重启前未完成的对话任务`);
-  }
 
   registerPortalRoutes(app);
-  registerSandboxRoutes(app);
   registerPlatformRoutes(app);
-  registerExternalMcpObserverRoutes(app);
 
   if (!isOfflineMode()) startPushQueueWorker();
 
@@ -451,62 +439,6 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
 
       const response = await agent.handleMessage(agentMessage);
       return response;
-    }
-  );
-
-  app.post<{ Body: {
-    message?: string;
-    conversationId?: string;
-    instanceId?: string;
-    accountId?: string;
-    contextToken?: string;
-    media?: {
-      type?: "image" | "audio" | "video" | "file";
-      filePath?: string;
-      mimeType?: string;
-      fileName?: string;
-    };
-  } }>(
-    "/api/testing/weixin-simulate",
-    async (request, reply) => {
-      const message = request.body?.message?.trim();
-      const media = request.body?.media;
-      if (!message && !media) return reply.status(400).send({ ok: false, error: "message or media is required" });
-      if (media && (!media.type || !media.filePath || !media.mimeType)) {
-        return reply.status(400).send({ ok: false, error: "media.type, media.filePath and media.mimeType are required" });
-      }
-      const conversationId = request.body?.conversationId?.trim() || `sim-weixin-${Date.now()}`;
-      const instanceId = request.body?.instanceId?.trim();
-      const manager = instanceId
-        ? await projectWeixinManagerForInstance(instanceId)
-        : weixinMobileManager;
-      const startedAt = Date.now();
-      const response = media
-        ? await manager.simulateIncomingMedia({
-            text: message,
-            conversationId,
-            accountId: request.body?.accountId,
-            contextToken: request.body?.contextToken,
-            media: {
-              type: media.type!,
-              filePath: media.filePath!,
-              mimeType: media.mimeType!,
-              fileName: media.fileName,
-            },
-          })
-        : await manager.simulateIncomingText({
-            text: message!,
-            conversationId,
-            accountId: request.body?.accountId,
-            contextToken: request.body?.contextToken,
-          });
-      return {
-        ok: true,
-        elapsedMs: Date.now() - startedAt,
-        conversationId: response.conversationId,
-        accountId: response.accountId,
-        text: response.text,
-      };
     }
   );
 

@@ -10,7 +10,6 @@ const PUBLIC_PATHS = new Set([
   "/admin/weixin",
   "/api/platform/auth/login",
 ]);
-const SANDBOX_PREFIX = "/api/sandbox/";
 
 function localDevelopmentToken() {
   const filePath = path.resolve(process.env.INVEST_AGENT_API_TOKEN_FILE || "data/.service-api-token");
@@ -40,10 +39,6 @@ export function assertServiceAuthConfiguration() {
 
 export function isPublicServicePath(url: string) {
   return PUBLIC_PATHS.has(url.split("?")[0]);
-}
-
-export function isSandboxPath(url: string) {
-  return url.split("?")[0].startsWith(SANDBOX_PREFIX);
 }
 
 export function hasServiceApiAuthorization(headers: Record<string, string | string[] | undefined>) {

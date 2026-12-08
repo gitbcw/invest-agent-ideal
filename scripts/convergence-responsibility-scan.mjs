@@ -35,14 +35,10 @@ const checks = [
     // Runtime code must not branch on workspace mode or instantiate
     // WorkspaceStore/ensureWorkspace outside the whitelisted migration and
     // read-only compatibility modules.
-    pattern: String.raw`WORKSPACE_BACKEND\s*=\s*["']workspace|ACTIVE_BACKEND\s*===\s*["']workspace["']|ACTIVE_BACKEND\s*!==\s*["']mastra["']`,
+    pattern: String.raw`WORKSPACE_BACKEND\s*=\s*["']workspace`,
     globs: [
       "!src/lib/workspace-store.ts",
       "!src/lib/workspace.ts",
-      "!src/lib/workspace-portfolio-backend.ts",
-      "!src/lib/workspace-watchlist-backend.ts",
-      "!src/lib/workspace-plan-backend.ts",
-      "!src/lib/workspace-compatibility.ts",
       "!src/lib/schedules-loader.ts",
     ],
   },];

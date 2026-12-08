@@ -98,219 +98,12 @@ export async function applyConfirmedOnboardingStep(input: {
 }
 
 /**
- * Apply an already-confirmed onboarding draft in one pass. The caller owns
- * draft/confirmation state; this function only produces the durable workspace
- * projection and deliberately writes each target file once.
- */
-export async function applyOnboardingDraftCommit(input: {
-  store: WorkspaceStore;
-  steps: Partial<Record<OnboardingStepKey, Record<string, unknown>>>;
-  now?: string;
-}): Promise<OnboardingStateYaml> {
-  const now = input.now ?? new Date().toISOString();
-  const portfolioInput = input.steps.portfolio ?? {};
-  validateOnboardingPortfolioPayload(portfolioInput);
-  for (const step of ["style", "review_schedule", "market_watch_schedule", "notification"] as const) {
-    validateOnboardingStepPayload(step, input.steps[step] ?? {});
-  }
-
-  const [existingPortfolio, existingStrategy, existingSchedules, existingNotification, existingWatch, existingState] = await Promise.all([
-    input.store.readPortfolio(),
-    input.store.readStrategy(),
-    input.store.readSchedules(),
-    input.store.readNotification(),
-    input.store.readWatch(),
-    input.store.readOnboardingState(),
-  ]);
-
-  const portfolio = mergePortfolioDraft(existingPortfolio ?? {}, portfolioInput, now);
-  const style = normalizeStyleProfile(input.steps.style ?? {});
-  const strategy = {
-    ...(existingStrategy ?? {}),
-    profile: {
-      ...(existingStrategy?.profile ?? {}),
-      style: style.style ?? existingStrategy?.profile?.style ?? "自定义策略",
-      selected_style_pack: style.selectedStylePack === null ? null : style.selectedStylePack ?? existingStrategy?.profile?.selected_style_pack ?? null,
-      custom_style_enabled: typeof style.customStyleEnabled === "boolean" ? style.customStyleEnabled : existingStrategy?.profile?.custom_style_enabled ?? true,
-      risk_preference: style.riskPreference ?? existingStrategy?.profile?.risk_preference ?? "",
-      investment_horizon: style.investmentHorizon ?? existingStrategy?.profile?.investment_horizon ?? "",
-    },
-    buy_rules: style.buyRules ?? existingStrategy?.buy_rules ?? [],
-    sell_rules: style.sellRules ?? existingStrategy?.sell_rules ?? [],
-    risk_rules: style.riskRules ?? existingStrategy?.risk_rules ?? [],
-    notes: style.notes ?? existingStrategy?.notes ?? "",
-    last_confirmed_at: now,
-  };
-
-  const review = readReviewSchedule(input.steps.review_schedule ?? {});
-  const marketWatch = readMarketWatchSchedule(input.steps.market_watch_schedule ?? {});
-  const notificationMode = readNotificationMode(input.steps.notification ?? {}, existingSchedules ?? {});
-  const notificationPolicy = marketWatchPolicy(notificationMode);
-  const schedules = {
-    ...(existingSchedules ?? {}),
-    timezone: (existingSchedules ?? {}).timezone ?? "Asia/Shanghai",
-    run_policy: {
-      automatic_by_default: true,
-      manual_trigger_allowed: true,
-      skip_automatic_if_manual_report_exists: true,
-      refresh_requires_user_confirmation: true,
-      ...record((existingSchedules ?? {}).run_policy),
-    },
-    daily_review: { enabled: true, auto_run: true, default_time: "19:00", trading_days_only: true, ...record(review.daily_review) },
-    weekly_review: { enabled: true, auto_run: true, default_time: "Saturday 09:00", ...record(review.weekly_review) },
-    monthly_review: { enabled: true, auto_run: true, default_time: "day_1 09:00", review_previous_month: true, ...record(review.monthly_review) },
-    company_financial_analysis: { enabled: true, trigger: "user_request_or_new_report_detected", ...record(review.company_financial_analysis) },
-    market_watch: {
-      enabled: true,
-      auto_run: true,
-      default_windows: ["09:55", "11:20", "14:30"],
-      ...record((existingSchedules ?? {}).market_watch),
-      ...marketWatch,
-      ...notificationPolicy,
-    },
-  };
-  const notification = {
-    ...(existingNotification ?? {}),
-    preference: { mode: notificationMode, label: NOTIFICATION_LABELS[notificationMode], description: NOTIFICATION_DESCRIPTIONS[notificationMode] },
-    user_mode: (existingNotification ?? {}).user_mode ?? "working_professional",
-    working_hours: {
-      start: "09:00",
-      end: "18:00",
-      ...record((existingNotification ?? {}).working_hours),
-      policy: notificationMode === "active_watch"
-        ? "按用户设置的盘中简报时间推送摘要。"
-        : notificationMode === "evening_summary"
-          ? "盘中不主动推送，晚上统一查看复盘和关注事项。"
-          : "盘中不主动推送普通信息，减少不必要打扰。",
-    },
-    do_not_disturb: { ...record((existingNotification ?? {}).do_not_disturb), enabled: notificationMode !== "active_watch", allow_p0_override: false },
-    last_confirmed_at: now,
-  };
-  const watchOverrides = record((input.steps.watch_rules ?? {}).watchPolicy);
-  const { default_check_windows: _windows, fixed_intraday_brief: _brief, ...safeWatchOverrides } = watchOverrides;
-  const watch = {
-    ...(existingWatch ?? {}),
-    mode: typeof (existingWatch ?? {}).mode === "string" ? (existingWatch ?? {}).mode : "default",
-    only_push_on_exception: notificationPolicy.only_push_on_exception,
-    priority_policy: notificationMode === "active_watch"
-      ? "用户偏好为积极盯盘：固定盘中简报时间推送摘要。"
-      : "用户偏好为低打扰或晚间汇总：盘中不主动推送，由相应的摘要或复盘承接。",
-    exception_rules: Array.isArray((existingWatch ?? {}).exception_rules) ? (existingWatch ?? {}).exception_rules : [],
-    custom_rules: Array.isArray((existingWatch ?? {}).custom_rules) ? (existingWatch ?? {}).custom_rules : [],
-    last_confirmed_at: now,
-    confirmed_watch_rule_summary: [
-      `已确认通知偏好：${NOTIFICATION_LABELS[notificationMode]}。`,
-      NOTIFICATION_DESCRIPTIONS[notificationMode],
-      "尚未创建具体明确规则；如需创建价格或指标提醒，必须另行确认。",
-    ],
-    ...safeWatchOverrides,
-  };
-
-  const completed = normalizeOnboardingState(existingState);
-  const completedSteps = { ...(completed.steps ?? {}) };
-  for (const step of ONBOARDING_STEPS) completedSteps[step] = { done: true, completed_at: completedSteps[step]?.completed_at ?? now };
-  const state: OnboardingStateYaml = {
-    ...completed,
-    status: "completed",
-    current_step: "completed",
-    steps: completedSteps,
-    completed_at: now,
-    updated_at: now,
-    notes: stringValue(portfolioInput.notes) ?? completed.notes ?? "",
-  };
-
-  await input.store.writePortfolio(portfolio);
-  await input.store.writeStrategy(strategy);
-  await input.store.writeSchedules(schedules);
-  await input.store.writeNotification(notification);
-  await input.store.writeWatch(watch);
-  await verifyDraftCommit(input.store, style.style, notificationMode);
-  // Rules are service-owned and are created after these files. The caller must
-  // finalize the visible onboarding state only after rule creation also succeeds.
-  return state;
-}
-
-/**
- * Reuses the draft's canonical merge/validation contract, then persists all
- * service-owned configuration projections in one SQLite transaction. It never
- * creates a Workspace or enables scheduler/push execution.
- */
-export async function prepareMastraOnboardingDraftCommit(input: {
-  userId: string;
-  instanceId: string;
-  projectId?: string;
-  steps: Partial<Record<OnboardingStepKey, Record<string, unknown>>>;
-  now?: string;
-}): Promise<{ state: OnboardingStateYaml; persist(): void }> {
-  const projectId = input.projectId || process.env.MASTRA_PROJECT_ID?.trim() || DEFAULT_PROJECT_ID;
-  const portfolioRow = sqlite.prepare("SELECT portfolio_json AS value FROM mastra_portfolio_states WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1")
-    .get(input.userId, projectId, input.instanceId) as { value?: string } | undefined;
-  const profileRow = sqlite.prepare("SELECT profile_json AS value FROM mastra_project_profiles WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1")
-    .get(input.userId, projectId, input.instanceId) as { value?: string } | undefined;
-  const preferenceRow = sqlite.prepare("SELECT preferences_json AS value, source_checksums_json AS checksums FROM mastra_runtime_preferences WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1")
-    .get(input.userId, projectId, input.instanceId) as { value?: string; checksums?: string } | undefined;
-  if (!portfolioRow || !profileRow || !preferenceRow) throw new OnboardingContractError("MASTRA_PROJECTION_NOT_FOUND: onboarding requires imported portfolio, strategy and preferences projections", 409);
-  const parse = (raw: string | undefined, label: string) => {
-    try { const value = JSON.parse(raw || "{}"); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("not an object"); return value as Record<string, any>; }
-    catch (error) { throw new OnboardingContractError(`MASTRA_PROJECTION_INVALID: ${label}: ${(error as Error).message}`, 500); }
-  };
-  let portfolio = parse(portfolioRow.value, "portfolio") as PortfolioYaml;
-  let strategy = parse(profileRow.value, "strategy") as StrategyYaml;
-  const preferences = parse(preferenceRow.value, "runtime preferences");
-  let schedules = (preferences.schedules && typeof preferences.schedules === "object" ? preferences.schedules : {}) as SchedulesYaml;
-  let notification = (preferences.notification && typeof preferences.notification === "object" ? preferences.notification : {}) as NotificationYaml;
-  let watch = (preferences.watch && typeof preferences.watch === "object" ? preferences.watch : {}) as Record<string, unknown>;
-  let state = normalizeOnboardingState(preferences.onboardingState as OnboardingStateYaml | null);
-  const store: any = {
-    readPortfolio: async () => portfolio, writePortfolio: async (value: PortfolioYaml) => { portfolio = value; },
-    readStrategy: async () => strategy, writeStrategy: async (value: StrategyYaml) => { strategy = value; },
-    readSchedules: async () => schedules, writeSchedules: async (value: SchedulesYaml) => { schedules = value; },
-    readNotification: async () => notification, writeNotification: async (value: NotificationYaml) => { notification = value; },
-    readWatch: async () => watch, writeWatch: async (value: Record<string, unknown>) => { watch = value; },
-    readOnboardingState: async () => state, writeOnboardingState: async (value: OnboardingStateYaml) => { state = value; },
-  };
-  const nextState = await applyOnboardingDraftCommit({ store, steps: input.steps, now: input.now });
-  const now = input.now || new Date().toISOString();
-  // Product decision (2026-08-14): a user who finishes onboarding is schedulable.
-  // Migrated targets keep their imported activation until explicitly changed.
-  // P4b: schedulerActivation is retired — active typed tasks are the gate.
-  const nextPreferences = {
-    ...preferences, schedules, notification, watch, onboardingState: nextState,
-    sourceRevision: now,
-  };
-  return {
-    state: nextState,
-    persist() {
-      sqlite.prepare("UPDATE mastra_portfolio_states SET portfolio_json=?, source_path=?, source_checksum=?, source_revision=?, migration_batch_id=?, updated_at=? WHERE user_id=? AND project_id=? AND instance_id=?")
-        .run(JSON.stringify(portfolio), "service-owned://onboarding", `service:${now}`, now, "service-owned", now, input.userId, projectId, input.instanceId);
-      sqlite.prepare("UPDATE mastra_project_profiles SET profile_json=?, source_path=?, source_checksum=?, source_revision=?, migration_batch_id=?, updated_at=? WHERE user_id=? AND project_id=? AND instance_id=?")
-        .run(JSON.stringify(strategy), "service-owned://onboarding", `service:${now}`, now, "service-owned", now, input.userId, projectId, input.instanceId);
-      sqlite.prepare("UPDATE mastra_runtime_preferences SET preferences_json=?, source_revision=?, migration_batch_id=?, updated_at=? WHERE user_id=? AND project_id=? AND instance_id=?")
-        .run(JSON.stringify(nextPreferences), now, "service-owned", now, input.userId, projectId, input.instanceId);
-    },
-  };
-}
-
-export async function applyMastraOnboardingDraftCommit(input: {
-  userId: string;
-  instanceId: string;
-  projectId?: string;
-  steps: Partial<Record<OnboardingStepKey, Record<string, unknown>>>;
-  now?: string;
-}): Promise<OnboardingStateYaml> {
-  const prepared = await prepareMastraOnboardingDraftCommit(input);
-  sqlite.transaction(() => prepared.persist())();
-  return prepared.state;
-}
-
-/**
  * Open a service-owned in-memory onboarding store for the Mastra backend.
  *
- * Unlike prepareMastraOnboardingDraftCommit (which requires imported
- * projections for migrated users), reads fall back to the same empty defaults
- * a fresh WorkspaceStore would return, so brand-new users can confirm
- * onboarding before any projection row exists. persist() upserts every
- * touched projection; the caller owns the wrapping SQLite transaction.
+ * Reads fall back to the same empty defaults a fresh WorkspaceStore would
+ * return, so brand-new users can confirm onboarding before any projection row
+ * exists. persist() upserts every touched projection; the caller owns the
+ * wrapping SQLite transaction.
  * appendChangeLog is a no-op because durable audit goes through the
  * service-owned sandbox audit table, not a workspace JSONL file.
  */
@@ -387,32 +180,6 @@ export function openMastraOnboardingStore(input: {
   };
 }
 
-/**
- * Mark a draft commit visible only after every service-owned side effect has
- * succeeded. The key is persisted with the state so a worker retry cannot
- * append the same completion audit record again.
- */
-export async function finalizeOnboardingDraftCommit(input: {
-  store: WorkspaceStore;
-  state: OnboardingStateYaml;
-  commitKey: string;
-  steps: string[];
-}): Promise<void> {
-  const current = await input.store.readOnboardingState() as (OnboardingStateYaml & { draft_commit_key?: string }) | null;
-  if (current?.draft_commit_key === input.commitKey) return;
-  await input.store.writeOnboardingState({
-    ...input.state,
-    draft_commit_key: input.commitKey,
-  });
-  await input.store.appendChangeLog({
-    ts: input.state.updated_at ?? new Date().toISOString(),
-    source: "mcp",
-    type: "onboarding_draft_committed",
-    summary: "已统一完成初始配置",
-    details: { commit_key: input.commitKey, steps: input.steps },
-  });
-}
-
 export function validateOnboardingPortfolioPayload(body: Record<string, unknown>) {
   const holdings = normalizePortfolioAssets(body.holdings);
   const watchlist = normalizePortfolioAssets(body.watchlist);
@@ -421,51 +188,6 @@ export function validateOnboardingPortfolioPayload(body: Record<string, unknown>
   }
   const missing = [...holdings, ...watchlist].filter((item) => !/^\d{6}$/.test(item.code));
   if (missing.length > 0) throw new OnboardingContractError("持仓和观察仓写入前必须补齐 6 位证券代码");
-}
-
-function mergePortfolioDraft(existing: Record<string, any>, body: Record<string, unknown>, now: string) {
-  const merge = (current: unknown, input: unknown) => {
-    const result = Array.isArray(current) ? [...current] : [];
-    for (const item of normalizePortfolioAssets(input)) {
-      // Strict code-first match, same as the confirm channel: a same-name
-      // different-code row must append, never overwrite an existing holding.
-      const index = result.findIndex((value: any) =>
-        (item.code && value?.code === item.code) || (!item.code && value?.name === item.name)
-      );
-      const next = { ...(index >= 0 ? result[index] : {}), ...item };
-      if (index >= 0) result[index] = next;
-      else result.push(next);
-    }
-    return result;
-  };
-  return {
-    ...existing,
-    cash: mergeCashDraft(existing.cash, body),
-    holdings: merge(existing.holdings, body.holdings),
-    watchlist: merge(existing.watchlist, body.watchlist),
-    accounts: Array.isArray(existing.accounts) ? existing.accounts : [],
-    last_confirmed_at: now,
-    last_confirmed_by: "user",
-  };
-}
-
-function mergeCashDraft(existing: unknown, body: Record<string, unknown>) {
-  const current = record(existing);
-  const cash = record(body.cash);
-  const ratio = numericValue(body.cashPositionPercent ?? body.cash_position_percent ?? cash.ratio_percent ?? cash.ratioPercent ?? cash.allocationPercent ?? cash.allocation_percent ?? cash.approximatePositionPercent ?? cash.approximate_position_percent);
-  const available = numericValue(cash.available ?? body.cashAvailable ?? body.cash_available);
-  const previousNotes = stringValue(current.notes) ?? "";
-  const ratioNote = ratio === undefined ? "" : `现金仓位约 ${ratio}%`;
-  return {
-    available: available ?? current.available ?? null,
-    currency: stringValue(cash.currency) ?? current.currency ?? "CNY",
-    locked: current.locked ?? null,
-    safety_buffer: current.safety_buffer ?? null,
-    ...current,
-    ...cash,
-    ...(ratio === undefined ? {} : { ratio_percent: ratio }),
-    notes: ratioNote || previousNotes,
-  };
 }
 
 function normalizePortfolioAssets(value: unknown): Array<Record<string, any> & { name: string; code: string }> {
@@ -486,17 +208,6 @@ function normalizePortfolioAssets(value: unknown): Array<Record<string, any> & {
     })
     .filter((item) => item.name || item.code)
     .map((item) => ({ ...item, name: item.name || item.code }));
-}
-
-async function verifyDraftCommit(store: WorkspaceStore, expectedStyle: string | undefined, expectedNotificationMode: NotificationMode) {
-  const [portfolio, strategy, schedules, notification, watch] = await Promise.all([
-    store.readPortfolio(), store.readStrategy(), store.readSchedules(), store.readNotification(), store.readWatch(),
-  ]);
-  if (!portfolio?.last_confirmed_at) throw new OnboardingContractError("统一提交后 portfolio 未落盘", 500);
-  if (!strategy?.last_confirmed_at || (expectedStyle && strategy.profile?.style !== expectedStyle)) throw new OnboardingContractError("统一提交后 strategy 未按草稿落盘", 500);
-  if (!record(schedules).daily_review || !Array.isArray(record(record(schedules).market_watch).default_windows)) throw new OnboardingContractError("统一提交后 schedules 不完整", 500);
-  if (record(notification?.preference).mode !== expectedNotificationMode) throw new OnboardingContractError("统一提交后通知偏好不一致", 500);
-  if (!watch?.last_confirmed_at) throw new OnboardingContractError("统一提交后 watch 未落盘", 500);
 }
 
 function assertStepOrder(state: OnboardingStateYaml, step: OnboardingStepKey) {

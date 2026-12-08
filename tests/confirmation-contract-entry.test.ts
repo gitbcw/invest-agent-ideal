@@ -49,11 +49,6 @@ test("confirmation contract rejects schema-invented drafts with actionable error
   assert.equal(badCode.ok, false);
   if (!badCode.ok) assert.match(badCode.error, /6 位数字代码/);
 
-  // plans.watch_conditions：conditions 必填。
-  const noConditions = validateConfirmationContract("plans.watch_conditions", { stockCode: "600519" });
-  assert.equal(noConditions.ok, false);
-  if (!noConditions.ok) assert.match(noConditions.error, /缺少必填字段 conditions/);
-
   // watch_rules.create：params 传数组（类型错）被拒；targetScope 可省（默认 manual）。
   const badParams = validateConfirmationContract("watch_rules.create", {
     stockCode: "600519", ruleType: "price_above", params: [1, 2],

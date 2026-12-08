@@ -177,7 +177,7 @@ curl -s -X POST http://localhost:22655/api/testing/scheduler/trigger \
 sqlite3 data/invest-agent.db "select task_key, task_type, status, push_job_id, finished_at from scheduled_task_runs where user_id='primary' and instance_id='invest-agent-primary' order by updated_at desc limit 5;"
 sqlite3 data/invest-agent.db "select id, mode, status, elapsed_ms, created_at from codex_acp_traces where user_id='primary' and instance_id='invest-agent-primary' order by created_at desc limit 5;"
 sqlite3 data/invest-agent.db "select id, source, status, attempts, last_error, created_at from push_jobs where user_id='primary' and instance_id='invest-agent-primary' order by created_at desc limit 5;"
-sqlite3 data/invest-agent.db "select plan_date, generated_at, substr(summary,1,80) from daily_plans where user_id='primary' and instance_id='invest-agent-primary' order by generated_at desc limit 3;"
+sqlite3 data/invest-agent.db "select business_key, json_extract(payload_json,'$.generated_at'), substr(json_extract(payload_json,'$.summary'),1,80) from mastra_review_memory_records where record_type='daily_plan' and instance_id='invest-agent-primary' order by business_key desc limit 3;"
 ```
 
 ### 临时观察方式(仅保留作故障排查)
@@ -212,7 +212,7 @@ daily_review:
 
 - 服务日志出现 `触发 daily 复盘 user=primary instance=invest-agent-primary`
 - `codex_acp_traces` 中有 `mode=scheduled-daily-review`
-- `daily_plans` 或 workspace report 中有当天复盘记录
+- `mastra_review_memory_records` 中有当天 `daily_plan` 记录
 - `push_jobs` 中出现 `source=scheduler` 的记录
 - 手机微信收到复盘摘要,或 push job 进入 retry/dead 并有错误原因
 

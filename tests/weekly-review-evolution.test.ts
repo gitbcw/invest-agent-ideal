@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -79,27 +78,4 @@ test("report_format 解析：别名归一化、缺省 html、按 kind 分段读�
   assert.equal(resolveReviewReportFormat({ weekly_review: { report_format: "brief" } }, "weekly"), "brief");
   assert.equal(resolveReviewReportFormat({ weekly_review: { report_format: "brief" } }, "monthly"), "html", "偏好按复盘类型分段");
   assert.equal(resolveReviewReportFormat({ weekly_review: { report_format: "非法值" } }, "weekly"), "html", "历史非法值按 html 兜底");
-});
-
-test("buildWeeklyReviewContext injects methodChangeProposals like the monthly context", async () => {
-  const { methodChangeBackend } = await import("../src/lib/method-change-backend.js");
-  const { buildWeeklyReviewContext } = await import("../src/handlers/review.js");
-
-  const suffix = randomUUID();
-  const userId = `weekly-evolution-user-${suffix}`;
-  const instanceId = `weekly-evolution-instance-${suffix}`;
-  await methodChangeBackend.propose({
-    userId,
-    instanceId,
-    proposedChange: "止损线从 -8% 收紧到 -6%",
-    reason: "本周两次触及止损后反弹，信号过钝",
-    affectedResource: "主策略",
-  });
-
-  const context = await buildWeeklyReviewContext({ userId, instanceId, date: "2026-08-13" });
-  assert.ok(Array.isArray(context.methodChangeProposals), "weekly context carries methodChangeProposals");
-  const proposal = context.methodChangeProposals.find((item) => item.proposedChange.includes("止损线"));
-  assert.ok(proposal, "已有候选注入 weekly context，避免重复提议");
-  assert.equal(proposal!.status, "proposed");
-  assert.ok(proposal!.reason.includes("信号过钝"));
 });

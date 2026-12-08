@@ -6,7 +6,6 @@ import { createRuntimeAgent, type RuntimeAgent } from "../runtime/agent.js";
 import type { AgentMessage, AgentResponse } from "../runtime/protocol.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID, defaultInstanceIdForUser, type UserContext } from "../lib/user-context.js";
 import { ensureDefaultAiInstanceForUser } from "../lib/user-identity.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { ensureWorkspace, resolveWorkspacePath } from "../lib/workspace.js";
 import { resolveProjectStorageRoot } from "./project-storage-root.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
@@ -246,9 +245,7 @@ export function normalizeConversationScope(input: Partial<ConversationScope> = {
 
 export async function ensureConversationRuntime(scope: ConversationScope) {
   await ensureDefaultAiInstanceForUser(scope.userId, "mastra");
-  if (ACTIVE_BACKEND === "mastra") {
-    await mastraWorkspaceRegistry.bootstrap({ userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId });
-  }
+  await mastraWorkspaceRegistry.bootstrap({ userId: scope.userId, projectId: scope.projectId, instanceId: scope.instanceId });
 }
 
 function resolveConversationPersistenceScope(input: {

@@ -20,7 +20,7 @@ Use this skill for SQLite schema changes, data backfills, and persistence owners
 - Read the affected `src/db/schema.ts`, migration path, and nearest persistence test.
 - `docs/system-overview.md` when service/workspace runtime ownership remains unclear after table ownership review.
 - `docs/23-multi-user-sandbox-design.md` if sandbox audit, permissions, or workspace isolation are involved.
-- `.codex/skills/volcano-ops/references/volcano-runtime-migration-plan.md` before production DB migration or rollback.
+- `docs/archive/2026-12-business-slimming/superseded-designs/volcano-runtime-migration-plan.md` before production DB migration or rollback.
 
 ## Decision Workflow
 
@@ -46,7 +46,6 @@ npm test
 Use targeted smoke commands when the schema backs a runtime path:
 
 ```bash
-npm run smoke:onboarding-confirm-step
 npm run smoke:stage1-scheduler
 npm run smoke:stage2-watch-rules
 npm run smoke:portal-conversation-log

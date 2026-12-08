@@ -58,7 +58,6 @@ const MASTRA_EXPOSED_TOOL_IDS: ReadonlySet<string> = new Set([
   "watchlist.add",
   "watchlist.add_many",
   "plans.set",
-  "plans.watch_conditions",
   "method_changes.propose",
   "method_changes.apply",
   "preferences.apply",

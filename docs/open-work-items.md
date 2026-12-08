@@ -164,7 +164,7 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
 
 **状态**：**已收口（台账 2026-10-26 回填）**——设计冻结任务 T-524 与 mg/dyk/111 三批真实切换（T-531/532/533）于 2026-10-07 归档；兼容窗口收口 T-534 于 2026-10-13 完成并落地；本地只读可视化首版 T-536 于 2026-10-07 归档（产品化由 T-537~T-541 承接）；W7 后产品决策池 T-535 于 2026-10-13 经 owner 裁决撤池。
 
-- **线上观察与兼容窗口收口（已完成，2026-10-13）**：收口条件满足——旧 Workspace 默认加载=0、模型驱动双写=0、旧路径引用=0（`reports/daily` 判定为服务层资产链，无旧路径依赖）、灾备恢复路径可用。owner 10-13 批准后发布 release 20261013T020148Z-5a20a61c 在生产锁定装配模式：`AGENT_SPACE_ASSEMBLY_MODE` 非 `on` 一律视为 `on`，配置无法再重开 legacy 装配（旧入口唯一活体即配置回退分支，锁定即关闭）。旧 Workspace 文件保留 history-only；物理删除未做，如需执行另立任务并单独授权。报告：[T534-compatibility-window-closure.md](./agent-space-execution/T534-compatibility-window-closure.md)。
+- **线上观察与兼容窗口收口（已完成，2026-10-13）**：收口条件满足——旧 Workspace 默认加载=0、模型驱动双写=0、旧路径引用=0（`reports/daily` 判定为服务层资产链，无旧路径依赖）、灾备恢复路径可用。owner 10-13 批准后发布 release 20261013T020148Z-5a20a61c 在生产锁定装配模式：`AGENT_SPACE_ASSEMBLY_MODE` 非 `on` 一律视为 `on`，配置无法再重开 legacy 装配（旧入口唯一活体即配置回退分支，锁定即关闭）。旧 Workspace 文件保留 history-only；物理删除未做，如需执行另立任务并单独授权。报告：[T534-compatibility-window-closure.md](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T534-compatibility-window-closure.md)。
 - **本地 Agent 空间只读可视化（已归档，2026-10-07）**：本地只读原型首版已产出（`prototypes/agent-space-control-plane/`，脱敏回放数据，纯只读）。owner 产品讨论后裁决不将 Agent Space 控制面直接发布给普通用户，收敛为正式设计 `docs/agent-space-user-product-design.md` 并拆分 T-537~T-541 承接产品化实施，首版任务随之归档。
 - **W7 后产品决策（已撤池，2026-10-13）**：owner 裁决决策池不再作为独立任务持有。dyk 核心模型恢复与 111 策略拆分由体验期（T-560）反馈直接承接，何时拍板何时再立单项；Agent 空间产品化第一轮已由 T-537~T-541 落地；205 个 owner-review 候选的处置归入日常巡查/方法采用流程，不单开决策会。
 
@@ -176,8 +176,8 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
 - 本地镜像以 `INVEST_AGENT_OFFLINE_MODE=true` 运行：scheduler、push 和微信恢复均关闭，但两个生产只读数据 MCP 保持接入。它用于交互、工作流和历史数据验证；不能把镜像结果当作生产投递证据。
 - 后续桥接目标：让本地镜像在明确的临时授权、只读范围和可撤销网络通道下调用生产侧两个 MCP 数据源；不把生产凭证写入仓库或长期环境文件，不开放生产写工具。
 - 验收必须分别证明：MCP discovery、单次只读工具调用、超时/断开降级、调用预算与审计；通过后再用于 MG 真实数据主线复核。
-- 2026-10-05/06 验证记录：[T568 生产 MCP 只读桥接](./agent-space-execution/T568-production-mcp-bridge-readonly-20261005.md)；[T569 MG 真实数据主线复验](./agent-space-execution/T569-mg-production-mcp-replay-20261005.md)；[T570 MCP 失败降级演练](./agent-space-execution/T570-mg-mcp-failure-degradation-20261005.md)；[T571 MG 重型真实数据筛选](./agent-space-execution/T571-mg-heavy-real-data-screening-20261005.md)；[T572 批量工具描述对照复验](./agent-space-execution/T572-batch-tool-description-replay-20261006.md)；[T573 股票与 ETF 混合资产边界复验](./agent-space-execution/T573-mixed-assets-batch-boundary-replay-20261006.md)。T572 纯股票批量调用通过，T573 混合资产分流通过；T571 全持仓重型流程仍为 `Partial`，已建立会话后的中途断开仍为 `Unknown`。
-- T574 已新增全持仓筛选数据准备编排：股票/ETF 分流、一次批量预取、重复行情工具隐藏、失败回退；真实验证确认无重复 `get_hist_kline`，但完整策略判断仍较慢，详见 [T574](./agent-space-execution/T574-screening-preparation-orchestration-20261006.md)。
+- 2026-10-05/06 验证记录：[T568 生产 MCP 只读桥接](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T568-production-mcp-bridge-readonly-20261005.md)；[T569 MG 真实数据主线复验](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T569-mg-production-mcp-replay-20261005.md)；[T570 MCP 失败降级演练](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T570-mg-mcp-failure-degradation-20261005.md)；[T571 MG 重型真实数据筛选](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T571-mg-heavy-real-data-screening-20261005.md)；[T572 批量工具描述对照复验](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T572-batch-tool-description-replay-20261006.md)；[T573 股票与 ETF 混合资产边界复验](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T573-mixed-assets-batch-boundary-replay-20261006.md)。T572 纯股票批量调用通过，T573 混合资产分流通过；T571 全持仓重型流程仍为 `Partial`，已建立会话后的中途断开仍为 `Unknown`。
+- T574 已新增全持仓筛选数据准备编排：股票/ETF 分流、一次批量预取、重复行情工具隐藏、失败回退；真实验证确认无重复 `get_hist_kline`，但完整策略判断仍较慢，详见 [T574](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/T574-screening-preparation-orchestration-20261006.md)。
 - 2026-10-05 费用事件结论：高费用来自豆包模型在工具失败后的重复调用链，已通过路由修复并临时禁用豆包；这是一次已处置的路由事件，不构成本地镜像方案的常态风险。
 
 ## 附 · Portal 代码注释清理时移出的变更史（2026-12-08）
@@ -195,9 +195,9 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
 - **自动化单次尝试超时**：2026-08-27 由 480s 调到 570s（mgreplay 回放 glm-5.3-flash 三步约 480s，最终 JSON 步差约 90s 被掐；570 + 300 兜底 + 30 提交 = 900s，恰满当时的 15 分钟租约）。2026-09-05（T-462）由 570s 调到 840s：mg 持仓复盘成功轮实测 440/452/543/580s 逐日爬升，9-4 打满 570s 被 `MASTRA_TURN_TIMEOUT` 终止；运行租约同步由 15 分钟调到 20 分钟（840 + 300 + 30 = 1170s）。
 - **自动化工具步数**：2026-08-26 由 10 调到 30。无批量接口的数据维度在 10 次预算内对多标的任务无解（13 只持仓 = 13 次调用）。
 - **重交互轮（思考深度 depth=high）**：2026-10-09 步数由 20 放宽到 32（多标的行情、策略模拟出报告类轮次撞顶后流终止无最终回复，web_hjtN… 217s 实证）；通道超时由 600s 放宽到 900s（策略模拟 20 日报告 602s 被掐）。
-- **失败残留 partial 的放行判定**：2026-10-09 由「含汉字即放行」改为汉字占字母类字符不低于 30%（web_duHM… 复盘叙述 89% 为英文但引用中文策略名/股票名）；automation 通道不适用该降级，见 [发布记录 20261016-7eda0ae](./release-record-20261016-7eda0ae.md)。
+- **失败残留 partial 的放行判定**：2026-10-09 由「含汉字即放行」改为汉字占字母类字符不低于 30%（web_duHM… 复盘叙述 89% 为英文但引用中文策略名/股票名）；automation 通道不适用该降级，见 [发布记录 20261016-7eda0ae](archive/2026-12-business-slimming/release-records/release-record-20261016-7eda0ae.md)。
 - **模型坏证据记账**：2026-11-05 起，取消、并发锁、工具预算强制收尾不归因模型（11-04 晚 glm 因取数收尾被误降级 16 小时）；轮内兜底已记过的失败，外层 trace 不再重复记（此前同一次失败被两处各记一次，单次故障即凑满 consecutiveBad=2）。
-- **巡检规则类型**（自 `src/services/watch-rules.ts` 注释迁入）：WP6/WP8 曾把 8 类非价格规则全部退役，只留 `price_cross`（见 [mcp-refactor-wp6-rule-decision.md](./mcp-refactor-wp6-rule-decision.md)）。此后 2026-08-15 恢复 `ma_cross`，2026-08-20 恢复五类技术指标（`macd_cross` / `kdj_cross` / `rsi_threshold` / `boll_break` / `wr_threshold`），K 线由 market-data MCP 提供。`volume_ratio` 与 `near_plan_level` 未恢复，按摩擦驱动等真实需求再动。
+- **巡检规则类型**（自 `src/services/watch-rules.ts` 注释迁入）：WP6/WP8 曾把 8 类非价格规则全部退役，只留 `price_cross`（见 [mcp-refactor-wp6-rule-decision.md](archive/2026-12-business-slimming/evals-and-diagnostics/mcp-refactor-wp6-rule-decision.md)）。此后 2026-08-15 恢复 `ma_cross`，2026-08-20 恢复五类技术指标（`macd_cross` / `kdj_cross` / `rsi_threshold` / `boll_break` / `wr_threshold`），K 线由 market-data MCP 提供。`volume_ratio` 与 `near_plan_level` 未恢复，按摩擦驱动等真实需求再动。
 
 ## 附 · 注释清理迁出的变更记录（2026-12-08）
 
@@ -211,8 +211,8 @@ REPLAY_PLAN=./classic-plan.json REPLAY_RESULTS=./classic-results.jsonl REPLAY_CO
   - 2026-09-08：复用判定与执行校验只比业务核心字段（代码、权重、股数、成本、现金等），持仓的 name/notes 这类自由文本不再构成「另一个草案」；业务字段漂移仍新建草案并要求再确认。
   - 2026-10-27：可执行草案的定位前移到 payload 校验之前。此前契约不过或规划抛错都直接抛出，模型在确认轮送坏 payload 时走不到复用分支。
   - 不变量：用户的确认指向已登记的草案，与模型此刻送的 payload 无关；payload 无效时同样复用并指路，原错误随 warning 返回。
-- **DeepSeek 思考流的传输守卫（T-600，2026-10-24）**：`reasoning_content` 的 wire 契约必须在真实 transport 上强制。挂在配置对象上的 `fetch` 会被 Mastra model router 丢弃（0fce96a 的生产实证），所以 `src/mastra/model-gateway.ts` 对 DeepSeek 直接构造带守卫的模型实例。发布记录见 [release-record-20261024-2a10bd2.md](./release-record-20261024-2a10bd2.md)。
-- **工具结果预算的 typed 形态（2026-10-18）**：超限改写的 output 必须是 `{type:"text"|"json", value}`，纯字符串 output 的 tool 消息会被序列化器整体丢弃。发布记录见 [release-record-20261018-9445e10.md](./release-record-20261018-9445e10.md)。
+- **DeepSeek 思考流的传输守卫（T-600，2026-10-24）**：`reasoning_content` 的 wire 契约必须在真实 transport 上强制。挂在配置对象上的 `fetch` 会被 Mastra model router 丢弃（0fce96a 的生产实证），所以 `src/mastra/model-gateway.ts` 对 DeepSeek 直接构造带守卫的模型实例。发布记录见 [release-record-20261024-2a10bd2.md](archive/2026-12-business-slimming/release-records/release-record-20261024-2a10bd2.md)。
+- **工具结果预算的 typed 形态（2026-10-18）**：超限改写的 output 必须是 `{type:"text"|"json", value}`，纯字符串 output 的 tool 消息会被序列化器整体丢弃。发布记录见 [release-record-20261018-9445e10.md](archive/2026-12-business-slimming/release-records/release-record-20261018-9445e10.md)。
 - **工具声明收敛（T-451，2026-09-01）**：见 [service-tools-mcp.md](./service-tools-mcp.md) 顶部更新。
 
 

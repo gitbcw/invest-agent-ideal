@@ -114,8 +114,6 @@ Connector 注册后，本地 runtime 以注册 scope 为权威。command payload
 
 注册时的 capability label 还包含 `conversation.sync` 和 `conversation.attachments`，它们描述镜像/附件能力，不代表存在同名 command。对接方不得发送表中没有列出的 `conversation.sync` command。
 
-### Review Table Contract（T-823）
-
 ### Review Method Contract（T-837）
 
 `review.methods.list / method.get / result.get / series.get` 是复盘方法与结果的只读视图（T-837，2026-12-05）：方法是用户资产，契约按版本冻结，结果按「方法 + 周期」归档。四个命令（以及 `review.presets.list` / `review.preset.adopt`）同样只接受上表列出的参数，payload 带任何 scope 字段即 `INVALID_REQUEST`。下面的 `review.tables.*` 三个命令是 2026-12-01 的工作簿读模型（T-823），页面已不再使用，保留待退役。

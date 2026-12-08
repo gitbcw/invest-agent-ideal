@@ -28,14 +28,14 @@ Regression records preserve concrete incidents without turning expected prose in
 - **Symptom:** After the user confirms a displayed style draft, the assistant asks for “确认” again, potentially repeatedly.
 - **Invariant:** `ONB-03` requires one bound ordinary confirmation for the exact draft revision and no Workspace write before final commit.
 - **Inspect:** Draft revision, confirming message, `onboarding.draft.accept_step` audit, pending confirmation status, strategy file before/after commit, and subsequent reply.
-- **Deterministic owner:** `scripts/onboarding-draft-commit-smoke.mjs`.
+- **Deterministic owner:** none; the draft-commit smoke script was removed in the 2026-12 business slimming. Re-check by conversation regression run.
 
 ## REG-05 Redundant Completion Confirmation
 
 - **Symptom:** Rules are verified or explicitly skipped, then the assistant asks for an additional “确认完成” that carries no new decision.
 - **Invariant:** `ONB-06` completes directly from the user's skip or verified configured-rule outcome.
 - **Inspect:** Final rule/skip turn, `onboarding.draft.enqueue_commit` audit, rule IDs or zero-rule state, pending confirmations, completion notification, and final onboarding state.
-- **Deterministic owner:** `scripts/onboarding-draft-commit-smoke.mjs`.
+- **Deterministic owner:** none; the draft-commit smoke script was removed in the 2026-12 business slimming. Re-check by conversation regression run.
 
 ## Adding A Regression
 

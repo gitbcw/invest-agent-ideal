@@ -1,8 +1,8 @@
 # MCP 注册与 Agent 工具架构重构计划
 
-> 状态：**WP0-WP8 已完成并验收；WP9 文档收敛进行中**。各 WP 产物与验收记录见 [WP0 基线](./mcp-refactor-wp0-baseline.md) 与 [WP6 决策](./mcp-refactor-wp6-rule-decision.md)。
+> 状态：**WP0-WP8 已完成并验收；WP9 文档收敛进行中**。各 WP 产物与验收记录见 [WP0 基线](archive/2026-12-business-slimming/evals-and-diagnostics/mcp-refactor-wp0-baseline.md) 与 [WP6 决策](archive/2026-12-business-slimming/evals-and-diagnostics/mcp-refactor-wp6-rule-decision.md)。
 >
-> 决策来源：[数据源架构讨论笔记](./data-source-architecture-discussion-notes.md)
+> 决策来源：[数据源架构讨论笔记](archive/2026-12-business-slimming/evals-and-diagnostics/data-source-architecture-discussion-notes.md)
 >
 > 适用基线：`main`。实施必须保留现有工作树改动，不得触碰真实 Workspace、生产 SQLite、`reviews/`、`.state/`、微信状态或生产凭据。
 

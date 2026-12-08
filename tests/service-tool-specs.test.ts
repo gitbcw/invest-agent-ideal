@@ -12,7 +12,7 @@ test("service tool specs are the single source with unique ids", () => {
   assert.equal(new Set(ids).size, ids.length, "tool ids must be unique");
   for (const spec of ALL_SERVICE_TOOL_SPECS) {
     assert.ok(spec.description.length > 0, `${spec.id} needs a description`);
-    assert.ok(Object.keys(spec.inputSchema).length > 0 || spec.id.endsWith(".catalog") || spec.id.includes("draft.commit_status") || spec.id === "onboarding.draft.get" || spec.id.endsWith(".list") || spec.id.endsWith(".read") || spec.id === "portfolio.read" || spec.id === "watchlist.read" || spec.id === "plans.read",
+    assert.ok(Object.keys(spec.inputSchema).length > 0 || spec.id.endsWith(".catalog") || spec.id === "onboarding.draft.get" || spec.id.endsWith(".list") || spec.id.endsWith(".read") || spec.id === "portfolio.read" || spec.id === "watchlist.read" || spec.id === "plans.read",
       `${spec.id} schema shape unexpectedly empty`);
   }
 });
@@ -48,7 +48,7 @@ test("MCP face = shared specs minus the spreadsheet bridge pair", () => {
   // every pre-convergence MCP tool id must still be present.
   for (const required of ["research.news_search", "file.parse", "assets.list", "automation.list",
     "automation.get", "automation.create", "portfolio.read", "portfolio.apply_changes",
-    "onboarding.confirm_portfolio", "onboarding.confirm_step", "onboarding.complete_watch_setup",
+    "onboarding.confirm_portfolio",
     "watchlist.add", "plans.set", "method_changes.propose", "method_changes.apply",
     "preferences.apply", "reviews.save", "artifacts.publish", "watch_rules.create",
     "confirmations.request", "conversation.history"]) {

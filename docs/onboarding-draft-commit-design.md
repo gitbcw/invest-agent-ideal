@@ -86,8 +86,6 @@ collecting / ready_to_commit / failed_retryable -> cancelled
 ## 验证
 
 ```bash
-npm run smoke:onboarding-confirm-step
-npm run smoke:onboarding-draft-commit
 npm run verify
 ```
 

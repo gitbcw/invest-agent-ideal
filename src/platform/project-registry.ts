@@ -13,27 +13,16 @@ import {
   chatHistory,
   conversationMessages,
   conversationSessions,
-  conversationTasks,
-  dailyPlans,
   indicatorResults,
-  methodChangeCandidates,
-  methodologyProfiles,
   onboardingDrafts,
   pendingSandboxConfirmations,
-  portfolio,
   pushJobs,
-  reviewViewpoints,
   sandboxAuditLogs,
   scheduledTaskRuns,
-  stockPlans,
-  tradeActions,
   users,
-  watchlist,
   weixinDeliveryAttempts,
 } from "../db/schema.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 import type { SandboxPermission } from "../lib/sandbox-context.js";
 
@@ -266,15 +255,13 @@ async function rollbackCreatedInvestAgentInstance(input: {
       tx.delete(users).where(eq(users.id, input.userId)).run();
     }
   });
-  if (input.createdInstance && input.createdUser && ACTIVE_BACKEND === "mastra") {
+  if (input.createdInstance && input.createdUser) {
     const scope = { userId: input.userId, projectId: DEFAULT_PROJECT_ID, instanceId: input.instanceId };
     const projectRoot = await mastraWorkspaceRegistry.resolve(scope);
     if (projectRoot) {
       await rm(projectRoot.realProjectRoot, { recursive: true, force: true });
       mastraWorkspaceRegistry.unregister(scope);
     }
-  } else if (input.createdInstance && input.createdUser) {
-    await rm(resolveWorkspacePath(input.userId), { recursive: true, force: true });
   }
 }
 
@@ -285,7 +272,6 @@ export async function deleteInvestAgentInstance(instanceId: string) {
   const project = await getProjectRuntimeContext(instanceId);
   const userId = project.ownerUserId;
   const instanceIdValue = project.instanceId;
-  const workspacePath = resolveWorkspacePath(userId);
 
   const identityRows = await db
     .select({ id: channelIdentities.id })
@@ -300,23 +286,14 @@ export async function deleteInvestAgentInstance(instanceId: string) {
     }
     tx.delete(channelIdentities).where(eq(channelIdentities.userId, userId)).run();
 
-    tx.delete(portfolio).where(and(eq(portfolio.userId, userId), eq(portfolio.instanceId, instanceIdValue))).run();
-    tx.delete(watchlist).where(and(eq(watchlist.userId, userId), eq(watchlist.instanceId, instanceIdValue))).run();
-    tx.delete(stockPlans).where(and(eq(stockPlans.userId, userId), eq(stockPlans.instanceId, instanceIdValue))).run();
     tx.delete(chatHistory).where(and(eq(chatHistory.userId, userId), eq(chatHistory.instanceId, instanceIdValue))).run();
-    tx.delete(dailyPlans).where(and(eq(dailyPlans.userId, userId), eq(dailyPlans.instanceId, instanceIdValue))).run();
-    tx.delete(methodologyProfiles).where(and(eq(methodologyProfiles.userId, userId), eq(methodologyProfiles.instanceId, instanceIdValue))).run();
-    tx.delete(methodChangeCandidates).where(and(eq(methodChangeCandidates.userId, userId), eq(methodChangeCandidates.instanceId, instanceIdValue))).run();
-    tx.delete(reviewViewpoints).where(and(eq(reviewViewpoints.userId, userId), eq(reviewViewpoints.instanceId, instanceIdValue))).run();
     tx.delete(alertEvents).where(and(eq(alertEvents.userId, userId), eq(alertEvents.instanceId, instanceIdValue))).run();
     tx.delete(alertSignalStates).where(and(eq(alertSignalStates.userId, userId), eq(alertSignalStates.instanceId, instanceIdValue))).run();
-    tx.delete(tradeActions).where(and(eq(tradeActions.userId, userId), eq(tradeActions.instanceId, instanceIdValue))).run();
     tx.delete(indicatorResults).where(and(eq(indicatorResults.userId, userId), eq(indicatorResults.instanceId, instanceIdValue))).run();
     tx.delete(alertRules).where(and(eq(alertRules.userId, userId), eq(alertRules.instanceId, instanceIdValue))).run();
     tx.delete(sandboxAuditLogs).where(and(eq(sandboxAuditLogs.userId, userId), eq(sandboxAuditLogs.instanceId, instanceIdValue))).run();
     tx.delete(pendingSandboxConfirmations).where(and(eq(pendingSandboxConfirmations.userId, userId), eq(pendingSandboxConfirmations.instanceId, instanceIdValue))).run();
     tx.delete(onboardingDrafts).where(and(eq(onboardingDrafts.userId, userId), eq(onboardingDrafts.instanceId, instanceIdValue))).run();
-    tx.delete(conversationTasks).where(and(eq(conversationTasks.userId, userId), eq(conversationTasks.instanceId, instanceIdValue))).run();
     tx.delete(conversationMessages).where(and(eq(conversationMessages.userId, userId), eq(conversationMessages.instanceId, instanceIdValue))).run();
     // A legacy external conversation ID may have been incorrectly shared by another scope.
     // Keep its session row until every message referencing it has been removed.
@@ -337,15 +314,11 @@ export async function deleteInvestAgentInstance(instanceId: string) {
     tx.delete(users).where(eq(users.id, userId)).run();
   });
 
-  if (ACTIVE_BACKEND === "mastra") {
-    const scope = { userId, projectId: project.projectId, instanceId: instanceIdValue };
-    const projectRoot = await mastraWorkspaceRegistry.resolve(scope);
-    if (projectRoot) {
-      await rm(projectRoot.realProjectRoot, { recursive: true, force: true });
-      mastraWorkspaceRegistry.unregister(scope);
-    }
-  } else {
-    await rm(workspacePath, { recursive: true, force: true });
+  const scope = { userId, projectId: project.projectId, instanceId: instanceIdValue };
+  const projectRoot = await mastraWorkspaceRegistry.resolve(scope);
+  if (projectRoot) {
+    await rm(projectRoot.realProjectRoot, { recursive: true, force: true });
+    mastraWorkspaceRegistry.unregister(scope);
   }
 
   return { userId, instanceId: instanceIdValue };

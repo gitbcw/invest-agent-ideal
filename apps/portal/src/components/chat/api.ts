@@ -7,7 +7,7 @@ import type {
   ConversationMessage
 } from "@/lib/protocol";
 import type { ConversationContextRef } from "@/lib/protocol";
-import type { ChatMessageView, ConversationListItem, TraceDetailView, WorkStepView } from "./types";
+import type { ChatMessageView, ConversationListItem, WorkStepView } from "./types";
 import type { WorkbookPreviewData } from "@/lib/workbook-preview";
 
 export interface PortalAttachmentPayload {
@@ -449,10 +449,7 @@ export async function recordArtifactEvent(
 // can render deterministic states from the connector error code.
 // ---------------------------------------------------------------------------
 
-import type {
-  ArtifactLibraryItem,
-  AttachmentGetResult
-} from "@/lib/protocol";
+import type { AttachmentGetResult } from "@/lib/protocol";
 
 export type ApiOutcome<T> =
   | { ok: true; data: T }
@@ -473,17 +470,7 @@ export async function fetchAttachment(attachmentId: string): Promise<AttachmentO
   return getJson<AttachmentGetResult>(`/api/attachments/${encodeURIComponent(attachmentId)}`);
 }
 
-export type { ArtifactLibraryItem };
-
 export type { ChatMessageView };
-
-/** T-199 历史回看：拉取一轮的工具调用时间线与计量摘要。 */
-export async function fetchTrace(traceId: string): Promise<TraceDetailView | null> {
-  const res = await fetch(`/api/trace/${encodeURIComponent(traceId)}`, { credentials: "same-origin" });
-  const json = await jsonOrThrow<{ ok: boolean; data?: { trace: TraceDetailView | null }; error?: { message: string } }>(res);
-  if (!json.ok) throw new Error(json.error?.message ?? "过程记录获取失败");
-  return json.data?.trace ?? null;
-}
 
 /**
  * T-199 实时进度订阅（SSE）。返回取消函数；事件尽力而为，连接失败静默

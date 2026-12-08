@@ -158,18 +158,6 @@ export class UserRepository {
   }
 }
 
-export interface PasswordResetAuditRow {
-  id: string;
-  operatorId: string;
-  operatorRole: string;
-  targetUserId: string;
-  targetUsername: string;
-  temporaryPasswordSet: boolean;
-  createdAt: string;
-  ip: string | null;
-  userAgent: string | null;
-}
-
 export class AuditRepository {
   constructor(private readonly db: Database) {}
 

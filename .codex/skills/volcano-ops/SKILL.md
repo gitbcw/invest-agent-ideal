@@ -31,7 +31,6 @@ If the requested change could be handled either as a code release or a runtime m
 ## Read First
 
 - `references/server-deployment.md` for current deployment shape, env, PM2/process ops, checks, and known limits.
-- `references/volcano-runtime-migration-plan.md` only before explicit runtime-data migration, recovery, or rollback that touches data.
 
 Only read detailed sections needed for the task. Do not load archive docs unless a current doc points to them.
 

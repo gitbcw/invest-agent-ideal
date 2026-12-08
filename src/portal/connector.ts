@@ -40,7 +40,6 @@ import {
 } from "../services/automation-tasks.js";
 import { continueAutomationRunInChat, runAutomationTaskNow } from "../services/automation-runner.js";
 import { ConversationContextRefError, resolveConversationContextRefs } from "../services/conversation-context-refs.js";
-import { migrateLegacyAutomationTaskToAssets } from "../services/automation-task-migration.js";
 import {
   archiveUserAsset,
   deleteUserAsset,
@@ -182,7 +181,6 @@ const TYPES = {
   AUTOMATION_RUN_GET: "automation.run.get",
   AUTOMATION_ASSET_GET: "automation.asset.get",
   AUTOMATION_CONTINUE_IN_CHAT: "automation.continue_in_chat",
-  AUTOMATION_MIGRATE_LEGACY: "automation.migrate_legacy",
   ASSET_LIST: "asset.list",
   ASSET_FOLDER_LIST: "asset.folder.list",
   ASSET_FOLDER_CREATE: "asset.folder.create",
@@ -352,7 +350,7 @@ function withProtocolVersion(response: PortalResponse, requested: string): Porta
 }
 
 function requiresCurrentProtocol(type: string, payload: any): boolean {
-  if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type.startsWith("review.") || type === TYPES.AUTOMATION_DETAIL || type === TYPES.AUTOMATION_MIGRATE_LEGACY) return true;
+  if (type.startsWith("asset.") || type.startsWith("method.") || type.startsWith("skill.") || type.startsWith("attention.") || type.startsWith("preference.") || type.startsWith("review.") || type === TYPES.AUTOMATION_DETAIL) return true;
   if (type !== TYPES.AUTOMATION_CREATE && type !== TYPES.AUTOMATION_UPDATE) return false;
   const hasLegacyAsset = payload && (Object.prototype.hasOwnProperty.call(payload, "sourceAsset") || Object.prototype.hasOwnProperty.call(payload, "asset"));
   const hasGenericFields = payload && ["instruction", "inputs", "output", "delivery"].some((field) => Object.prototype.hasOwnProperty.call(payload, field));
@@ -1126,11 +1124,6 @@ async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
       const runId = String(message.payload?.runId || "");
       if (!runId) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "runId is required"));
       return finish(ok(message.type, message.requestId, await continueAutomationRunInChat({ scope: automationScope(scope), runId })));
-    }
-    case TYPES.AUTOMATION_MIGRATE_LEGACY: {
-      const taskId = String(message.payload?.taskId || "");
-      if (!taskId) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "taskId is required"));
-      return finish(ok(message.type, message.requestId, await migrateLegacyAutomationTaskToAssets({ ...automationScope(scope), taskId })));
     }
     case TYPES.ASSET_LIST: {
       const rawStatus = message.payload?.status;
@@ -2141,7 +2134,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         displayName: scope.displayName,
         version: "0.1.0-local",
         startedAt,
-        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "automation.migrate_legacy", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
+        capabilities: ["conversation.chat", "conversation.regenerate", "conversation.feedback", "conversation.cancel", "trace.get", "conversation.chat.progress", "conversation.list", "conversation.get", "conversation.sync", "conversation.organize", "conversation.attachments", "report.asset.get", "report.mapping.get", "artifact.get", "artifact.publish.legacy", "artifact.event", "attachment.get", "automation.list", "automation.get", "automation.create", "automation.update", "automation.activate", "automation.pause", "automation.batch_action", "automation.run_now", "automation.runs.list", "automation.run.get", "automation.asset.get", "automation.continue_in_chat", "asset.list", "asset.folder.list", "asset.folder.create", "asset.folder.rename", "asset.folder.delete", "asset.move", "asset.get", "asset.version.get", "asset.versions.list", "asset.upload", "asset.conversation.save", "asset.rename", "asset.archive", "asset.delete", "asset.restore_version", "asset.convert_to_xlsx", "asset.references.list", "asset.workspace_usage", "method.list", "method.asset.list", "method.get", "method.versions", "method.diff", "method.create", "method.add_version", "method.adopt", "method.revoke", "skill.list_private", "skill.list_installed", "skill.list_project_files", "skill.get", "skill.create", "skill.edit", "skill.compare_versions", "skill.set_enabled", "skill.install", "skill.uninstall", "skill.upgrade", "attention.list", "attention.get", "automation.detail", "preference.get", "preference.set", "attention.open_conversation", "attention.resolve", "review.tables.list", "review.table.get", "review.row.get", "backtest.report.view", "backtest.runs.list", "state.candidates.list", "state.candidate.approve", "state.candidate.reject"],
         mode: env("PORTAL_CONNECTOR_MODE", "real"),
       }));
       if (!registered) {

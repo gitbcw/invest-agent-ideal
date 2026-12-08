@@ -1,24 +1,20 @@
 /**
- * TaskDependency 与不可变 TaskRunSnapshot（W1/W5 底座；返工 R1/R5）。
+ * TaskDependency（W1 底座；返工 R1）与运行结果分层记录（W5）。
  *
- * 语义：运行开始后依赖版本固定。依赖登记必须验证真实归属——task/agent/
- * 引用对象全部同 scope 校验；agent_state 在 W1 无注册面，fail-closed 拒绝
- * 占位。快照校验 run→task→scope→agent 链与每个装配引用，同 run 不同载荷
- * 重放按幂等冲突拒绝。装配 JSON 走运行时白名单字段校验。全部同事务。
+ * 语义：依赖登记必须验证真实归属——task/agent/引用对象全部同 scope 校验；
+ * agent_state 没有注册面，fail-closed 拒绝占位。
  */
 import { sqlite } from "../../db/index.js";
 import {
   AgentSpaceError,
-  assertOnlyFields,
   assertRowScope,
   assertScopeValid,
   newId,
   nowIso,
   recordAgentSpaceAudit,
-  sha256Of,
   type UserScope,
 } from "./core.js";
-import { parseAdoptionConstraints, resolveMethodVersion } from "./methods.js";
+import { resolveMethodVersion } from "./methods.js";
 
 export type DependencyKind = "skill" | "method" | "asset_input" | "asset_output" | "agent_state";
 
@@ -192,217 +188,6 @@ export function listTaskDependencies(scope: UserScope, taskId: string): Dependen
        WHERE task_id=? AND user_id=? AND project_id=? AND instance_id=? ORDER BY kind, ref_id`,
     )
     .all(taskId, scope.userId, scope.projectId, scope.instanceId) as DependencyRow[];
-}
-
-export interface AssemblyEntry {
-  objectType: "skill" | "method" | "asset" | "agent_state";
-  objectId: string;
-  /** 已解析的具体正式版本（latest/current 是解析策略，快照必须落具体版本）。 */
-  versionId: string | null;
-  versionPolicy: "pinned" | "current" | "latest" | "none";
-  contentChecksum?: string;
-}
-
-const ASSEMBLY_ENTRY_FIELDS = ["objectType", "objectId", "versionId", "versionPolicy", "contentChecksum"] as const;
-const ASSEMBLY_ROOT_FIELDS = ["agent", "skills", "methods", "assets", "agentState"] as const;
-const ASSEMBLY_POLICIES = ["pinned", "current", "latest", "none"] as const;
-
-export interface RecordRunSnapshotInput {
-  scope: UserScope;
-  runId: string;
-  taskId: string;
-  agentId?: string;
-  assembly: {
-    agent?: { agentId: string };
-    skills: AssemblyEntry[];
-    methods: AssemblyEntry[];
-    assets: AssemblyEntry[];
-    agentState: AssemblyEntry[];
-  };
-  actor: string;
-}
-
-interface StampedEntry {
-  objectType: string;
-  objectId: string;
-  versionId: string;
-  versionPolicy: string;
-  contentChecksum: string;
-}
-
-/**
- * 装配条目校验 + 服务端盖章（验收 R8）：
- * - versionId 必填且必须是已解析的具体正式版本（draft/null 拒绝）；
- * - 条目类别必须与所在数组一致（skills 只放 skill，等）；
- * - checksum 由服务端从版本行读取盖章；调用方提供的值必须与实际一致；
- * - method 复用 resolveMethodVersion（归属+正式状态+运行约束），hold 等
- *   约束不能借快照 pin 绕过默认采用路径。
- */
-function verifyAndStampAssemblyEntry(scope: UserScope, expectedObjectType: "skill" | "method" | "asset", entry: AssemblyEntry): StampedEntry {
-  assertOnlyFields(entry as unknown as Record<string, unknown>, ASSEMBLY_ENTRY_FIELDS, "assembly entry");
-  if (entry.objectType !== expectedObjectType) {
-    throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `category mismatch: ${expectedObjectType} list carries objectType ${entry.objectType}`);
-  }
-  if (!ASSEMBLY_POLICIES.includes(entry.versionPolicy)) {
-    throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `versionPolicy ${entry.versionPolicy}`);
-  }
-  if (!entry.versionId) {
-    throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "snapshot entries require the resolved concrete versionId; latest/current are resolution policies, not deferrals");
-  }
-  let actualChecksum: string;
-  if (expectedObjectType === "method") {
-    const { version } = resolveMethodVersion(scope, entry.objectId, entry.versionId);
-    actualChecksum = version.content_checksum;
-  } else if (expectedObjectType === "skill") {
-    const row = sqlite
-      .prepare("SELECT skill_id, status, domain, user_id, project_id, instance_id, content_checksum FROM agent_space_skill_versions WHERE version_id=?")
-      .get(entry.versionId) as
-      | { skill_id: string; status: string; domain: string; user_id: string | null; project_id: string | null; instance_id: string | null; content_checksum: string }
-      | undefined;
-    if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `skill version ${entry.versionId}`);
-    if (row.skill_id !== entry.objectId) throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "skill version does not belong to the entry object");
-    if (row.domain === "user") assertRowScope(row, scope);
-    if (row.status !== "approved" && row.status !== "superseded") {
-      throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", `skill version is ${row.status}; only formal versions can enter snapshots`);
-    }
-    actualChecksum = row.content_checksum;
-  } else {
-    const row = sqlite
-      .prepare("SELECT asset_id, checksum, user_id, project_id, instance_id FROM user_asset_versions WHERE version_id=?")
-      .get(entry.versionId) as
-      | { asset_id: string; checksum: string; user_id: string; project_id: string; instance_id: string }
-      | undefined;
-    if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `asset version ${entry.versionId}`);
-    if (row.asset_id !== entry.objectId) throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", "asset version does not belong to the entry object");
-    assertRowScope(row, scope);
-    actualChecksum = row.checksum;
-  }
-  if (entry.contentChecksum !== undefined && entry.contentChecksum !== actualChecksum) {
-    throw new AgentSpaceError("AGENT_SPACE_VERSION_INVALID", `entry checksum does not match the actual version (actual ${actualChecksum})`);
-  }
-  return { objectType: entry.objectType, objectId: entry.objectId, versionId: entry.versionId, versionPolicy: entry.versionPolicy, contentChecksum: actualChecksum };
-}
-
-/**
- * 运行快照（验收 R1/R8）：append-only、同 run 幂等。校验 run→task→scope→
- * agent 链（含 run.revision 归属）与全部装配引用；checksum 服务端盖章；
- * 同 run 不同装配载荷的重放按幂等冲突拒绝。
- */
-export function recordTaskRunSnapshot(input: RecordRunSnapshotInput): { snapshotId: string; assemblyHash: string } {
-  assertScopeValid(input.scope);
-  assertOnlyFields(input.assembly as unknown as Record<string, unknown>, ASSEMBLY_ROOT_FIELDS, "assembly");
-  if (input.assembly.agent) {
-    assertOnlyFields(input.assembly.agent as unknown as Record<string, unknown>, ["agentId"], "assembly.agent");
-    verifyAgentScope(input.scope, input.assembly.agent.agentId);
-  }
-  if (input.agentId) verifyAgentScope(input.scope, input.agentId);
-  if (input.agentId && input.assembly.agent && input.agentId !== input.assembly.agent.agentId) {
-    throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "agentId and assembly.agent disagree");
-  }
-  const run = sqlite
-    .prepare("SELECT run_id, task_id, revision_id, user_id, project_id, instance_id FROM automation_task_runs WHERE run_id=?")
-    .get(input.runId) as
-    | { run_id: string; task_id: string; revision_id: string; user_id: string; project_id: string; instance_id: string }
-    | undefined;
-  if (!run) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `automation run ${input.runId} not found`);
-  assertRowScope(run, input.scope);
-  if (run.task_id !== input.taskId) {
-    throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "run does not belong to the given task");
-  }
-  verifyTaskScope(input.scope, input.taskId);
-  if (run.revision_id) {
-    const revision = sqlite
-      .prepare("SELECT task_id, user_id, project_id, instance_id FROM automation_task_revisions WHERE revision_id=?")
-      .get(run.revision_id) as { task_id: string; user_id: string; project_id: string; instance_id: string } | undefined;
-    if (!revision || revision.task_id !== input.taskId) {
-      throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", "run revision does not belong to the given task");
-    }
-    assertRowScope(revision, input.scope);
-  }
-  if (input.assembly.agentState.length > 0) {
-    throw new AgentSpaceError("AGENT_SPACE_UNSUPPORTED", "agent_state assembly entries are not registered until W5; fail-closed");
-  }
-  const skills = input.assembly.skills.map((e) => verifyAndStampAssemblyEntry(input.scope, "skill", e));
-  const methods = input.assembly.methods.map((e) => verifyAndStampAssemblyEntry(input.scope, "method", e));
-  const assets = input.assembly.assets.map((e) => verifyAndStampAssemblyEntry(input.scope, "asset", e));
-
-  const assemblyJson = JSON.stringify(
-    {
-      agent: input.assembly.agent ?? null,
-      skills,
-      methods,
-      assets,
-      agentState: [],
-    },
-    null,
-    0,
-  );
-  const assemblyHash = sha256Of(assemblyJson);
-
-  const existing = sqlite
-    .prepare("SELECT assembly_hash FROM agent_space_task_run_snapshots WHERE run_id=?")
-    .get(input.runId) as { assembly_hash: string } | undefined;
-  if (existing) {
-    if (existing.assembly_hash !== assemblyHash) {
-      throw new AgentSpaceError("AGENT_SPACE_IDEMPOTENCY_CONFLICT", `run ${input.runId} already has a different assembly snapshot`);
-    }
-    return { snapshotId: readSnapshotId(input.scope, input.runId), assemblyHash };
-  }
-  const tx = sqlite.transaction(() => {
-    const snapshotId = newId("rsnap");
-    sqlite
-      .prepare(
-        `INSERT INTO agent_space_task_run_snapshots (
-           snapshot_id, run_id, task_id, user_id, project_id, instance_id, agent_id, assembly_json, assembly_hash, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(snapshotId, input.runId, input.taskId, input.scope.userId, input.scope.projectId, input.scope.instanceId,
-           input.agentId ?? null, assemblyJson, assemblyHash, nowIso());
-    recordAgentSpaceAudit({
-      scope: input.scope,
-      actor: input.actor,
-      action: "task.run_snapshot.recorded",
-      objectType: "agent_space_task_run_snapshot",
-      objectId: snapshotId,
-      detail: { runId: input.runId, taskId: input.taskId, assemblyHash },
-    });
-    return snapshotId;
-  });
-  return { snapshotId: tx(), assemblyHash };
-}
-
-function readSnapshotId(scope: UserScope, runId: string): string {
-  const row = sqlite
-    .prepare("SELECT snapshot_id FROM agent_space_task_run_snapshots WHERE run_id=? AND user_id=? AND project_id=? AND instance_id=?")
-    .get(runId, scope.userId, scope.projectId, scope.instanceId) as { snapshot_id: string } | undefined;
-  if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `run snapshot ${runId}`);
-  return row.snapshot_id;
-}
-
-export function getTaskRunSnapshot(scope: UserScope, runId: string): {
-  snapshotId: string;
-  taskId: string;
-  agentId: string | null;
-  assembly: Record<string, unknown>;
-  assemblyHash: string;
-  createdAt: string;
-} {
-  assertScopeValid(scope);
-  const row = sqlite
-    .prepare("SELECT * FROM agent_space_task_run_snapshots WHERE run_id=?")
-    .get(runId) as
-    | { snapshot_id: string; task_id: string; agent_id: string | null; assembly_json: string; assembly_hash: string; created_at: string; user_id: string; project_id: string; instance_id: string }
-    | undefined;
-  if (!row) throw new AgentSpaceError("AGENT_SPACE_NOT_FOUND", `run snapshot ${runId}`);
-  assertRowScope(row, scope);
-  return {
-    snapshotId: row.snapshot_id,
-    taskId: row.task_id,
-    agentId: row.agent_id,
-    assembly: JSON.parse(row.assembly_json),
-    assemblyHash: row.assembly_hash,
-    createdAt: row.created_at,
-  };
 }
 
 // ---------- W5：运行结果分层记录（执行/产物/投递/阅读） ----------

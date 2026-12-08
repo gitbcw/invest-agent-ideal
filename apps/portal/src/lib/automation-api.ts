@@ -76,16 +76,4 @@ function sanitizeAsset(asset: AutomationTaskAsset) {
   return rest;
 }
 
-export function sanitizeTaskResult<T>(value: T): T {
-  if (value && typeof value === "object") {
-    if ("taskId" in (value as Record<string, unknown>) && "revision" in (value as Record<string, unknown>)) {
-      return sanitizeAutomationTask(value as AutomationTask & Record<string, unknown>) as T;
-    }
-    if ("runId" in (value as Record<string, unknown>)) {
-      return sanitizeAutomationRun(value as AutomationTaskRun & Record<string, unknown>) as T;
-    }
-  }
-  return value;
-}
-
 export { PORTAL_TYPES };

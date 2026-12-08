@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   methodCreateSchema,
   methodAddVersionSchema,
-  methodAdoptSchema,
   methodWorkingCopySaveSchema,
   skillCreateSchema,
   skillEditSchema,
@@ -86,7 +85,6 @@ test("workspace HTTP request schemas reject browser scope fields", () => {
   }
 
   assert.equal(methodAddVersionSchema.safeParse({ text: "# v2", ...scopeFields }).success, false);
-  assert.equal(methodAdoptSchema.safeParse({ versionId: "version_x", ...scopeFields }).success, false);
   assert.equal(methodWorkingCopySaveSchema.safeParse({ draftText: "# 草稿", ...scopeFields }).success, false);
   assert.equal(skillEditSchema.safeParse({ text: "# v2", ...scopeFields }).success, false);
   assert.equal(skillEnableSchema.safeParse({ versionId: "version_x", enabled: true, ...scopeFields }).success, false);

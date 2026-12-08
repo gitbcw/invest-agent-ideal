@@ -18,7 +18,6 @@ import {
   channelIdentityInstances,
   agentTraces,
   conversationMessages,
-  dailyPlans,
   onboardingDrafts,
   platformUsers,
   pushJobs,
@@ -752,7 +751,9 @@ async function resetDefaultTestInstance(project: AiProjectRuntimeContext) {
     const channelIdentityResult = sqlite.prepare("DELETE FROM channel_identities WHERE user_id = ?").run(userId);
     changes.channel_identities = channelIdentityResult.changes;
 
-    for (const table of userInstanceTables) {
+    // 旧表已随代码退役，但生产库在迁移前仍保留；只清当前库里实际存在的表。
+    const existing = new Set((sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map((row) => row.name));
+    for (const table of userInstanceTables.filter((name) => existing.has(name))) {
       const result = sqlite.prepare(`DELETE FROM ${table} WHERE user_id = ? OR instance_id = ?`).run(userId, instanceId);
       changes[table] = result.changes;
     }
@@ -1170,11 +1171,11 @@ async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
       .where(and(eq(pushJobs.instanceId, project.instanceId), gte(pushJobs.createdAt, thirtyDaysAgo)))
       .orderBy(desc(pushJobs.createdAt))
       .limit(1),
-    db.select({ planDate: dailyPlans.planDate, generatedAt: dailyPlans.generatedAt })
-      .from(dailyPlans)
-      .where(eq(dailyPlans.instanceId, project.instanceId))
-      .orderBy(desc(dailyPlans.planDate))
-      .limit(30),
+    sqlite.prepare(
+        "SELECT business_key AS planDate, json_extract(payload_json, '$.generated_at') AS generatedAt FROM mastra_review_memory_records " +
+          "WHERE instance_id = ? AND record_type = 'daily_plan' ORDER BY business_key DESC LIMIT 30",
+      )
+      .all(project.instanceId) as Array<{ planDate: string; generatedAt: string | null }>,
     db.select({ count: count() })
       .from(alertRules)
       .where(and(eq(alertRules.instanceId, project.instanceId), eq(alertRules.enabled, true))),

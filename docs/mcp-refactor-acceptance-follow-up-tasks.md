@@ -1,6 +1,6 @@
 # MCP 重构验收修复任务
 
-> 来源：[独立验收报告](./mcp-registry-and-agent-tooling-refactor-plan_acceptance_review.md)
+> 来源：[独立验收报告](archive/2026-12-business-slimming/acceptance-and-execution-logs/mcp-registry-and-agent-tooling-refactor-plan_acceptance_review.md)
 >
 > 目标分支：`refactor/mcp-registry-agent-tooling`
 >

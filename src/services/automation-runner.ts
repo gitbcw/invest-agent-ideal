@@ -3,7 +3,6 @@ import { lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises
 import path from "node:path";
 
 import { createRuntimeAgent } from "../runtime/agent.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import type { AgentMessage, AgentResponse } from "../runtime/protocol.js";
 import { ensureWorkspace, resolveWorkspacePath } from "../lib/workspace.js";
 import { resolveRegisteredMastraProjectRoot } from "../mastra/workspace-registry.js";

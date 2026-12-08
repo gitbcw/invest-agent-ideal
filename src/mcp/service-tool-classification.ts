@@ -43,7 +43,6 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "watchlist.add": "other-write",
   "watchlist.add_many": "other-write",
   "plans.set": "other-write",
-  "plans.watch_conditions": "other-write",
   "method_changes.propose": "other-write",
   "method_changes.apply": "other-write",
   "preferences.apply": "other-write",
@@ -75,7 +74,7 @@ export const SERVICE_TOOL_CLASSIFICATION: Record<string, ServiceToolClass> = {
   "automation.activate": "other-write",
   "automation.pause": "other-write",
   "automation.delete": "other-write",
-  // ── other-write: onboarding 族 (10) ──
+  // ── other-write: onboarding 族 (4) ──
   "onboarding.confirm_portfolio": "other-write",
   "onboarding.draft.get": "other-write",
   "onboarding.draft.upsert_step": "other-write",

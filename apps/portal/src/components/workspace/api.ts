@@ -1,8 +1,6 @@
 import type {
   CatalogSkillCardView,
   InstalledSkillCardView,
-  PrivateSkillCardView,
-  ProjectSkillPreviewView,
   SkillDetailView,
 } from "@/lib/workspace-api";
 
@@ -27,20 +25,12 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
   return payload.data;
 }
 
-export function listPrivateSkills() {
-  return request<{ items: PrivateSkillCardView[] }>("/api/skills?view=private");
-}
-
 export function listInstalledSkills() {
   return request<{ agent: { agentId: string; name: string; status: string }; items: InstalledSkillCardView[] }>("/api/skills?view=installed");
 }
 
 export function listSkillCatalog() {
   return request<{ items: CatalogSkillCardView[] }>("/api/skills?view=catalog");
-}
-
-export function listProjectSkillFiles() {
-  return request<{ items: ProjectSkillPreviewView[] }>("/api/skills?view=project-files");
 }
 
 export function getSkill(skillId: string) {

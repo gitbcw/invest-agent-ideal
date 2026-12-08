@@ -15,8 +15,6 @@ export interface ApiError {
   };
 }
 
-export type ApiResult<T> = ApiOk<T> | ApiError;
-
 export function ok<T>(data: T, init?: ResponseInit): NextResponse<ApiOk<T>> {
   return NextResponse.json({ ok: true, data }, init);
 }

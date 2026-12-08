@@ -628,7 +628,6 @@ export function bindMethod(input: {
   supersede();
   return { bindingId };
 }
-
 /** 资产授权：引用既有 user_assets；字节读取仍走 scoped user-assets 服务。 */
 export function grantAsset(input: {
   scope: UserScope;
@@ -667,15 +666,4 @@ export function grantAsset(input: {
     detail: { agentId: input.agentId, assetId: input.assetId, expiresAt: input.expiresAt ?? null },
   });
   return { grantId };
-}
-
-export function listAssetGrants(scope: UserScope, agentId: string): Array<{ assetId: string; status: string; expiresAt: string | null }> {
-  assertScopeValid(scope);
-  getAgent(scope, agentId);
-  return sqlite
-    .prepare(
-      `SELECT asset_id AS assetId, status, expires_at AS expiresAt FROM agent_space_agent_asset_grants
-       WHERE agent_id=? AND user_id=? AND project_id=? AND instance_id=? AND status='active'`,
-    )
-    .all(agentId, scope.userId, scope.projectId, scope.instanceId) as Array<{ assetId: string; status: string; expiresAt: string | null }>;
 }

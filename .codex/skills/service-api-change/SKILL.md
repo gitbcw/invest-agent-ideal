@@ -53,7 +53,6 @@ Choose by changed surface:
 npm test
 npm run build
 npm run smoke:mcp-service-tools
-npm run smoke:onboarding-confirm-step
 npm run smoke:portal-conversation-log
 npm run smoke:portal-attachment
 npm run smoke:stage2-watch-rules

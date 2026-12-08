@@ -73,14 +73,6 @@ const MAX_INLINE_TEXT_BYTES = 1_500_000;
 const MAX_INLINE_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_INLINE_PDF_BYTES = 12 * 1024 * 1024;
 
-/**
- * Download-side limits. The runtime will reject artifact reads above
- * MAX_RUNTIME_DOWNLOAD_BYTES at the connector boundary, so we don't even
- * try to issue a download for anything larger here. Files between
- * MAX_INLINE_* and MAX_RUNTIME_DOWNLOAD_BYTES are download-only.
- */
-const MAX_RUNTIME_DOWNLOAD_BYTES = 15 * 1024 * 1024;
-
 export function ArtifactViewer({ artifact, payload: initialPayload, embedded = false, onClose, onCollapse, collapsed = false }: ArtifactViewerProps) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [retryNonce, setRetryNonce] = useState(0);
@@ -669,7 +661,3 @@ function formatBytes(bytes: number) {
   return `${bytes}B`;
 }
 
-// Kept referenced for future telemetry; mirrors the runtime's own
-// download-side gate so we never attempt to download bytes the connector
-// is unwilling to serve.
-export const VIEWER_MAX_RUNTIME_DOWNLOAD_BYTES = MAX_RUNTIME_DOWNLOAD_BYTES;

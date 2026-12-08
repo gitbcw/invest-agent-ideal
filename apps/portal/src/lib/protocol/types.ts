@@ -1,5 +1,3 @@
-import type { PortalEnvelope, PortalResponse } from "./envelope";
-
 /**
  * 通道:微信端用 weixin-mobile,网页端用 web。
  */
@@ -27,7 +25,6 @@ export type ConnectorCapability =
   | "artifact.get"
   | "artifact.publish.legacy"
   | "artifact.event"
-  | "dashboard.snapshot"
   // Historical curated-library compatibility; the mock retains this for
   // archived scenarios.
   | "artifact.library.list"
@@ -59,7 +56,6 @@ export type ConnectorCapability =
   | "asset.archive"
   | "asset.delete"
   | "asset.restore_version"
-  | "asset.convert_to_xlsx"
   | "asset.references.list";
 
 export interface ConnectorRegisterPayload {
@@ -625,17 +621,6 @@ export interface UserAssetReferencesResult {
   provenance: UserAssetVersion[];
 }
 
-// Runtime-facing aliases retained for callers that share the service type
-// vocabulary (`*Record` / `*Payload`) while keeping the browser contract
-// free of scope columns.
-export type AutomationTaskRecord = AutomationTask;
-export type AutomationTaskRevisionRecord = AutomationTaskRevision;
-export type AutomationTaskAssetRecord = AutomationTaskAsset;
-export type AutomationTaskRunRecord = AutomationTaskRun;
-export type AutomationTaskAssetPayload = AutomationAssetGetResult;
-export type AutomationTaskRunResult = AutomationRunNowResult;
-export type AutomationTaskRunListResult = AutomationRunsListResult;
-
 export interface AutomationCreateRequest {
   name: string;
   description?: string | null;
@@ -695,18 +680,6 @@ export interface AutomationContinueInChatRequest {
   runId: string;
 }
 
-export type AutomationListEnvelope = PortalEnvelope<Record<string, never>>;
-export type AutomationListResponse = PortalResponse<AutomationListResult>;
-export type AutomationGetResponse = PortalResponse<AutomationTask>;
-export type AutomationCreateResponse = PortalResponse<AutomationTask>;
-export type AutomationUpdateResponse = PortalResponse<AutomationTask>;
-export type AutomationActionResponse = PortalResponse<AutomationTask>;
-export type AutomationRunNowResponse = PortalResponse<AutomationRunNowResult>;
-export type AutomationRunsListResponse = PortalResponse<AutomationRunsListResult>;
-export type AutomationRunGetResponse = PortalResponse<AutomationTaskRun>;
-export type AutomationAssetGetResponse = PortalResponse<AutomationAssetGetResult>;
-export type AutomationContinueInChatResponse = PortalResponse<AutomationContinueInChatResult>;
-
 export interface AttachmentGetRequest {
   attachmentId: string;
 }
@@ -755,101 +728,6 @@ export interface ConversationSyncPayload {
   fullSnapshot: boolean;
 }
 
-export interface DashboardSnapshotRequest {
-  userId: string;
-  assistantId: string;
-  instanceId: string;
-}
-
-export interface DashboardSnapshotResult {
-  assistantOnline: boolean;
-  latestReviewAt?: string;
-  pendingAlertCount?: number;
-  recentConversationCount?: number;
-}
-
-/**
- * 复盘表读模型（T-823）。工作簿是事实源，这里是它的派生视图：数值列与文本列都以
- * 归一化表头为键；行数据默认只带数值，文本在点开某一行时再取。
- */
-export interface ReviewColumn {
-  key: string;
-  label: string;
-  role: "number" | "text" | "code" | "dimension";
-  unit: string | null;
-}
-
-export type ReviewQualityIssueKind =
-  | "layout_mismatch"
-  | "unparsed_number"
-  | "missing_values"
-  | "role_conflict"
-  | "skipped_rows"
-  | "parse_failed";
-
-export interface ReviewQualityIssue {
-  kind: ReviewQualityIssueKind;
-  column: string | null;
-  count: number;
-  samples: string[];
-}
-
-export interface ReviewQuality {
-  totalRows: number;
-  flaggedRows: number;
-  noteRows: number;
-  issues: ReviewQualityIssue[];
-  duplicatesRemoved: Array<{ date: string; name: string }>;
-  mergedNames: Array<{ from: string; to: string }>;
-}
-
-export interface ReviewTableSummary {
-  task: {
-    taskId: string;
-    name: string;
-    status: string;
-    schedule: string | null;
-    fileNamePattern: string | null;
-  };
-  workbooks: Array<{
-    assetId: string;
-    versionId: string | null;
-    fileName: string | null;
-    sheet: string | null;
-    headerRow: number | null;
-    rows: number;
-    error: string | null;
-  }>;
-  columns: ReviewColumn[];
-  dates: string[];
-  quality: ReviewQuality;
-}
-
-export interface ReviewRowSummary {
-  date: string;
-  name: string;
-  code: string | null;
-  values: Record<string, number | null>;
-  flags: string[];
-}
-
-export interface ReviewTableSlice {
-  from: string;
-  to: string;
-  dates: string[];
-  rows: ReviewRowSummary[];
-  truncated: boolean;
-}
-
-export interface ReviewRowDetail extends ReviewRowSummary {
-  texts: Record<string, string>;
-  raw: string[] | null;
-  source: { fileName: string; sheet: string; row: number };
-}
-
-export interface ReviewTablesListResult {
-  tables: ReviewTableSummary[];
-}
 
 
 // ─── 复盘方法与结果（T-837，2026-12-05）───
@@ -1002,18 +880,4 @@ export interface ReviewSeries {
   truncated: boolean;
 }
 
-export type RegisterEnvelope = PortalEnvelope<ConnectorRegisterPayload>;
-export type RegisterResponse = PortalResponse<ConnectorRegisterResult>;
-export type HeartbeatEnvelope = PortalEnvelope<ConnectorHeartbeatPayload>;
-export type HeartbeatResponse = PortalResponse<ConnectorHeartbeatResult>;
-export type ListEnvelope = PortalEnvelope<ConversationListRequest>;
-export type ListResponse = PortalResponse<ConversationListResult>;
-export type GetEnvelope = PortalEnvelope<ConversationGetRequest>;
-export type GetResponse = PortalResponse<ConversationGetResult>;
-export type ChatEnvelope = PortalEnvelope<ConversationChatRequest>;
-export type ChatResponse = PortalResponse<ConversationChatResult>;
-export type CancelEnvelope = PortalEnvelope<ConversationCancelRequest>;
-export type CancelResponse = PortalResponse<ConversationCancelResult>;
-export type SyncEnvelope = PortalEnvelope<ConversationSyncPayload>;
-export type DashboardEnvelope = PortalEnvelope<DashboardSnapshotRequest>;
-export type DashboardResponse = PortalResponse<DashboardSnapshotResult>;
+

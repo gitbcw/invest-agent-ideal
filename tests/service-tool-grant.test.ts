@@ -24,7 +24,7 @@ const REGISTERED_TOOLS = [
   "confirmations.pending", "watch_rules.catalog", "watch_rules.list",
   "watch_rules.validate", "watch_rules.dry_run",
   "reviews.save",
-  "portfolio.apply_changes", "watchlist.add", "watchlist.add_many", "plans.set", "plans.watch_conditions",
+  "portfolio.apply_changes", "watchlist.add", "watchlist.add_many", "plans.set",
   "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create",
   "watch_rules.update", "watch_rules.delete",
   "confirmations.request", "artifacts.publish", "spreadsheet.create", "spreadsheet.transform",

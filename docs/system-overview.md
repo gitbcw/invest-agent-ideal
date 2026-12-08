@@ -23,7 +23,7 @@ The service remains running because it owns durable state, scheduling, local API
 
 ### Local HTTP Access
 
-The runtime binds to `127.0.0.1` by default. Other than the minimal `/health` and discovery endpoints, local HTTP APIs require `Authorization: Bearer <INVEST_AGENT_API_TOKEN>` (or `x-invest-agent-token`). Platform supports account/password login with an `HttpOnly` session cookie; the service token remains an owner-level operational credential, and HTTP Basic with username `invest-agent` remains a local compatibility path. Production must set the service token explicitly. Sandbox APIs retain their separate short-lived sandbox-token authentication. The cloud portal must use the authenticated connector protocol rather than reach these local routes from a browser.
+The runtime binds to `127.0.0.1` by default. Other than the minimal `/health` and discovery endpoints, local HTTP APIs require `Authorization: Bearer <INVEST_AGENT_API_TOKEN>` (or `x-invest-agent-token`). Platform supports account/password login with an `HttpOnly` session cookie; the service token remains an owner-level operational credential, and HTTP Basic with username `invest-agent` remains a local compatibility path. Production must set the service token explicitly. The cloud portal must use the authenticated connector protocol rather than reach these local routes from a browser.
 
 The active model is selected through runtime model/provider configuration. The normal runtime path does not split traffic into simple/complex tiers; changing the model should be a configuration or instance/channel policy choice, not a hard-coded branch.
 
@@ -47,7 +47,6 @@ Reasoning
 
 Deterministic service APIs
   Platform APIs
-  sandbox APIs
   watch-rule APIs
   review APIs
   market data services
@@ -66,11 +65,11 @@ The service is the machine room. Keep these responsibilities in code and SQLite/
 - WeChat login, listener, and push queue.
 - Scheduler, scheduled market-watch briefs, reviews, data-quality jobs, and deterministic rule inspection.
 - Market data fetching, source telemetry, and source-quality reporting.
-- Sandbox tokens, permissions, confirmations, and audit.
-- Shared onboarding service contract used by both MCP and compatibility HTTP adapters, so state progression and durable writes have one implementation.
-- Onboarding drafts, confirmation binding, frozen commit snapshots, retryable background application, and completion notifications. Workspace onboarding files change only after the final draft commit succeeds.
+- Scoped permissions, confirmations, and audit.
+- Onboarding service contract (`src/services/onboarding.ts`) behind the MCP onboarding tools, so state validation and durable writes have one implementation.
+- Onboarding drafts and confirmation binding. Workspace onboarding files change only after a confirmed write succeeds.
 - Local HTTP APIs used by Platform, portal connector, operations, and compatibility callers. They are not exposed in workspace prompts or skills.
-- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to Codex ACP sessions — it carries confirmed writes (portfolio changes, onboarding, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
+- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to workspace Agents — it carries confirmed writes (portfolio changes, onboarding, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
 - Canonical conversation log for user-visible web and WeChat history.
 
 ### Automation notification channels
@@ -115,7 +114,7 @@ The table-level split is defined in [table-ownership.md](./table-ownership.md).
 
 ## Scheduler Boundary
 
-The scheduler is service-owned. It scans schedules and watch configuration, then invokes the Mastra runtime or deterministic rule inspection as needed. Per WP4, the scheduler only triggers and delivers — it does not pre-orchestrate research (legacy pre-aggregation, tool allowlists, and forced fallback briefs are behind `SCHEDULED_*_LEGACY_ORCH` flags, default off).
+The scheduler is service-owned. It scans schedules and watch configuration, then invokes the Mastra runtime or deterministic rule inspection as needed. Per WP4, the scheduler only triggers and delivers — it does not pre-orchestrate research.
 
 There are two different runtime lines:
 

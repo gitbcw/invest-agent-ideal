@@ -17,7 +17,6 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { logger } from "../lib/logger.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { ScriptIndicatorEngine } from "./script-indicator-engine.js";
 import type { IndicatorContext, IndicatorResult } from "./sandbox-runtime.js";
 import type { StockKline } from "./market-types.js";

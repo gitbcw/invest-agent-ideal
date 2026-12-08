@@ -10,6 +10,8 @@
  *       model，否则别名流量无法计价。
  *   S1  callServiceTool 的每个 `case "x.y":` 必须对应 ALL_SERVICE_TOOL_SPECS 里的工具 id：
  *       dispatch 分派到未注册的工具是死代码。
+ *   S2  ALL_SERVICE_TOOL_SPECS 里的每个工具 id 必须在 dispatchServiceTool 里有 `case "x.y":`
+ *       分派分支：只注册不分派的工具对外可见，调用必报 Unknown service tool。
  *
  * 运行：node --import tsx scripts/check-source-constraints.mjs
  */
@@ -111,11 +113,22 @@ if (dispatchStart === -1) {
   const body = coreSource.slice(dispatchStart, nextFunction === -1 ? undefined : dispatchStart + 1 + nextFunction);
   const baseLine = coreSource.slice(0, dispatchStart).split("\n").length - 1;
   const caseLabel = /^[ \t]*case\s+"([^"]+)":/gm;
+  const dispatched = new Set();
   let match;
   while ((match = caseLabel.exec(body)) !== null) {
+    dispatched.add(match[1]);
     if (specIds.has(match[1])) continue;
     const line = baseLine + body.slice(0, match.index).split("\n").length;
     report(CORE_FILE, line, `S1: dispatch 分派的工具 "${match[1]}" 不在 ALL_SERVICE_TOOL_SPECS 里`);
+  }
+
+  // ─── S2：spec 反向必须可分派 ──────────────────────────────────────
+  const SPECS_FILE = "src/mastra/tools/tool-specs.ts";
+  const specsSource = read(SPECS_FILE);
+  for (const id of specIds) {
+    if (dispatched.has(id)) continue;
+    const line = lineOf(specsSource, `id: "${id}"`);
+    report(SPECS_FILE, line, `S2: 工具 "${id}" 已注册但没有 dispatchServiceTool 分支，调用会报 Unknown service tool`);
   }
 }
 
@@ -124,5 +137,5 @@ if (violations.length > 0) {
   for (const violation of violations) console.error(`  ${violation}`);
   process.exit(1);
 }
-console.log(`源码约束检查通过: L1/L2 model ${chains.reduce((sum, [, chain]) => sum + (Array.isArray(chain) ? chain.length : 0), 0)} 个, S1 dispatch case 已核对`);
+console.log(`源码约束检查通过: L1/L2 model ${chains.reduce((sum, [, chain]) => sum + (Array.isArray(chain) ? chain.length : 0), 0)} 个, S1 dispatch case 已核对, S2 spec ${specIds.size} 个均有分派`);
 process.exit(0);

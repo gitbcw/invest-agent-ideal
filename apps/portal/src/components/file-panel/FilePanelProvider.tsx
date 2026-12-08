@@ -9,7 +9,6 @@ import type { ArtifactCardView } from "@/components/chat/types";
 import type { WorkbookPreviewData } from "@/lib/workbook-preview";
 import { WorkbookPreview } from "./WorkbookPreview";
 
-export type FilePanelMode = "none" | "asset-preview" | "workspace";
 type PreviewTarget =
   | { kind: "asset"; assetId: string; versionId: string | null; title: string }
   | { kind: "artifact"; artifactId: string; title: string }

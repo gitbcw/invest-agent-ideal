@@ -11,11 +11,7 @@ import { db } from "../db/index.js";
 import { settings } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import { DEFAULT_PROJECT_ID } from "../lib/user-context.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { beijingDateKey } from "../lib/schedules-loader.js";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { runScheduledReviewTask } from "../runtime/scheduled-tasks.js";
 import {
   claimScheduledTaskRun,
@@ -54,11 +50,6 @@ export async function getReviewPushTime(): Promise<{ hour: number; minute: numbe
   return { hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE };
 }
 
-function hasWorkspace(userId: string): boolean {
-  if (ACTIVE_BACKEND === "mastra") return true;
-  return existsSync(join(resolveWorkspacePath(userId), "AGENTS.md"));
-}
-
 async function hasExistingDailyReview(scope: ReviewScope, dateKey: string): Promise<boolean> {
   const row = await dailyPlanBackend.get(scope.userId, scope.instanceId, dateKey).catch(() => null);
   return Boolean(row);
@@ -66,7 +57,6 @@ async function hasExistingDailyReview(scope: ReviewScope, dateKey: string): Prom
 
 async function shouldSkipFallbackDailyGeneration(kind: ReviewKind, scope: ReviewScope, dateKey: string, manualReason?: string) {
   if (kind !== "daily" || manualReason) return false;
-  if (!hasWorkspace(scope.userId)) return false;
   return hasExistingDailyReview(scope, dateKey);
 }
 

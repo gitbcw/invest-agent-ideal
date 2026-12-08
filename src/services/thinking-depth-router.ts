@@ -26,7 +26,7 @@ export const THINKING_DEPTH_MODELS: Record<ThinkingDepth, string> = {
 };
 
 /** 交互轮规则集 v3（两档，极限深度请求归 high）；源自 14 天真实交互分类
- * （docs/model-evaluation-2026-08-27-glm-qwen.md）。 */
+ * （docs/archive/2026-12-business-slimming/evals-and-diagnostics/model-evaluation-2026-08-27-glm-qwen.md）。 */
 export const THINKING_DEPTH_ROUTING_RULES = `你是思考深度路由器。判断这条用户消息需要哪种思考深度，只输出一个 JSON 对象：{"depth":"low"或"high","reason":"不超过20字的理由"}，不要输出其他内容。
 
 low（默认档；执行、查询、格式化产出类）：

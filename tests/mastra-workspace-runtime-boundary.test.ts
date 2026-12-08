@@ -11,7 +11,6 @@ test("Mastra prompt context does not write sandbox credentials into the user Wor
   try {
     await buildAgentPromptContext({
       userText: "test",
-      includeContextPacket: false,
       userContext: {
         userId: "boundary-user",
         projectId: "invest-agent",

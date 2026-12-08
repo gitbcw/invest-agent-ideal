@@ -1,6 +1,6 @@
 # 模型路由与上下文治理演进规划（2026-08-27 起）
 
-> 状态：现行指导文档。owner 2026-08-27 发起，依据前沿工程共识（OpenAI/Anthropic/Google/Microsoft 的公开工程建议，经 GPT 综述输入）+ 本系统两天实测证据（[model-evaluation-2026-08-27-glm-qwen.md](./model-evaluation-2026-08-27-glm-qwen.md)）制定。后续逐步落地以此为纲，摩擦驱动，不预先建设。
+> 状态：现行指导文档。owner 2026-08-27 发起，依据前沿工程共识（OpenAI/Anthropic/Google/Microsoft 的公开工程建议，经 GPT 综述输入）+ 本系统两天实测证据（[model-evaluation-2026-08-27-glm-qwen.md](archive/2026-12-business-slimming/evals-and-diagnostics/model-evaluation-2026-08-27-glm-qwen.md)）制定。后续逐步落地以此为纲，摩擦驱动，不预先建设。
 > 关联：[context-and-prompt-architecture.md](./context-and-prompt-architecture.md)（上下文分层现状）、[evaluation-assets-registry.md](./evaluation-assets-registry.md)、[ai-system-governance-principles.md](./ai-system-governance-principles.md)。
 
 ## 0. 前提约束（owner 2026-08-27 对齐裁决）

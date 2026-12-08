@@ -1,24 +1,11 @@
-/**
- * 方法变更候选后端抽象。
- *
- * mastra 后端把每个候选的版本快照写入 mastra_review_memory_records:
- * decide 不修改原记录,而是 append 一条新版本(status/decisionNote/confirmedAt 更新),
- * list 返回每个候选的最新版本。
- */
-
-
-
-import { and, desc, eq, gte, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { db } from "../db/index.js";
-import { methodChangeCandidates } from "../db/schema.js";
 import { sqlite } from "../db/index.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
 
 export type MethodChangeStatus = "proposed" | "confirmed" | "rejected";
 
 export interface MethodChangeRecord {
-  /** sqlite 路径为自增 rowId,mastra 路径为 uuid。 */
+  /** uuid。 */
   id: string;
   userId: string;
   instanceId: string;
@@ -65,94 +52,7 @@ export interface MethodChangeBackend {
   list(userId: string, instanceId: string, options: { status?: MethodChangeStatus; limit?: number; maxAgeDays?: number }): Promise<MethodChangeRecord[]>;
 }
 
-// ============ SQLite 实现 ============
-
-function fromRow(row: typeof methodChangeCandidates.$inferSelect): MethodChangeRecord {
-  return {
-    id: String(row.id),
-    userId: row.userId,
-    instanceId: row.instanceId,
-    sourceReviewId: row.sourceReviewId,
-    sourceType: row.sourceType,
-    proposedChange: row.proposedChange,
-    reason: row.reason,
-    affectedResource: row.affectedResource,
-    status: row.status as MethodChangeStatus,
-    decisionNote: row.decisionNote,
-    confirmedAt: row.confirmedAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-export const sqliteMethodChangeBackend: MethodChangeBackend = {
-  async propose(input) {
-    const now = new Date().toISOString();
-    const [created] = await db.insert(methodChangeCandidates).values({
-      userId: input.userId,
-      instanceId: input.instanceId,
-      sourceReviewId: input.sourceReviewId ?? null,
-      sourceType: input.sourceType || "review",
-      proposedChange: input.proposedChange,
-      reason: input.reason,
-      affectedResource: input.affectedResource || "methodology_profile",
-      status: "proposed",
-      decisionNote: input.decisionNote ?? null,
-      createdAt: now,
-      updatedAt: now,
-    }).returning();
-    return fromRow(created);
-  },
-
-  async get(userId, instanceId, id) {
-    const numId = Number(id);
-    if (!Number.isFinite(numId)) return null;
-    const rows = await db
-      .select()
-      .from(methodChangeCandidates)
-      .where(and(eq(methodChangeCandidates.userId, userId), eq(methodChangeCandidates.instanceId, instanceId), eq(methodChangeCandidates.id, numId)))
-      .limit(1);
-    return rows.length > 0 ? fromRow(rows[0]) : null;
-  },
-
-  async decide(input) {
-    const numId = Number(input.id);
-    if (!Number.isFinite(numId)) return null;
-    const existing = await sqliteMethodChangeBackend.get(input.userId, input.instanceId, input.id);
-    if (!existing) return null;
-    const now = new Date().toISOString();
-    await db.update(methodChangeCandidates).set({
-      status: input.status,
-      decisionNote: input.decisionNote ?? null,
-      confirmedAt: input.status === "confirmed" ? now : null,
-      updatedAt: now,
-    }).where(eq(methodChangeCandidates.id, numId));
-    return { ...existing, status: input.status, decisionNote: input.decisionNote ?? null, confirmedAt: input.status === "confirmed" ? now : null, updatedAt: now };
-  },
-
-  async list(userId, instanceId, options) {
-    const conditions: SQL[] = [
-      eq(methodChangeCandidates.userId, userId),
-      eq(methodChangeCandidates.instanceId, instanceId),
-    ];
-    if (options.status) {
-      conditions.push(eq(methodChangeCandidates.status, options.status));
-    }
-    if (options.maxAgeDays && options.maxAgeDays > 0) {
-      const cutoff = new Date(Date.now() - options.maxAgeDays * 24 * 3600 * 1000).toISOString();
-      conditions.push(gte(methodChangeCandidates.createdAt, cutoff));
-    }
-    const rows = await db
-      .select()
-      .from(methodChangeCandidates)
-      .where(and(...conditions))
-      .orderBy(desc(methodChangeCandidates.createdAt))
-      .limit(options.limit ?? 100);
-    return rows.map(fromRow);
-  },
-};
-
-export const mastraMethodChangeBackend: MethodChangeBackend = {
+export const methodChangeBackend: MethodChangeBackend = {
   async propose(input) {
     const now = new Date().toISOString();
     const id = randomUUID();
@@ -248,5 +148,3 @@ function mastraMethodChanges(userId: string, instanceId: string): MethodChangeRe
 function payloadToMethod(payload: Record<string, any>): MethodChangeRecord {
   return { id: payload.candidate_id, userId: payload.user_id, instanceId: payload.instance_id, sourceReviewId: payload.source_review_id ?? null, sourceType: payload.source_type || "review", proposedChange: payload.proposed_change, reason: payload.reason, affectedResource: payload.affected_resource || "methodology_profile", status: payload.status === "confirmed" || payload.status === "rejected" ? payload.status : "proposed", decisionNote: payload.decision_note ?? null, confirmedAt: payload.confirmed_at ?? null, createdAt: payload.created_at || "", updatedAt: payload.updated_at || "" };
 }
-
-export const methodChangeBackend: MethodChangeBackend = mastraMethodChangeBackend;

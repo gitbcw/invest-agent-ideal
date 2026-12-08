@@ -39,7 +39,7 @@ service audit id: 不适用（只读且禁止工具）
 
 证据链接：
 
-- 主要报告：[coherence-probe-report-2026-08-21.md](../coherence-probe-report-2026-08-21.md)
+- 主要报告：[coherence-probe-report-2026-08-21.md](../archive/2026-12-business-slimming/evals-and-diagnostics/coherence-probe-report-2026-08-21.md)
 - 设计契约：[conversation-coherence-state-design.md](../conversation-coherence-state-design.md)
 - 计划文件：`data/replay-mgreplay-20260817/coherence-probe-plan-20260821.json`
 - 结果文件：`data/replay-mgreplay-20260817/coherence-probe-results-20260821.jsonl`

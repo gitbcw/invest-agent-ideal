@@ -2,9 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sqlite } from "../db/index.js";
-import { config } from "../lib/config.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
-import { resolveWorkspacePath } from "../lib/workspace.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 import { withResourceMutationLock } from "./resource-mutation-lock.js";
 import { validateAutomationSpreadsheet } from "./automation-spreadsheet.js";
@@ -278,7 +275,6 @@ export async function moveUserAsset(input: AssetScope & { assetId: string; folde
   const assetId = normalizeOpaqueId(input.assetId, "assetId");
   const folderId = input.folderId ? normalizeOpaqueId(input.folderId, "folderId") : null;
   return withResourceMutationLock(scope, ["user-asset:" + assetId, scopeStorageLockKey(scope)], async () => {
-    const asset = requireAsset({ ...scope, assetId });
     if (folderId) getFolderRow(scope, folderId);
     const now = nowIso();
     sqlite.prepare("UPDATE user_assets SET folder_id = ?, updated_at = ? WHERE asset_id = ? AND user_id = ? AND project_id = ? AND instance_id = ?")
@@ -987,18 +983,9 @@ async function stageAndCommit(scope: AssetScope, storagePath: string, bytes: Buf
 }
 
 async function workspaceRoot(scope: AssetScope): Promise<string> {
-  if (ACTIVE_BACKEND === "mastra") {
-    const project = await mastraWorkspaceRegistry.resolve(scope);
-    if (!project) throw new UserAssetError("MASTRA_PROJECT_SCOPE_UNAVAILABLE", "Mastra project is not registered");
-    return project.realProjectRoot;
-  }
-  await mkdir(config.workspace.root, { recursive: true });
-  const workspace = resolveWorkspacePath(scope.userId);
-  await mkdir(workspace, { recursive: true });
-  const configuredRoot = await realpath(config.workspace.root).catch(() => null);
-  const root = await realpath(workspace).catch(() => null);
-  if (!root || !configuredRoot || !isWithin(configuredRoot, root)) throw new UserAssetError("ASSET_PATH_UNSAFE", "workspace unavailable");
-  return root;
+  const project = await mastraWorkspaceRegistry.resolve(scope);
+  if (!project) throw new UserAssetError("MASTRA_PROJECT_SCOPE_UNAVAILABLE", "Mastra project is not registered");
+  return project.realProjectRoot;
 }
 
 async function ensureSafeDirectory(root: string, directory: string): Promise<void> {

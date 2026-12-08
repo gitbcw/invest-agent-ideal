@@ -22,7 +22,7 @@
 | S4 | `agent_traces` | 首字延迟>30s 的轮次、失败轮、单轮成本突增（>¥1） | trace 落库完整（first_token_ms / cost / status 均有） |
 | S5 | `external_mcp_tool_calls` | 工具调用失败率、降级发生（空工具集继续作答的轮次占比） | W4 observer 收口点已恢复记录（chat + scheduled 双路径） |
 | S6 | Portal 喜欢/不喜欢反馈 | 点踩（含选填反馈文本）；点赞/点踩比 | 交互 8-28 已重做（选中填充隐藏对侧+点踩弹窗）；数据已落库，落地时确认表名 |
-| S7 | 诊断链关联缺口（2026-09-06 增，治理闭环 T-467） | 当日 audit trace 覆盖率 <100%（排除 2026-08-24 前历史行）；automation trace 关联 <99%（排除 error_category=expired 的模型前失败）；push/delivery origin 关联 <100%；微信通道 MCP 未解析条数（GAP-20260906-1 修复前记趋势不告警，修复后归零再出现即告警） | 基线与处置三分法（历史/n.a.白名单/新代码立案）见 [diagnostic-coverage-report-2026-09-06.md](./diagnostic-coverage-report-2026-09-06.md)；n.a. 白名单：无模型轮次的规则任务、reviews.save 定时产物、模型启动前过期失败的 run |
+| S7 | 诊断链关联缺口（2026-09-06 增，治理闭环 T-467） | 当日 audit trace 覆盖率 <100%（排除 2026-08-24 前历史行）；automation trace 关联 <99%（排除 error_category=expired 的模型前失败）；push/delivery origin 关联 <100%；微信通道 MCP 未解析条数（GAP-20260906-1 修复前记趋势不告警，修复后归零再出现即告警） | 基线与处置三分法（历史/n.a.白名单/新代码立案）见 [diagnostic-coverage-report-2026-09-06.md](archive/2026-12-business-slimming/evals-and-diagnostics/diagnostic-coverage-report-2026-09-06.md)；n.a. 白名单：无模型轮次的规则任务、reviews.save 定时产物、模型启动前过期失败的 run |
 
 P2 可选扩展（首版不做）：功能绕开信号——客户在产品外完成产品内已有能力（如本地 Excel 替代复盘库），需要人工访谈交叉验证，不适合自动采集，仅留清单字段供周会人工标注。
 

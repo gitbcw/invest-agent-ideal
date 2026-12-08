@@ -2,7 +2,7 @@
  * Agent Space 域核心（W1）：scope 校验、错误契约、审计与 ID 原语。
  *
  * 设计依据 docs/agent-space-workspace-exit-design-v3.md §3 与
- * docs/agent-space-execution/W1-domain-contracts.md：
+ * docs/archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W1-domain-contracts.md：
  * - 每个用户对象都有 user/project/instance scope，服务层在每次读写上强制；
  * - 生命周期转换、审批、授权、幂等和审计由服务层校验；
  * - 安全保证不依赖对象文本——本模块只处理引用与状态，不承载内容正文。

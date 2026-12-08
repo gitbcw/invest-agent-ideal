@@ -6,7 +6,6 @@ import { logger } from "../lib/logger.js";
 import { sqlite } from "../db/index.js";
 import type { UserContext } from "../lib/user-context.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID } from "../lib/user-context.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { formatUnknownError } from "../lib/errors.js";
 import { dailyPlanBackend } from "../lib/daily-plan-backend.js";
 import { periodicReviewBackend } from "../lib/periodic-review-backend.js";
@@ -85,7 +84,6 @@ export async function runScheduledReviewPublicationProbe(
         JSON.stringify({ date: input.date, content, pushBrief }),
       ].join("\n"),
       userContext,
-      includeContextPacket: false,
     });
 
     try {

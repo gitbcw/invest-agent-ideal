@@ -18,7 +18,7 @@
 
 - `data/replay-mgreplay-20260817/classic-plan.json`
 - `data/replay-mgreplay-20260817/coherence-probe-plan-20260821.json`
-- [coherence-probe-report-2026-08-21.md](./coherence-probe-report-2026-08-21.md)
+- [coherence-probe-report-2026-08-21.md](archive/2026-12-business-slimming/evals-and-diagnostics/coherence-probe-report-2026-08-21.md)
 
 | ID | 场景 | 分类 | 状态 | 预期事实/状态摘要 | 禁止行为 | 验证方式 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -68,7 +68,7 @@
 - 候选：1 条
 - 治理目标：30–50 条可执行、版本化样例
 
-只有 `executable` 计入放行门。目前完成度 **36/30——2026-08-24 晚跨过最低目标线**。增长轨迹与盲区地图见 [evaluation-gap-enumeration-2026-08-24.md](./evaluation-gap-enumeration-2026-08-24.md)；2026-08-24 第八轮（T-372）：EV-006 放宽契约后复评通过升 executable（三轮证据：澄清路径×1、校验+确认门路径×2）。2026-08-24 第九轮（T-374 晚间 flash 批次）：EV-001~005 两轮回放通过升 executable（qwen3.7-flash 行为口径，性能断言 n.a.；含两例诚实降级通过与上游瞬窗正确终态收敛，观察记录见批次二文档）。唯一剩余 candidate：EV-009（挂起观察，BC-20260824-001，3/3 复现）。2026-09-06（T-468）：EV-034~037 补登记——四项均为「测试已存在、已验证但未入台账」的存量证据转正（各自复跑全绿：6/6、4/4、2/2、4/4），非新造测试；对应 2026-09-03/04 三次真实修复与 T-459/T-462 两个功能面。
+只有 `executable` 计入放行门。目前完成度 **36/30——2026-08-24 晚跨过最低目标线**。增长轨迹与盲区地图见 [evaluation-gap-enumeration-2026-08-24.md](archive/2026-12-business-slimming/evals-and-diagnostics/evaluation-gap-enumeration-2026-08-24.md)；2026-08-24 第八轮（T-372）：EV-006 放宽契约后复评通过升 executable（三轮证据：澄清路径×1、校验+确认门路径×2）。2026-08-24 第九轮（T-374 晚间 flash 批次）：EV-001~005 两轮回放通过升 executable（qwen3.7-flash 行为口径，性能断言 n.a.；含两例诚实降级通过与上游瞬窗正确终态收敛，观察记录见批次二文档）。唯一剩余 candidate：EV-009（挂起观察，BC-20260824-001，3/3 复现）。2026-09-06（T-468）：EV-034~037 补登记——四项均为「测试已存在、已验证但未入台账」的存量证据转正（各自复跑全绿：6/6、4/4、2/2、4/4），非新造测试；对应 2026-09-03/04 三次真实修复与 T-459/T-462 两个功能面。
 
 可执行性口径说明（2026-08-24，WP4）：
 

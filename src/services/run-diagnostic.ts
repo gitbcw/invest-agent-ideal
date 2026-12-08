@@ -254,7 +254,7 @@ export async function buildRunDiagnostic(by: DiagnosticEntryType, rawId: string)
 
 /** 不产生模型 trace 的调度任务类型（规则巡检/数据质量汇总）。这些 run 不召
  *  模型、天然无 trace，按治理口径为 n.a.——不计入 scheduler 反链分母，单独
- *  计数返回（GAP-2 口径修正，基线见 docs/diagnostic-coverage-report-2026-09-06.md；
+ *  计数返回（GAP-2 口径修正，基线见 docs/archive/2026-12-business-slimming/evals-and-diagnostics/diagnostic-coverage-report-2026-09-06.md；
  *  新增无模型轮次的调度类型时在此登记）。 */
 const SCHEDULER_TRACE_NA_TASK_TYPES: readonly string[] = [
   "rule-alert-check",

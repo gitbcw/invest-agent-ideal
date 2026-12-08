@@ -9,97 +9,6 @@ import { sendConnectorRequest } from "@/lib/relay/server";
  * 浏览器载荷不带 scope 字段。
  */
 
-export interface MethodAgentBindingView {
-  agentId: string;
-  agentName: string;
-  versionPolicy: string;
-  pinnedVersionId: string | null;
-  pinnedVersionNumber: string | null;
-}
-
-export interface MethodCardView {
-  methodId: string;
-  name: string;
-  description: string | null;
-  status: string;
-  currentVersionId: string | null;
-  currentVersionNumber: number | null;
-  currentVersionApprovedAt: string | null;
-  currentVersionConstraints: string[];
-  pendingDraft: { versionId: string; versionNumber: number; adoptionNote: string | null; createdAt: string } | null;
-  versionCount: number;
-  taskBindingCount: number;
-  agentBindings: MethodAgentBindingView[];
-  assetId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface MethodAssetCardView {
-  assetId: string;
-  name: string;
-  fileName: string;
-  format: string;
-  sizeBytes: number;
-  source: string;
-  updatedAt: string;
-  status: string;
-  folderName: string;
-  currentVersionId: string | null;
-  /** 服务端工作副本（未发布修改）存在时非空。 */
-  workingCopyUpdatedAt: string | null;
-  workingCopyBaseVersionId: string | null;
-}
-
-/** method.working_copy.get 的返回：exists=false 时其余字段缺省。 */
-export interface MethodWorkingCopyView {
-  exists: boolean;
-  assetId: string;
-  draftText?: string;
-  baseVersionId?: string | null;
-  updatedAt?: string;
-}
-
-export interface MethodVersionMetaView {
-  versionId: string;
-  versionNumber: number;
-  status: string;
-  adoptionNote: string | null;
-  adoptionConstraints: string[];
-  approvedBy: string | null;
-  approvedAt: string | null;
-  supersedesVersionNumber: number | null;
-  createdAt: string;
-}
-
-export interface MethodTaskUsageView {
-  taskId: string;
-  taskName: string | null;
-  taskStatus: string | null;
-  versionPolicy: string;
-  pinnedVersionId: string | null;
-  pinnedVersionNumber: number | null;
-}
-
-export interface MethodDetailView {
-  method: MethodCardView;
-  versions: MethodVersionMetaView[];
-  taskUsage: MethodTaskUsageView[];
-  content: { versionId: string; versionNumber: number; text: string } | null;
-}
-
-export interface MethodVersionTextView {
-  versionId: string;
-  versionNumber: number;
-  text: string;
-}
-
-export interface MethodDiffView {
-  identical: boolean;
-  from: MethodVersionTextView | null;
-  to: MethodVersionTextView | null;
-}
-
 export interface SkillVersionMetaView {
   versionId: string;
   versionNumber: number;
@@ -196,11 +105,6 @@ export interface SkillDetailView {
   taskUsage: Array<{ taskId: string; taskName: string | null; taskStatus: string | null }>;
   relatedMethodIds: Array<{ methodId: string; name: string }>;
   content: { versionId: string; versionNumber: number; text: string } | null;
-}
-
-export interface WorkspaceUsageForAssetView {
-  methods: Array<{ methodId: string; name: string }>;
-  skills: Array<{ skillId: string; name: string }>;
 }
 
 export async function forwardWorkspace<T>(

@@ -2,7 +2,7 @@
  * W1 Agent Space 域隔离测试（返工 R1-R5 后）。
  *
  * 除原验收矩阵外，重点覆盖验收单反例：
- * R1 依赖/快照真实归属（跨域改写、伪 run、外域装配、载荷白名单、幂等冲突）；
+ * R1 依赖真实归属（跨域改写、伪 run、外域装配）；
  * R2 发布可见性/状态/系统域 owner 令牌；R3 引用真实性与结构化采用约束；
  * R4 批准绑定预期版本、修订不退有效版、状态归属与内容白名单；
  * R5 事务原子性（审计失败注入）与幂等冲突、旧库升级保数据。
@@ -146,6 +146,18 @@ async function authz(
     sourceMessageId: messageId, ...binding,
   });
   return `authorization:${authorizationId}`;
+}
+
+/** 有效状态检索的测试替身：按 scope 读 active 对象及其 current 版本内容。 */
+async function effectiveState(scope: typeof scopeA | typeof scopeB, kind: "lesson" | "workflow") {
+  const { db } = await fixture;
+  const idColumn = kind === "lesson" ? "lesson_id" : "workflow_id";
+  const rows = db.sqlite.prepare(
+    `SELECT h.${idColumn} AS objectId, h.current_version_id AS versionId, h.owner_id AS ownerId, v.content_json AS content
+     FROM agent_space_${kind}s h JOIN agent_space_${kind}_versions v ON v.version_id = h.current_version_id
+     WHERE h.user_id=? AND h.project_id=? AND h.instance_id=? AND h.status='active'`,
+  ).all(scope.userId, scope.projectId, scope.instanceId) as Array<{ objectId: string; versionId: string; ownerId: string | null; content: string }>;
+  return rows.map((r) => ({ ...r, content: JSON.parse(r.content) as Record<string, unknown> }));
 }
 
 function expectAgentSpaceError(fn: () => unknown, code: string): void {
@@ -475,109 +487,6 @@ test("R1: task dependencies verify real ownership; cross-scope overwrite rejecte
   assert.equal(aRows[0]!.version_policy, "pinned");
   assert.deepEqual(space.listTaskDependencies(scopeB, "task_exec_1"), [], "cross-scope listing leaks nothing");
 });
-
-test("R1: run snapshots validate chain, whitelist payload, reject replay conflicts", async () => {
-  const space: Space = await getSpace();
-  const agent = space.createAgent({ scope: scopeA, name: "快照助手", actor: "user:a" });
-  const skill = space.upsertSkill({ domain: "user", scope: scopeA, slug: "snap-skill", name: "快照技能", actor: "user:a" });
-  const sv = await space.addSkillVersion({
-    domain: "user", scope: scopeA, skillId: skill.skill_id,
-    contentRef: { contentRefType: "user_asset_version", assetId: "asset_a1", assetVersionId: "ver_a1", contentChecksum: "chk_a1" },
-    origin: "private_edit", actor: "user:a",
-  });
-  space.approveSkillVersion({ domain: "user", scope: scopeA, skillId: skill.skill_id, versionId: sv.version_id, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_snap", { operation: "skill.version.approve", objectType: "agent_space_skill_version", objectId: sv.version_id, versionId: sv.version_id, extraBinding: { skillId: skill.skill_id } }), actor: "user:a" });
-  const method = space.createMethod({ scope: scopeA, name: "快照方法", actor: "user:a" });
-  const mv = space.addMethodVersion({ scope: scopeA, methodId: method.method_id, contentRef: CONTENT_A, actor: "user:a" });
-  space.approveMethodVersion({ scope: scopeA, methodId: method.method_id, versionId: mv.version_id, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_snap", { operation: "method.version.approve", objectType: "agent_space_method_version", objectId: mv.version_id, versionId: mv.version_id, extraBinding: { methodId: method.method_id, adopt: "true" } }), actor: "user:a" });
-
-  const goodAssembly = {
-    agent: { agentId: agent.agent_id },
-    skills: [{ objectType: "skill", objectId: skill.skill_id, versionId: sv.version_id, versionPolicy: "pinned", contentChecksum: "chk_a1" }],
-    methods: [{ objectType: "method", objectId: method.method_id, versionId: mv.version_id, versionPolicy: "pinned", contentChecksum: "chk_a1" }],
-    assets: [{ objectType: "asset", objectId: "asset_a1", versionId: "ver_a1", versionPolicy: "pinned", contentChecksum: "chk_a1" }],
-    agentState: [],
-  };
-
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_fake", taskId: "task_exec_1", assembly: goodAssembly, actor: "system" }),
-    "AGENT_SPACE_NOT_FOUND",
-  );
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_1", taskId: "task_exec_b", assembly: goodAssembly, actor: "system" }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
-  const agentB = space.createAgent({ scope: scopeB, name: "B快照助手", actor: "user:b" });
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1", agentId: agentB.agent_id, assembly: goodAssembly, actor: "system" }),
-    "AGENT_SPACE_SCOPE_MISMATCH",
-  );
-  // R8：同 scope 双 Agent 不一致 → 拒绝
-  const agentA2 = space.createAgent({ scope: scopeA, name: "A第二助手", actor: "user:a" });
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1", agentId: agentA2.agent_id, assembly: goodAssembly, actor: "system" }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, skills: [{ ...goodAssembly.skills[0]!, body: "正文不允许" }] }, actor: "system",
-    }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, agentState: [{ objectType: "agent_state", objectId: "lesson_x", versionId: null, versionPolicy: "current" }] }, actor: "system",
-    }),
-    "AGENT_SPACE_UNSUPPORTED",
-  );
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeB, runId: "run_w1_1", taskId: "task_exec_1", assembly: goodAssembly, actor: "system" }),
-    "AGENT_SPACE_SCOPE_MISMATCH",
-  );
-  // R8 反例：无任何版本的 draft Method + null versionId + 伪 checksum → 拒绝
-  const draftOnlyMethod = space.createMethod({ scope: scopeA, name: "无版本方法", actor: "user:a" });
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, methods: [{ objectType: "method", objectId: draftOnlyMethod.method_id, versionId: null, versionPolicy: "pinned", contentChecksum: "fabricated" }] }, actor: "system",
-    }),
-    "AGENT_SPACE_VERSION_INVALID",
-  );
-  // R8：正式版本但伪 checksum → 拒绝
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, methods: [{ objectType: "method", objectId: method.method_id, versionId: mv.version_id, versionPolicy: "pinned", contentChecksum: "fabricated" }] }, actor: "system",
-    }),
-    "AGENT_SPACE_VERSION_INVALID",
-  );
-  // R8：类别错位（skill 条目放进 methods）→ 拒绝
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, methods: [{ objectType: "skill", objectId: skill.skill_id, versionId: sv.version_id, versionPolicy: "pinned" }] }, actor: "system",
-    }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
-
-  const snap = space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1", agentId: agent.agent_id, assembly: goodAssembly, actor: "system" });
-  assert.equal(snap.assemblyHash.length, 64);
-  const replay = space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1", agentId: agent.agent_id, assembly: goodAssembly, actor: "system" });
-  assert.equal(replay.snapshotId, snap.snapshotId);
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({
-      scope: scopeA, runId: "run_w1_1", taskId: "task_exec_1",
-      assembly: { ...goodAssembly, skills: [] }, actor: "system",
-    }),
-    "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-  );
-  const read = space.getTaskRunSnapshot(scopeA, "run_w1_1");
-  const assemblyText = JSON.stringify(read.assembly);
-  assert.ok(!/"body"/.test(assemblyText) && !/"guidance"/.test(assemblyText), "references only");
-  assert.equal(read.assembly.methods.length, 1);
-});
-
 test("R4: state candidates — owner binding, content whitelist, expectedVersionId, revision semantics", async () => {
   const space: Space = await getSpace();
   expectAgentSpaceError(
@@ -594,19 +503,19 @@ test("R4: state candidates — owner binding, content whitelist, expectedVersion
     content: { trigger: "实时数据任务", guidance: "先查当前工具结果", applicability: { taskType: "market-watch" } },
     ownerKind: "conversation", ownerId: "conv_w1", actor: "agent",
   });
-  assert.equal(space.listEffectiveState({ scope: scopeA, kind: "lesson" }).length, 0, "draft excluded");
+  assert.equal((await effectiveState(scopeA, "lesson")).length, 0, "draft excluded");
   expectAgentSpaceError(
     () => space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: "invalid-ref", actor: "user:a" }),
     "AGENT_SPACE_APPROVAL_REQUIRED",
   );
   const lessonAuth = await authz(scopeA, "um_w1_lesson", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
   space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: lesson.versionId, approvedBy: "user:a", approvalRef: lessonAuth, actor: "user:a" });
-  const effective = space.listEffectiveState({ scope: scopeA, kind: "lesson" });
+  const effective = (await effectiveState(scopeA, "lesson"));
   assert.equal(effective.length, 1);
   assert.equal(effective[0]!.ownerId, "conv_w1");
 
   const rev = space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "实时数据任务", guidance: "修订后指引" }, actor: "user:a" });
-  const stillEffective = space.listEffectiveState({ scope: scopeA, kind: "lesson" });
+  const stillEffective = (await effectiveState(scopeA, "lesson"));
   assert.equal(stillEffective[0]!.versionId, lesson.versionId, "revision does not deactivate the approved version");
   const staleAuth = await authz(scopeA, "um_w1_lesson2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: lesson.versionId, extraBinding: { kind: "lesson" } });
   expectAgentSpaceError(
@@ -614,14 +523,14 @@ test("R4: state candidates — owner binding, content whitelist, expectedVersion
     "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
   );
   space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: rev.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_lesson2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: rev.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-  assert.equal(space.listEffectiveState({ scope: scopeA, kind: "lesson" })[0]!.versionId, rev.versionId);
+  assert.equal((await effectiveState(scopeA, "lesson"))[0]!.versionId, rev.versionId);
 
   const { db } = await fixture;
   const evidenceRow = db.sqlite.prepare("SELECT evidence_state FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { evidence_state: string };
   assert.equal(evidenceRow.evidence_state, "hypothesis");
-  assert.equal(space.listEffectiveState({ scope: scopeB, kind: "lesson" }).length, 0);
+  assert.equal((await effectiveState(scopeB, "lesson")).length, 0);
   space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, toStatus: "disabled", reason: "用户停用", actor: "user:a" });
-  assert.equal(space.listEffectiveState({ scope: scopeA, kind: "lesson" }).length, 0);
+  assert.equal((await effectiveState(scopeA, "lesson")).length, 0);
 
   const wf = space.createStateCandidate({
     scope: scopeA, kind: "workflow", title: "盯盘流程",
@@ -629,67 +538,8 @@ test("R4: state candidates — owner binding, content whitelist, expectedVersion
     ownerKind: "task", ownerId: "task_exec_1", actor: "agent",
   });
   space.approveStateCandidate({ scope: scopeA, kind: "workflow", objectId: wf.objectId, expectedVersionId: wf.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_wf", { operation: "state.approve", objectType: "agent_space_workflow", objectId: wf.objectId, versionId: wf.versionId, extraBinding: { kind: "workflow" } }), actor: "user:a" });
-  assert.equal(space.listEffectiveState({ scope: scopeA, kind: "workflow" }).length, 1);
+  assert.equal((await effectiveState(scopeA, "workflow")).length, 1);
 });
-
-test("commitments: verifiable authorization, executor readiness, recurring semantics", async () => {
-  const space: Space = await getSpace();
-  const commitment = space.createCommitment({
-    scope: scopeA, title: "每交易日盯盘提醒", content: { window: "09:25-11:30" },
-    commitmentKind: "recurring", completionCriteria: "窗口结束且异常已推送或确认无异常",
-    idempotencyKey: "cmt-idem-1", actor: "agent",
-  });
-  assert.equal(space.createCommitment({
-    scope: scopeA, title: "每交易日盯盘提醒", content: { window: "09:25-11:30" },
-    commitmentKind: "recurring", completionCriteria: "窗口结束且异常已推送或确认无异常", idempotencyKey: "cmt-idem-1", actor: "agent",
-  }).commitmentId, commitment.commitmentId);
-  expectAgentSpaceError(
-    () => space.createCommitment({
-      scope: scopeA, title: "不同内容", content: {}, commitmentKind: "one_shot",
-      completionCriteria: "x", idempotencyKey: "cmt-idem-1", actor: "agent",
-    }),
-    "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-  );
-  expectAgentSpaceError(
-    () => space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: "agent说可以", executorTaskId: "task_exec_1", actor: "user:a" }),
-    "AGENT_SPACE_APPROVAL_REQUIRED",
-  );
-  const cmtAuth = await authz(scopeA, "um_w1_c", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_exec_1" } });
-  const missingExecAuth = await authz(scopeA, "um_w1_c", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_missing" } });
-  expectAgentSpaceError(
-    () => space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: missingExecAuth, executorTaskId: "task_missing", actor: "user:a" }),
-    "AGENT_SPACE_ARGUMENT_INVALID",
-  );
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: cmtAuth, executorTaskId: "task_exec_1", actor: "user:a" });
-
-  space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-21T11:30:00+08:00", status: "satisfied", runId: "run_w1_1", actor: "system" });
-  expectAgentSpaceError(
-    () => space.transitionCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, toStatus: "completed", actor: "user:a" }),
-    "AGENT_SPACE_INVALID_TRANSITION",
-  );
-  expectAgentSpaceError(
-    () => space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-22T11:30:00+08:00", status: "satisfied", runId: "run_fake", actor: "system" }),
-    "AGENT_SPACE_NOT_FOUND",
-  );
-  space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-22T11:30:00+08:00", status: "failed_needs_attention", actor: "system" });
-  const { db } = await fixture;
-  const statusRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(statusRow.status, "active");
-  space.transitionCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, toStatus: "paused", reason: "假期", actor: "user:a" });
-  expectAgentSpaceError(
-    () => space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-23T11:30:00+08:00", status: "satisfied", actor: "system" }),
-    "AGENT_SPACE_INVALID_TRANSITION",
-  );
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: await authz(scopeA, "um_w1_c_resume", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_exec_1" } }), executorTaskId: "task_exec_1", actor: "user:a" });
-});
-
-test("facts are idempotent by natural key", async () => {
-  const space: Space = await getSpace();
-  const fact = space.recordAgentFact({ scope: scopeA, eventType: "self_correction", sourceType: "trace", sourceId: "tr_w1_1", occurredAt: now });
-  const dup = space.recordAgentFact({ scope: scopeA, eventType: "self_correction", sourceType: "trace", sourceId: "tr_w1_1", occurredAt: now });
-  assert.equal(fact.factId, dup.factId);
-});
-
 test("R5: audit failure rolls back the whole mutation (transactional atomicity)", async () => {
   const { db, space } = await fixture;
   db.sqlite.exec(`
@@ -808,20 +658,20 @@ test("R7: initial-draft revision replaces the pointer; old confirmation invalida
     "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
   );
   space.approveStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, expectedVersionId: rev.versionId, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_2", { operation: "state.approve", objectType: "agent_space_lesson", objectId: lesson.objectId, versionId: rev.versionId, extraBinding: { kind: "lesson" } }), actor: "user:a" });
-  const effective = space.listEffectiveState({ scope: scopeA, kind: "lesson" });
+  const effective = (await effectiveState(scopeA, "lesson"));
   assert.equal(effective[0]!.versionId, rev.versionId);
   assert.equal(effective[0]!.content.guidance, "v2");
 
   // active 修订：待批准指针 + 撤销修订不影响有效版本与对象状态
   const rev2 = space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "t", guidance: "v3" }, actor: "user:a" });
-  assert.equal(space.listEffectiveState({ scope: scopeA, kind: "lesson" })[0]!.versionId, rev.versionId, "pending revision keeps v2 effective");
+  assert.equal((await effectiveState(scopeA, "lesson"))[0]!.versionId, rev.versionId, "pending revision keeps v2 effective");
   // 连续第二次修订拒绝（已有待批准）
   expectAgentSpaceError(
     () => space.reviseStateCandidate({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, content: { trigger: "t", guidance: "v4" }, actor: "user:a" }),
     "AGENT_SPACE_INVALID_TRANSITION",
   );
   space.discardStateRevision({ scope: scopeA, kind: "lesson", objectId: lesson.objectId, reason: "用户拒绝修订", actor: "user:a" });
-  const afterDiscard = space.listEffectiveState({ scope: scopeA, kind: "lesson" });
+  const afterDiscard = (await effectiveState(scopeA, "lesson"));
   assert.equal(afterDiscard[0]!.versionId, rev.versionId, "discarded revision does not touch the effective version");
   const { db } = await fixture;
   const row = db.sqlite.prepare("SELECT status, current_version_id, draft_version_id FROM agent_space_lessons WHERE lesson_id=?").get(lesson.objectId) as { status: string; current_version_id: string; draft_version_id: string | null };
@@ -833,44 +683,6 @@ test("R7: initial-draft revision replaces the pointer; old confirmation invalida
     "AGENT_SPACE_INVALID_TRANSITION",
   );
   void rev2;
-});
-
-test("R8: snapshots reject draft/null/fabricated/category-mismatch/hold-bypass entries and stamp checksums server-side", async () => {
-  const space: Space = await getSpace();
-  const agent = space.createAgent({ scope: scopeA, name: "R8助手", actor: "user:a" });
-  const skill = space.upsertSkill({ domain: "user", scope: scopeA, slug: "r8-skill", name: "R8技能", actor: "user:a" });
-  const sv = await space.addSkillVersion({
-    domain: "user", scope: scopeA, skillId: skill.skill_id,
-    contentRef: { contentRefType: "user_asset_version", assetId: "asset_a1", assetVersionId: "ver_a1", contentChecksum: "chk_a1" },
-    origin: "private_edit", actor: "user:a",
-  });
-  space.approveSkillVersion({ domain: "user", scope: scopeA, skillId: skill.skill_id, versionId: sv.version_id, approvedBy: "user:a", approvalRef: await authz(scopeA, "um_w1_s1", { operation: "skill.version.approve", objectType: "agent_space_skill_version", objectId: sv.version_id, versionId: sv.version_id, extraBinding: { skillId: skill.skill_id } }), actor: "user:a" });
-  const holdMethod = space.createMethod({ scope: scopeA, name: "R8-hold方法", actor: "user:a" });
-  const holdV = space.addMethodVersion({ scope: scopeA, methodId: holdMethod.method_id, contentRef: CONTENT_A, adoptionConstraints: ["hold-ambiguity"], actor: "user:a" });
-  space.approveMethodVersion({ scope: scopeA, methodId: holdMethod.method_id, versionId: holdV.version_id, approvedBy: "owner", approvalRef: "owner-decision:2026-09-20/r8-hold", ownerToken: OWNER_TOKEN, adopt: false, actor: "owner" });
-
-  const base = {
-    agent: { agentId: agent.agent_id },
-    skills: [{ objectType: "skill", objectId: skill.skill_id, versionId: sv.version_id, versionPolicy: "pinned", contentChecksum: "chk_a1" }],
-    methods: [],
-    assets: [],
-    agentState: [],
-  };
-  // hold 约束版本不能借快照 pin 绕过默认采用路径
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_2", taskId: "task_exec_1", assembly: { ...base, methods: [{ objectType: "method", objectId: holdMethod.method_id, versionId: holdV.version_id, versionPolicy: "pinned" }] }, actor: "system" }),
-    "AGENT_SPACE_ADOPTION_CONSTRAINT",
-  );
-  // 正常装配：服务端盖章 checksum（调用方省略 checksum 也可，落库为真实值）
-  const snap = space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_2", taskId: "task_exec_1", agentId: agent.agent_id, assembly: { ...base, skills: [{ objectType: "skill", objectId: skill.skill_id, versionId: sv.version_id, versionPolicy: "pinned" }] }, actor: "system" });
-  assert.ok(snap.assemblyHash.length === 64);
-  const read = space.getTaskRunSnapshot(scopeA, "run_w1_2");
-  assert.equal(read.assembly.skills[0].contentChecksum, "chk_a1", "server stamped the real checksum");
-  // 同 run 不同装配仍冲突
-  expectAgentSpaceError(
-    () => space.recordTaskRunSnapshot({ scope: scopeA, runId: "run_w1_2", taskId: "task_exec_1", assembly: { ...base, skills: [] }, actor: "system" }),
-    "AGENT_SPACE_IDEMPOTENCY_CONFLICT",
-  );
 });
 
 test("R9: authorization consumption is atomic with the business mutation; retry after rollback succeeds", async () => {
@@ -1035,19 +847,6 @@ test("R9: install/approve/activate replays return recorded outcomes with zero si
     () => space.installSkill({ scope: scopeA, agentId: agent.agent_id, skillId: skill.skill_id, source: "private", versionId: sv1.version_id, installedBy: "user:a", approvalRef: installAuth1, actor: "user:a" }),
     "AGENT_SPACE_APPROVAL_REQUIRED",
   );
-
-  // —— 承诺激活：成功后重放零副作用；后来 paused 不被回放恢复 ——
-  const commitment = space.createCommitment({ scope: scopeA, title: "回放承诺", content: {}, commitmentKind: "one_shot", completionCriteria: "推送成功", idempotencyKey: "replay-cmt", actor: "user:a" });
-  const actAuth = await authz(scopeA, "um_w1_c", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_exec_1" } });
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: actAuth, executorTaskId: "task_exec_1", actor: "user:a" });
-  const actAuditsBefore = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='commitment.activated' AND object_id=?").get(commitment.commitmentId) as { n: number }).n;
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: actAuth, executorTaskId: "task_exec_1", actor: "user:a" });
-  assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='commitment.activated' AND object_id=?").get(commitment.commitmentId) as { n: number }).n, actAuditsBefore, "activation replay adds no audit");
-  space.transitionCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, toStatus: "paused", reason: "假期", actor: "user:a" });
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: actAuth, executorTaskId: "task_exec_1", actor: "user:a" });
-  const pausedRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(pausedRow.status, "paused", "activation replay must not resurrect a later-paused commitment");
-
   // —— owner-decision 方法批准回放（业务行 approval_ref 兜底）——
   const odm = space.createMethod({ scope: scopeA, name: "owner回放方法", actor: "owner" });
   const odv = space.addMethodVersion({ scope: scopeA, methodId: odm.method_id, contentRef: CONTENT_A, actor: "owner" });
@@ -1155,29 +954,6 @@ test("R9: extraBinding full-key comparison, canonical dedupe, subject validation
 
 test("R9: owner-decision channel keeps stable operation records; replays never resurrect or re-execute", async () => {
   const { db, space } = await fixture;
-
-  // —— owner 本轮反例：owner 激活承诺 → 暂停 → 重放原激活请求 ——
-  // 稳定操作记录（source_kind='owner_decision' + result_json）保证回放返回
-  // 原结果，不依赖可变业务行，也不借 paused 这类合法再转换路径复活。
-  const commitment = space.createCommitment({ scope: scopeA, title: "owner回放承诺", content: {}, commitmentKind: "one_shot", completionCriteria: "推送成功", idempotencyKey: "owner-replay-cmt", actor: "user:a" });
-  const odRef = "owner-decision:2026-09-20/od-activate";
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: odRef, executorTaskId: "task_exec_1", ownerToken: OWNER_TOKEN, actor: "owner" });
-  space.transitionCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, toStatus: "paused", reason: "假期", actor: "user:a" });
-  const actAudits = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='commitment.activated' AND object_id=?").get(commitment.commitmentId) as { n: number }).n;
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: odRef, executorTaskId: "task_exec_1", ownerToken: OWNER_TOKEN, actor: "owner" });
-  const pausedRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(pausedRow.status, "paused", "owner activation replay must not resurrect a paused commitment");
-  assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM agent_space_audit_logs WHERE action='commitment.activated' AND object_id=?").get(commitment.commitmentId) as { n: number }).n, actAudits, "owner activation replay adds no audit");
-  const odRecord = db.sqlite.prepare("SELECT status, result_json FROM agent_space_authorizations WHERE source_kind='owner_decision' AND source_ref=?").get(odRef) as { status: string; result_json: string };
-  assert.equal(odRecord.status, "consumed");
-  assert.ok(odRecord.result_json, "owner decision record carries the stable outcome");
-  // 同 ref 换执行器 → 绑定不匹配拒绝（一个 ref 只命名一个操作）
-  db.sqlite.prepare(`INSERT INTO automation_tasks (task_id,user_id,project_id,instance_id,status,current_revision,created_at,updated_at)
-                     VALUES ('task_exec_2',?,?,?,'active',1,?,?)`).run(scopeA.userId, scopeA.projectId, scopeA.instanceId, now, now);
-  expectAgentSpaceError(
-    () => space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: odRef, executorTaskId: "task_exec_2", ownerToken: OWNER_TOKEN, actor: "owner" }),
-    "AGENT_SPACE_APPROVAL_REQUIRED",
-  );
 
   // —— owner 方法批准（adopt 入绑定）：adopt=false 批准后回放返回原结果；
   //    同 ref 换 adopt=true 拒绝 ——
@@ -1323,24 +1099,6 @@ test("W2: method paths — pinned byte reads, readopt rollback, small-change for
   const mine = listing.find((m) => m.methodId === method.method_id)!;
   assert.equal(mine.currentVersionId, v1.version_id);
   assert.ok(!JSON.stringify(listing).includes(v2.version_id), "default discovery never surfaces historical version ids");
-
-  // 运行可回指：快照固定 v2，读取快照后按 versionId 重现字节
-  const agent = space.createAgent({ scope: scopeA, name: "W2运行助手", actor: "user:a" });
-  const snap = space.recordTaskRunSnapshot({
-    scope: scopeA, runId: "run_w1_3", taskId: "task_exec_1", agentId: agent.agent_id,
-    assembly: {
-      agent: { agentId: agent.agent_id },
-      skills: [],
-      methods: [{ objectType: "method", objectId: method.method_id, versionId: v2.version_id, versionPolicy: "pinned" }],
-      assets: [], agentState: [],
-    },
-    actor: "system",
-  });
-  const readSnap = space.getTaskRunSnapshot(scopeA, "run_w1_3");
-  const pinned = readSnap.assembly.methods.find((m) => m.objectId === method.method_id)!;
-  assert.equal(pinned.versionId, v2.version_id);
-  assert.ok((await space.readMethodVersionContent(scopeA, pinned.versionId!)).bytes.equals(W2_BODY_V2), "run-referenced version reproduces exact bytes");
-  void snap;
 });
 
 test("W3: catalog privacy, release immutability, default manifest, derivation, removal, runtime pinned resolution", async () => {
@@ -2445,7 +2203,7 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   space.setAgentStatus(scopeA, agent.agent_id, "disabled", "user:a");
 });
 
-test("W5: scoped state packet, run-basis evidence, layered run outcomes, commitment closure", async () => {
+test("W5: scoped state packet, run-basis evidence, layered run outcomes", async () => {
   const { db, space } = await fixture;
 
   // —— 状态语料：作用域/冲突/去重/拒绝矩阵 ——
@@ -2579,25 +2337,6 @@ test("W5: scoped state packet, run-basis evidence, layered run outcomes, commitm
   expectAgentSpaceError(() => space.recordRunOutcome({ scope: scopeA, runId: "run_w1_1", kind: "delivery_failed", detail: { pushJobId: "pj_sent" }, actor: "system" }), "AGENT_SPACE_VERSION_INVALID");
   expectAgentSpaceError(() => space.recordRunOutcome({ scope: scopeA, runId: "run_w1_1", kind: "delivery_succeeded", detail: {}, actor: "system" }), "AGENT_SPACE_ARGUMENT_INVALID");
   expectAgentSpaceError(() => space.recordRunOutcome({ scope: scopeA, runId: "run_w1_1", kind: "user_read" as never, actor: "system" }), "AGENT_SPACE_ARGUMENT_INVALID");
-
-  // —— 承诺闭环：两期履约、投递失败记录、暂停恢复；关课不取消既有任务 ——
-  const commitment = space.createCommitment({ scope: scopeA, title: "W5周度履约", content: {}, commitmentKind: "recurring", completionCriteria: "每周复盘推送成功", executorTaskId: "task_exec_1", idempotencyKey: "w5-cmt", actor: "user:a" });
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: await authz(scopeA, "um_w1_c", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_exec_1" } }), executorTaskId: "task_exec_1", actor: "user:a" });
-  space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-14T19:00:00+08:00", status: "satisfied", runId: "run_w1_1", actor: "system" });
-  space.recordRunOutcome({ scope: scopeA, runId: "run_w1_1", kind: "delivery_failed", detail: { period: "2026-09-14", pushJobId: "pj_dead" }, actor: "system", idempotencyKey: "w5-cmt-d1" });
-  space.recordFulfillment({ scope: scopeA, commitmentId: commitment.commitmentId, dueAt: "2026-09-21T19:00:00+08:00", status: "satisfied", runId: "run_w1_2", actor: "system" });
-  let commitmentRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(commitmentRow.status, "active", "recurring commitments stay active across periods");
-  space.transitionCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, toStatus: "paused", reason: "w5", actor: "user:a" });
-  commitmentRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(commitmentRow.status, "paused");
-  space.activateCommitment({ scope: scopeA, commitmentId: commitment.commitmentId, authorizationRef: await authz(scopeA, "um_w1_c_resume", { operation: "commitment.activate", objectType: "agent_space_commitment", objectId: commitment.commitmentId, versionId: null, extraBinding: { executorTaskId: "task_exec_1" } }), executorTaskId: "task_exec_1", actor: "user:a" });
-  commitmentRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(commitmentRow.status, "active", "paused commitments resume via authorized activation");
-  // 关闭学习不取消既有授权任务：停用 L1 后承诺仍 active
-  space.transitionStateCandidate({ scope: scopeA, kind: "lesson", objectId: L1.objectId, toStatus: "disabled", reason: "lesson closed", actor: "user:a" });
-  commitmentRow = db.sqlite.prepare("SELECT status FROM agent_space_commitments WHERE commitment_id=?").get(commitment.commitmentId) as { status: string };
-  assert.equal(commitmentRow.status, "active", "closing a lesson never cancels authorized commitments");
 
   space.setAgentStatus(scopeA, w5Agent.agent_id, "disabled", "user:a");
 });

@@ -1,7 +1,7 @@
 # 工具注入策略：两段式发现（T-400 研究与设计定稿）
 
 > 状态：现行指导文档（2026-08-28 制定，owner 裁决两段式方案）。回答"交互轮该给模型看多少工具、长尾能力如何按需到达"。落地实现与验收记录见 roadmap P2 条目。
-> 关联：[model-routing-and-context-governance-roadmap.md](./model-routing-and-context-governance-roadmap.md)（P2 渐进式上下文）、[context-and-prompt-architecture.md](./context-and-prompt-architecture.md)（上下文分层）、[service-tools-mcp.md](./service-tools-mcp.md)（服务工具权威清单）、[model-evaluation-2026-08-27-glm-qwen.md](./model-evaluation-2026-08-27-glm-qwen.md)（E5 工具清单实测）。
+> 关联：[model-routing-and-context-governance-roadmap.md](./model-routing-and-context-governance-roadmap.md)（P2 渐进式上下文）、[context-and-prompt-architecture.md](./context-and-prompt-architecture.md)（上下文分层）、[service-tools-mcp.md](./service-tools-mcp.md)（服务工具权威清单）、[model-evaluation-2026-08-27-glm-qwen.md](archive/2026-12-business-slimming/evals-and-diagnostics/model-evaluation-2026-08-27-glm-qwen.md)（E5 工具清单实测）。
 
 ## 0. 背景与裁决记录
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { eq } from "drizzle-orm";
 
-test("agent trace stores compact metadata and copies legacy ACP audit rows once", async () => {
+test("agent trace stores compact metadata and preserves the pre-conversation legacy table", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-acp-trace-"));
   process.env.NODE_ENV = "test";
   process.env.DB_PATH = path.join(root, "test.db");
@@ -25,27 +25,11 @@ test("agent trace stores compact metadata and copies legacy ACP audit rows once"
       INSERT INTO agent_traces (id, owner_user_id, user_id, user_message, mode, final_reply, created_at)
       VALUES (3, 'primary', 'legacy-agent-user', 'old agent trace', 'chat', 'old reply', '2026-08-10T00:00:00.000Z');
       CREATE INDEX idx_agent_traces_user ON agent_traces(user_id, created_at);
-      CREATE TABLE codex_acp_traces (
-        id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, instance_id TEXT NOT NULL,
-        conversation_id TEXT NOT NULL, message_id TEXT, channel TEXT NOT NULL, user_text TEXT NOT NULL,
-        prompt_text TEXT, reply_text_raw TEXT, reply_text_sanitized TEXT, mode TEXT NOT NULL,
-        review_context_summary TEXT, sandbox_token_id TEXT, sandbox_permissions TEXT, acp_backend TEXT,
-        acp_model TEXT, mcp_manifest TEXT, tool_calls TEXT, prompt_chars INTEGER, reply_chars INTEGER,
-        status TEXT NOT NULL, error_message TEXT, elapsed_ms INTEGER, input_tokens INTEGER,
-        output_tokens INTEGER, thought_tokens INTEGER, cached_read_tokens INTEGER, cached_write_tokens INTEGER,
-        total_tokens INTEGER, context_window_used INTEGER, context_window_size INTEGER, cost_amount REAL,
-        cost_currency TEXT, usage_source TEXT, usage_raw TEXT, created_at TEXT NOT NULL
-      );
-      INSERT INTO codex_acp_traces (
-        id, user_id, project_id, instance_id, conversation_id, channel, user_text, mode, status, acp_backend, created_at
-      ) VALUES (7, 'legacy-user', 'invest-agent', 'invest-agent-legacy-user', 'legacy-conversation', 'web', 'legacy row', 'chat', 'success', 'acp', '2026-08-11T00:00:00.000Z');
     `);
 
     initDb();
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces_legacy_runtime_v1").get().n, 1);
-    const [legacyRow] = await db.select().from(agentTraces).where(eq(agentTraces.id, 7));
-    assert.equal(legacyRow.conversationId, "legacy-conversation");
-    assert.equal(legacyRow.agentBackend, "acp");
+    assert.equal((await db.select().from(agentTraces)).some((row) => row.id === 3), false);
 
     const { recordAgentTrace } = await import("../src/runtime/trace.js");
     await recordAgentTrace({

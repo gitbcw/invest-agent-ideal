@@ -49,20 +49,14 @@ test("PORTAL_TYPES and connector TYPES stay aligned (new type on one side must r
   // Types the portal side keeps for its own envelope handling but the real
   // connector neither advertises nor dispatches.
   const portalOnlyAllowed = new Set([
-    "connector.unregister",
     "conversation.sync",
-    "dashboard.snapshot",
   ]);
   for (const value of portalValues) {
     if (portalOnlyAllowed.has(value)) continue;
     assert.ok(connectorValues.has(value), `PORTAL_TYPES.${value} has no connector TYPES entry — sync connector.ts or move it to portalOnlyAllowed with a reason`);
   }
 
-  // Connector-only types the portal envelope table intentionally does not
-  // model yet. Extending this set requires a one-line reason.
-  const connectorOnlyAllowed = new Set(["automation.migrate_legacy"]);
   for (const value of connectorValues) {
-    if (connectorOnlyAllowed.has(value)) continue;
     assert.ok(portalValues.has(value), `connector type ${value} is missing from PORTAL_TYPES — sync envelope.ts or add it to connectorOnlyAllowed with a reason`);
   }
 });

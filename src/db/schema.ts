@@ -13,18 +13,6 @@ export const users = sqliteTable("users", {
   updatedAt: text("updated_at").notNull(),
 });
 
-export const channelAccounts = sqliteTable("channel_accounts", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  channel: text("channel").notNull(),
-  backend: text("backend").notNull().default("hermes"),
-  externalAccountId: text("external_account_id").notNull(),
-  stateDir: text("state_dir"),
-  displayName: text("display_name"),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
 export const channelIdentities = sqliteTable("channel_identities", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: text("user_id").notNull(),
@@ -72,49 +60,6 @@ export const channelIdentityInstances = sqliteTable("channel_identity_instances"
   updatedAt: text("updated_at").notNull(),
 });
 
-export const watchlist = sqliteTable("watchlist", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  stockCode: text("stock_code").notNull(),
-  stockName: text("stock_name").notNull(),
-  addedAt: text("added_at").notNull(),
-  reason: text("reason"),
-  source: text("source").notNull().default("manual"),
-});
-
-export const portfolio = sqliteTable("portfolio", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  stockCode: text("stock_code").notNull(),
-  stockName: text("stock_name").notNull(),
-  buyDate: text("buy_date").notNull(),
-  buyPrice: real("buy_price"),
-  sellPrice: real("sell_price"),
-  sellDate: text("sell_date"),
-  status: text("status").notNull().default("open"),
-});
-
-export const stockPlans = sqliteTable("stock_plans", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  stockCode: text("stock_code").notNull(),
-  stockName: text("stock_name").notNull(),
-  support: real("support"),
-  resistance: real("resistance"),
-  targetPrice: real("target_price"),
-  stopLoss: real("stop_loss"),
-  notes: text("notes"),
-  watchConditions: text("watch_conditions"),
-  linkedAlertRuleIds: text("linked_alert_rule_ids"),
-  planType: text("plan_type").notNull().default("manual"),
-  /** 溯源:这条预案基于哪份交易策略生成。软引用,策略本体在 trading_strategies.yaml。 */
-  strategyKey: text("strategy_key"),
-  updatedAt: text("updated_at").notNull(),
-});
-
 export const chatHistory = sqliteTable("chat_history", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: text("user_id").notNull().default("primary"),
@@ -157,51 +102,6 @@ export const conversationMessages = sqliteTable("conversation_messages", {
   idempotencyKey: text("idempotency_key"),
   metadata: text("metadata").notNull().default("{}"),
   createdAt: text("created_at").notNull(),
-});
-
-export const conversationTaskRuns = sqliteTable("conversation_task_runs", {
-  runId: text("run_id").primaryKey(),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull(),
-  instanceId: text("instance_id").notNull(),
-  conversationId: text("conversation_id").notNull(),
-  requestId: text("request_id").notNull(),
-  channel: text("channel").notNull(),
-  status: text("status").notNull(),
-  attempt: integer("attempt").notNull().default(1),
-  responseDeadlineAt: text("response_deadline_at").notNull(),
-  executionDeadlineAt: text("execution_deadline_at").notNull(),
-  errorCategory: text("error_category"),
-  retryable: integer("retryable", { mode: "boolean" }),
-  resultMessageId: text("result_message_id"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-  finishedAt: text("finished_at"),
-});
-
-export const dailyPlans = sqliteTable("daily_plans", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  planDate: text("plan_date").notNull(),
-  generatedAt: text("generated_at").notNull(),
-  summary: text("summary"),
-  content: text("content").notNull(),
-  data: text("data").notNull(), // JSON
-});
-
-export const methodologyProfiles = sqliteTable("methodology_profiles", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  fundamentalMethod: text("fundamental_method").notNull().default(""),
-  technicalMethod: text("technical_method").notNull().default(""),
-  macroMethod: text("macro_method").notNull().default(""),
-  riskMethod: text("risk_method").notNull().default(""),
-  sourcePolicy: text("source_policy").notNull().default("{}"),
-  notes: text("notes"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
 });
 
 /**
@@ -286,40 +186,6 @@ export const mastraWorkspaceAssetRecords = sqliteTable("mastra_workspace_asset_r
   createdAt: text("created_at").notNull(),
 });
 
-export const methodChangeCandidates = sqliteTable("method_change_candidates", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  sourceReviewId: text("source_review_id"),
-  sourceType: text("source_type").notNull().default("review"),
-  proposedChange: text("proposed_change").notNull(),
-  reason: text("reason").notNull(),
-  affectedResource: text("affected_resource").notNull().default("methodology_profile"),
-  status: text("status").notNull().default("proposed"),
-  decisionNote: text("decision_note"),
-  confirmedAt: text("confirmed_at"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
-export const reviewViewpoints = sqliteTable("review_viewpoints", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  sourceDate: text("source_date").notNull(),
-  viewpointId: text("viewpoint_id").notNull(),
-  view: text("view").notNull(),
-  reason: text("reason").notNull(),
-  action: text("action").notNull(),
-  validation: text("validation").notNull(),
-  expectedReviewDate: text("expected_review_date").notNull(),
-  status: text("status").notNull().default("open"),
-  resolution: text("resolution"),
-  resolvedAt: text("resolved_at"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
 export const alertEvents = sqliteTable("alert_events", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: text("user_id").notNull().default("primary"),
@@ -349,18 +215,6 @@ export const alertSignalStates = sqliteTable("alert_signal_states", {
   lastPrice: real("last_price"),
   activatedAt: text("activated_at").notNull(),
   updatedAt: text("updated_at").notNull(),
-});
-
-export const tradeActions = sqliteTable("trade_actions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: text("user_id").notNull().default("primary"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  stockCode: text("stock_code").notNull(),
-  action: text("action").notNull(),
-  price: real("price"),
-  quantity: integer("quantity"),
-  notes: text("notes"),
-  createdAt: text("created_at").notNull(),
 });
 
 export const codexAcpTraces = sqliteTable("codex_acp_traces", {
@@ -506,26 +360,6 @@ export const mcpServerOverrides = sqliteTable("mcp_server_overrides", {
   updatedAt: text("updated_at").notNull(),
 });
 
-export const indicatorDefinitions = sqliteTable("indicator_definitions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  key: text("key").notNull().unique(),
-  name: text("name").notNull(),
-  category: text("category").notNull(),
-  scope: text("scope").notNull().default("stock"),
-  timeframe: text("timeframe").notNull(),
-  formulaType: text("formula_type").notNull(),
-  formula: text("formula").notNull(),
-  paramsSchema: text("params_schema").notNull().default("{}"),
-  outputSchema: text("output_schema").notNull().default("{}"),
-  dataRequirements: text("data_requirements").notNull().default("[]"),
-  reliability: text("reliability").notNull().default("stable"),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-  owner: text("owner").notNull().default("system"),
-  description: text("description"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
 export const indicatorResults = sqliteTable("indicator_results", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: text("user_id").notNull().default("primary"),
@@ -641,26 +475,6 @@ export const onboardingDrafts = sqliteTable("onboarding_drafts", {
   startedAt: text("started_at"),
   completedAt: text("completed_at"),
   notifiedAt: text("notified_at"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
-export const conversationTasks = sqliteTable("conversation_tasks", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  projectId: text("project_id").notNull().default("invest-agent"),
-  instanceId: text("instance_id").notNull().default("invest-agent-primary"),
-  conversationId: text("conversation_id").notNull(),
-  channel: text("channel").notNull().default("weixin-mobile"),
-  backend: text("backend"),
-  type: text("type").notNull(),
-  status: text("status").notNull().default("pending"),
-  title: text("title").notNull(),
-  summary: text("summary"),
-  draftPayload: text("draft_payload").notNull().default("{}"),
-  targetOperation: text("target_operation").notNull(),
-  resultSummary: text("result_summary"),
-  expiresAt: text("expires_at").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
@@ -1220,7 +1034,7 @@ export const automationTaskAssetBindings = sqliteTable("automation_task_asset_bi
   createdAt: text("created_at").notNull(),
 });
 
-// ---- Agent Space domain (W1, docs/agent-space-execution/W1-domain-contracts.md) ----
+// ---- Agent Space domain (W1, docs/archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W1-domain-contracts.md) ----
 // 新对象只保存语义与引用（Method/Skill 内容底座是 user_asset 版本；快照只存
 // 装配引用），既有 user_assets/automation/trace/review-memory 继续作为事实源。
 

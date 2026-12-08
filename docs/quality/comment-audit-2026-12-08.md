@@ -2,7 +2,7 @@
 
 依据 Lauren Tan《All Code Is Slop》的方法：代码库是 Agent 最大的输入，Agent 会照抄现有模式（包括坏的）；注释不可执行、易过期，常成为绕行的辩解。每次纠正应落成确定性检查（lint 规则、类型、测试），或者直接消除那段代码。本次审计的目的不是删注释省行数，而是借注释找出背后的结构问题。
 
-逐块明细见 [comment-audit-2026-12-08-detail.md](comment-audit-2026-12-08-detail.md)。
+逐块明细见 [comment-audit-2026-12-08-detail.md](../archive/2026-12-business-slimming/acceptance-and-execution-logs/quality/comment-audit-2026-12-08-detail.md)。
 
 ## 范围与结果
 
@@ -84,7 +84,7 @@ ESLint 已接入（`eslint.config.mjs`，`npm run lint`，并入 `npm run verify
 
 ## 需要你知道的运行影响
 
-- 发布后需在生产库跑一次 `scripts/fix-review-delivery.mjs`，修复 2026-09-11 之后由向导创建、投递仍为 `none` 的复盘任务。脚本幂等，先 `--dry-run`。
+- 2026-09-11 之后由向导创建、投递仍为 `none` 的复盘任务：生产库预演待修 0 个，脚本已随业务瘦身删除。
 - 从 Portal 巡检页面编辑 macd / kdj / rsi 规则再保存，现在会得到「规则类型不可变更」的明确错误（之前被服务层拒绝）。页面要支持指标类规则需加表单字段。
 - `src/mastra/external-mcp.ts` 现在静态引入数据库模块，模块加载时打开 SQLite；表缺失的进程每轮记一条 warn。
 

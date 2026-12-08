@@ -7,7 +7,6 @@ import { db, sqlite } from "../db/index.js";
 import { aiInstances, alertRules, channelIdentities, channelIdentityInstances, settings, users } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib/user-context.js";
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { runScheduledMarketWatchTask } from "../runtime/scheduled-tasks.js";
 import {
   claimScheduledTaskRun,
@@ -16,7 +15,6 @@ import {
 } from "../services/scheduled-task-runs.js";
 import { formatUnknownError } from "../lib/errors.js";
 import { formatAlerts, runAlertCheck } from "./alert-check.js";
-import { processOnboardingDraftCommits } from "../services/onboarding-drafts.js";
 import {
   resolveScheduledMessageExpiry,
   scheduledMessageIdempotencyKey,
@@ -45,7 +43,6 @@ const MARKET_WATCH_MAX_QUEUE_DELAY_MS = normalizePositiveInteger(
 
 let pushFn: PushCallback | null = null;
 let alertIntervalId: ReturnType<typeof setInterval> | null = null;
-let onboardingDraftCommitIntervalId: ReturnType<typeof setInterval> | null = null;
 let modelProbeIntervalId: ReturnType<typeof setInterval> | null = null;
 let modelProbeStartupTimer: ReturnType<typeof setTimeout> | null = null;
 let activeMarketWatchWorkers = 0;
@@ -257,10 +254,6 @@ export async function startScheduler() {
 
   const intervalMin = await getAlertInterval();
   restartAlertInterval(intervalMin);
-  await runOnboardingDraftCommitWorker();
-  onboardingDraftCommitIntervalId = setInterval(() => {
-    runOnboardingDraftCommitWorker().catch((error) => logger.error("Onboarding 草稿提交 worker 失败:", error));
-  }, 5_000);
 
   // 收盘后日复盘
   startReviewScheduler((message, options) => getPushFn()(message, options), getSchedulableScopes);
@@ -279,7 +272,7 @@ export async function startScheduler() {
   }, 60 * 60 * 1000);
 
   const pushTime = await getReviewPushTime();
-  logger.info(`定时任务已启动（规则巡检分钟扫描默认间隔 ${intervalMin}min；Onboarding 草稿提交 5s；复盘/盯盘由 typed 定时任务驱动；复盘推送 ${pushTime.hour}:${String(pushTime.minute).padStart(2, "0")}；数据质量 15:30）`);
+  logger.info(`定时任务已启动（规则巡检分钟扫描默认间隔 ${intervalMin}min；复盘/盯盘由 typed 定时任务驱动；复盘推送 ${pushTime.hour}:${String(pushTime.minute).padStart(2, "0")}；数据质量 15:30）`);
 }
 
 /** 停止所有定时任务 */
@@ -296,21 +289,10 @@ export function stopScheduler() {
     clearInterval(modelProbeIntervalId);
     modelProbeIntervalId = null;
   }
-  if (onboardingDraftCommitIntervalId !== null) {
-    clearInterval(onboardingDraftCommitIntervalId);
-    onboardingDraftCommitIntervalId = null;
-  }
   stopReviewScheduler();
   stopDataQualityScheduler();
   stopAutomationScheduler();
   logger.info("定时任务已停止");
-}
-
-async function runOnboardingDraftCommitWorker() {
-  const result = await processOnboardingDraftCommits({ limit: 3 });
-  if (result.processed > 0) {
-    logger.info(`Onboarding 草稿提交 worker processed=${result.processed} completed=${result.completed} failed=${result.failed}`);
-  }
 }
 
 function shouldRunRuleAlertCheckTask(scope: SchedulableScope, intervalMinutes: number, now: Date): { taskKey: string; scheduledFor: string; slot: string } | null {

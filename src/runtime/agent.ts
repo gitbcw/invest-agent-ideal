@@ -328,7 +328,6 @@ export function createRuntimeAgent(): RuntimeAgent {
           userText: buildChannelForwardPrompt(text, message.context?.attachments)
             + (await isInitializationUnfinished(userContext) ? buildInitializationNotice() : ""),
           userContext,
-          includeContextPacket: false,
         });
         let preparedPromptText = promptContext.promptText;
         promptTextForTrace = preparedPromptText;

@@ -106,7 +106,6 @@ export type PortalErrorCode =
   | "AGENT_SPACE_ADOPTION_CONSTRAINT"
   | "AGENT_SPACE_UNSUPPORTED"
   | "ATTENTION_NOT_FOUND"
-  | "STATE_CANDIDATE_NOT_FOUND"
   | "REVIEW_TABLE_NOT_FOUND"
   | "REVIEW_ROW_NOT_FOUND"
   | "REVIEW_RESULT_NOT_FOUND"
@@ -147,7 +146,6 @@ export interface PortalError {
 export const PORTAL_TYPES = {
   REGISTER: "connector.register",
   HEARTBEAT: "connector.heartbeat",
-  UNREGISTER: "connector.unregister",
   CONVERSATION_LIST: "conversation.list",
   CONVERSATION_GET: "conversation.get",
   CONVERSATION_CHAT: "conversation.chat",
@@ -163,7 +161,6 @@ export const PORTAL_TYPES = {
   ARTIFACT_PUBLISH_LEGACY: "artifact.publish.legacy",
   ARTIFACT_EVENT: "artifact.event",
   CONVERSATION_SYNC: "conversation.sync",
-  DASHBOARD_SNAPSHOT: "dashboard.snapshot",
   ATTACHMENT_GET: "attachment.get",
   AUTOMATION_LIST: "automation.list",
   AUTOMATION_GET: "automation.get",
@@ -265,4 +262,3 @@ export const PORTAL_TYPES = {
   BACKTEST_RUNS_LIST: "backtest.runs.list"
 } as const;
 
-export type PortalType = (typeof PORTAL_TYPES)[keyof typeof PORTAL_TYPES];

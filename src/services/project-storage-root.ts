@@ -1,4 +1,3 @@
-import { ACTIVE_BACKEND } from "../lib/data-backend.js";
 import { resolveWorkspacePath } from "../lib/workspace.js";
 import { mastraWorkspaceRegistry } from "../mastra/workspace-registry.js";
 

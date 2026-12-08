@@ -52,7 +52,6 @@ try {
   for (const retired of retiredRoutes) {
     assert.equal(registeredKeys.has(retired), false, `${retired} must remain retired`);
   }
-  assert.equal(registeredKeys.has("GET /api/sandbox/snapshot"), true, "sandbox snapshot route must be registered");
 
   const { serviceApiToken } = await import("../dist/lib/service-auth.js");
   const adminWeixin = await app.inject({

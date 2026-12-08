@@ -47,7 +47,7 @@ Codex ACP receives an explicit MCP child-process environment. The wiring must ca
 - Holding removal and watchlist transition are exposed only as part of the revision-bound `portfolio.apply_changes` transaction. Other deletion, disabling, active push, and forced scheduler triggers are not exposed in the first write batch.
 - When a required MCP capability is unavailable, the Agent reports the capability or data gap. It must not discover or call hidden HTTP routes, tokens, ports, or local files as a fallback.
 - MCP and HTTP adapters reuse the same deterministic service functions; neither adapter owns independent product semantics.
-- Core workspace mutations use a cross-process resource lock shared by MCP child processes, the onboarding worker, compatibility HTTP adapters, and Platform admin write routes. The lock covers confirmation/revision validation through durable write and audit, while unrelated resources and read-only research remain concurrent. Portfolio, watchlist, and stock-plan writes currently share one `portfolio` resource because they are physically stored in the same workspace YAML file.
+- Core workspace mutations use a cross-process resource lock shared by MCP child processes, the onboarding worker, compatibility HTTP adapters, and Platform admin write routes. The lock covers confirmation/revision validation through durable write and audit, while unrelated resources and read-only research remain concurrent. Portfolio, watchlist, and stock-plan writes currently share one `portfolio` resource because they are stored together in the same portfolio state.
 
 ## Current Tools
 
@@ -84,38 +84,26 @@ Confirmation workflow tool:
 
 - `confirmations.request`
 
-Onboarding workflow completion tool:
-
-- `onboarding.complete_watch_setup`
-
 Draft-first onboarding tools:
 
 - `onboarding.draft.get`
 - `onboarding.draft.upsert_step`
 - `onboarding.draft.request_confirmation`
-- `onboarding.draft.accept_step`
-- `onboarding.draft.skip_watch_rules`
-- `onboarding.draft.enqueue_commit`
-- `onboarding.draft.commit_status`
 
-New workspace onboarding flows use these tools instead of `onboarding.confirm_portfolio` / `onboarding.confirm_step`: intermediate confirmations only accept a service-owned draft revision. The sole exception is the optional final rule step: `skip_watch_rules` accepts only an explicit latest-user skip and makes no Workspace write. When every section is accepted, `enqueue_commit` freezes that revision. The service worker waits for the initiating assistant reply to be durably recorded, using its message ID rather than parsing customer wording, then writes and verifies the Workspace configuration once before marking onboarding complete and notifying the user.
-
-This tool closes the final watch-setup step without another user confirmation. The service accepts only an explicit skip in the latest user message, or scoped rule IDs with successful `watch_rules.create` audit evidence from the current conversation and no active pending rule drafts.
+Draft-first onboarding keeps each step in a service-owned draft revision: `upsert_step` updates one step of the draft, and `request_confirmation` registers the confirmation for the current revision. The Workspace is not written until the confirmed write tool runs.
 
 Write tools:
 
 - `portfolio.apply_changes`
 - `onboarding.confirm_portfolio`
-- `onboarding.confirm_step`
 - `watchlist.add`
 - `plans.set`
-- `plans.watch_conditions`
 - `method_changes.propose`
 - `method_changes.apply`
 - `preferences.apply`
 - `reviews.save`
 - `watch_rules.create`：用户确认后可只传 `confirmationId` 和 `confirmedByUser=true`，由服务端执行原草案。网页按本轮实际写入的规则 ID 生成回执。
-- `watch_rules.update`（2026-10-27）：修改既有盯盘规则（params 整体替换、cooldown、notification、stockName/targetScope、`enabled`；`enabled:false` 即停用不删除）。绑定确认流——先 `confirmations.request` 登记 `{id, ...changes}` 草案（登记期即做存在性 + 合并后业务校验，保证草案可执行），执行须带 confirmationId + confirmedByUser=true；与 Portal 盯盘规则页、沙盒 `PATCH /api/sandbox/watch-rules/:id` 共用同一服务函数；不进定时授权基线。
+- `watch_rules.update`（2026-10-27）：修改既有盯盘规则（params 整体替换、cooldown、notification、stockName/targetScope、`enabled`；`enabled:false` 即停用不删除）。绑定确认流——先 `confirmations.request` 登记 `{id, ...changes}` 草案（登记期即做存在性 + 合并后业务校验，保证草案可执行），执行须带 confirmationId + confirmedByUser=true；与 Portal 盯盘规则页共用同一服务函数；不进定时授权基线。
 - `watch_rules.delete`（2026-10-27）：批量永久删除盯盘规则（单次 ≤20 条，硬删，与 Portal 盯盘规则页同语义）。绑定确认流——先 `confirmations.request` 登记 `{ids:[...]}` 草案（登记期逐条校验 id 存在且属于当前 scope，任一无效整批打回），执行须带 confirmationId + confirmedByUser=true；ids 在登记与执行两侧统一去重升序，顺序/字符串形态差异不构成另一个草案；不进定时授权基线。
 - `assets.version.commit`：普通对话可直接提交同 scope 既有产物的新版本；`expectedVersionId` 仍强制 compare-and-swap、并校验 checksum、MIME 和幂等键。受控自动化 run 仅能写入绑定 output。
 - `assets.conversation.save`：普通对话可直接保存生成物为同 scope 产物（或向指定资产追加版本）；受控自动化 run 仅能写入绑定 output。
@@ -187,11 +175,10 @@ The retired ACP-era publication probe (no-push, fixed-content `reviews.save` che
 Expected checks:
 
 - TypeScript build passes.
-- Core tools can read portfolio, watchlist, plans, conversation history, pending confirmations, historical market-watch snapshots, research evidence, and watch-rule catalog/list/validate.
+- Core tools can read portfolio, watchlist, plans, conversation history, pending confirmations, research evidence, and watch-rule catalog/list/validate.
 - Stdio MCP protocol exposes all required read/write tools.
 - A restricted stdio MCP session exposes only its allowlisted tools.
 - General web tools are discoverable through MCP, page reads cannot reach local/private addresses, and search/page results preserve final URL, fetch time, provider and warnings.
 - Durable writes reject missing, expired, replayed, cross-scope, payload-mismatched, or stale-revision confirmations. Portfolio writes also reject unresolved watchlist transitions and complete allocations that do not total 100%.
 - Scheduled `reviews.save` accepts only the trusted scheduler conversation scope, preserves full report and push brief separately, appends optional decision/source records, and keeps manual unconfirmed saves rejected.
 - `artifacts.publish` accepts allowlisted `deliveries/`, `reports/`, and development-phase `config/` files, and returns a scoped descriptor whose payload checksum matches the workspace bytes.
-- Final onboarding watch setup completes after an explicit skip or verified confirmed-rule creation without a redundant completion-only confirmation.

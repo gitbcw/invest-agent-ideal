@@ -18,7 +18,7 @@ MG 隔离复制用户的快速探针给出了直接证据：
 
 这说明问题不是一般文风差异，而是“多轮修订后恢复最终有效状态”的能力不稳定。扩大原始消息窗口只能延后问题，还会增加成本、噪音和超时风险。
 
-证据与完整探针结果见 [coherence-probe-report-2026-08-21.md](./coherence-probe-report-2026-08-21.md)。
+证据与完整探针结果见 [coherence-probe-report-2026-08-21.md](archive/2026-12-business-slimming/evals-and-diagnostics/coherence-probe-report-2026-08-21.md)。
 
 ## 2. 目标
 

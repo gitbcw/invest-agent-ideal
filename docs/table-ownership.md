@@ -23,8 +23,8 @@
 | `channel_identity_instances` | 渠道身份默认用户助手绑定 | 路由查询高频,工作空间不擅长关系映射 |
 | `ai_projects` | AI 项目类型注册表 | 平台元数据,跨用户 |
 | `ai_instances` | 用户助手注册(历史表名) | 平台元数据 + 路由依据;产品语义上一用户一助手 |
-| `settings` | 系统级 KV(signal_config、巡检间隔、复盘模板) | 平台默认值,跨用户共享 |
-| `agent_traces` | 运行时调用审计 | 系统审计,与用户方法无关；兼容迁移会从冻结的 `codex_acp_traces` 单向复制历史行 |
+| `settings` | 系统级 KV(巡检间隔、复盘模板等平台默认值) | 平台默认值,跨用户共享 |
+| `agent_traces` | 运行时调用审计 | 系统审计,与用户方法无关；冻结的 `codex_acp_traces` 只作历史查询 |
 | `external_mcp_tool_calls` | 外部 MCP observer 调用证据 | service-to-external 协议边界审计；按 user/instance/conversation、server 和 tool 查询。ACP HTTP observer 退役后由 Mastra 共享连接层 `withExternalToolCallObserver` 包装写入（2026-08-18 恢复） |
 | `conversation_sessions` | canonical conversation log 会话索引 | 用户门户与微信共享的权威对话历史索引;云端 portal 只保存镜像,本地 SQLite 是权威源 |
 | `conversation_messages` | canonical conversation log 消息明细 | 用户门户 `conversation.list/get/chat` 和微信对话审计共用;需要分页、幂等和跨 channel 查询索引 |
@@ -37,8 +37,6 @@
 | `sandbox_audit_logs` | 沙箱令牌调用审计 | 合规/安全审计 |
 | `pending_sandbox_confirmations` | 待确认的沙箱操作 | 跨进程状态(微信消息 ↔ 沙箱执行) |
 | `onboarding_drafts` | Onboarding 草稿、确认版本与异步提交快照 | 草稿期不能写 Workspace；需要跨会话确认绑定、后台提交领取、失败恢复和通知去重 |
-| `conversation_tasks` | 旧会话任务草案表 | 保留作考古；conversation-task 草案系统已于 2026-06-23 删除 |
-| `conversation_task_runs` | （legacy）ACP 时代异步任务台账 | Mastra 运行时无写入方（轮次状态由 `conversation_turn_active` + `agent_traces` 承担），仅启动恢复逻辑读；保留作考古 |
 | `push_jobs` | 微信推送队列、会话失效后的等待重试内容 | 系统调度器职责；`message_kind`、`expires_at`、`origin_task_key`、受控 `retry_policy` 与 `terminal_reason` 是服务层权威状态；`awaiting_user` 在用户重新发起微信会话后自动重入队，不提供手动补发 |
 | `attention_items` | 用户可见的失败、恢复与交付提醒投影 | 服务层从自动化运行和投递事实生成；`attention_bucket` 等字段只负责处置语义与展示计数，不取代原始 run、push 或审计记录 |
 | `weixin_delivery_attempts` | 微信投递尝试、会话活性和手动探测证据 | 需要跨进程保留“距最近入站多久仍可投递”的可审计样本 |
@@ -46,7 +44,7 @@
 | `automation_tasks` / `automation_task_revisions` | 用户自动化任务定义与不可变版本 | 服务层按 user/project/instance scope 权威保存；更新只追加 revision，启停和 next run 由服务控制 |
 | `automation_task_assets` | 自动化任务 source/working 资产索引 | 服务层索引；字节位于 Workspace `automations/<task-id>/source|working/`，不依赖 conversation attachment TTL |
 | `automation_task_runs` / `automation_task_audit_logs` | 用户自动化运行历史与审计 | 服务层；手动 run 可绑定 Portal conversation，计划 run 不创建普通 conversation |
-| `indicator_definitions` | 指标定义库(系统级) | 平台元数据,owner=system |
+| `indicator_definitions` | 指标定义表(系统级) | 平台元数据,owner=system；当前无运行时读写方，仅保留建表定义 |
 | `alert_rules` | stage2 watch-rule 规则实例(用户配置 + 调度器高频读) | 运行时规则巡检只执行 `relation_to_plan=stage2_watch_rule` 的规则实例;需要 SQL 索引;watch.yaml 的 `exception_rules` 是协议层文本,不作为机器规则源 |
 | `alert_events` | 已触发提醒事件 | 系统调度器写入(`alert-check.ts`),数据量大(每交易日数百条),cooldown 去重查询需要 SQL 索引;用户 feedback 字段补丁通过 UPDATE 完成,迁移到 jsonl 需 read-modify-write 大文件(WP4.10 决策保留) |
 | `alert_signal_states` | 跨进程去重缓存 | 调度器 + server 都访问,跨进程协同(类似 `push_jobs` 性质),必须在 SQLite(WP4.10 决策保留) |
@@ -54,7 +52,7 @@
 
 ### 🟢 Agent Space 域（W1-W4，2026-09-20 新增，21 张）
 
-服务层新对象域（`agent_space_*`，见 [W1-delivery](./agent-space-execution/W1-delivery.md)、[W2](./agent-space-execution/W2-delivery.md)/[W3](./agent-space-execution/W3-delivery.md)/[W4](./agent-space-execution/W4-delivery.md)）：方法/技能/发布/安装/绑定/授权、任务依赖与不可变运行快照、T-524 状态对象（Fact/Lesson/Workflow/Commitment/履约）、运行装配 run-basis 与统一审计。归属服务层 SQLite；内容底座复用 `user_assets`/`user_asset_versions`（只存引用+checksum，不复制正文；系统技能字节走内容寻址存储）；用户域对象强制 user/project/instance scope，系统域（domain='system'）scope 列为 NULL 物理分域。回滚=DROP 该前缀表集合（仅测试夹具重置），真实恢复=验证备份/定向前向修复，前向修复=重放 initDb（幂等）。
+服务层新对象域（`agent_space_*`，见 [W1-delivery](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W1-delivery.md)、[W2](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W2-delivery.md)/[W3](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W3-delivery.md)/[W4](archive/2026-12-business-slimming/agent-space-execution/agent-space-execution/W4-delivery.md)）：方法/技能/发布/安装/绑定/授权、任务依赖与不可变运行快照、T-524 状态对象（Fact/Lesson/Workflow/Commitment/履约）、运行装配 run-basis 与统一审计。归属服务层 SQLite；内容底座复用 `user_assets`/`user_asset_versions`（只存引用+checksum，不复制正文；系统技能字节走内容寻址存储）；用户域对象强制 user/project/instance scope，系统域（domain='system'）scope 列为 NULL 物理分域。回滚=DROP 该前缀表集合（仅测试夹具重置），真实恢复=验证备份/定向前向修复，前向修复=重放 initDb（幂等）。
 
 ### 🟢 复盘方法与结果（T-837，2026-12-05 新增，6 张）
 `review_methods`（方法与绑定的运行任务）、`review_method_versions`（冻结的契约，不可变）、`review_results`（一次运行一条，按「方法 + 周期」唯一）、`review_result_tables` / `review_result_entries` / `review_result_texts`（三种输出形态的行）。全部按 user/project/instance scope 归属服务层 SQLite，additive、不回填旧数据；设计见 [review-method-design.md](./review-method-design.md)。
@@ -63,33 +61,32 @@
 
 `backtest_protocols`（策略版本的执行协议：canonical JSON、协议哈希、服务端盖章的 provenance、确认单号；触发器禁止 UPDATE/DELETE，冻结后不可变）、`backtest_runs`（单次运行：运行级请求、判断 bundle 哈希、QSSE 运行号与快照号、状态、缓存的摘要与财务哈希；无 schedule、无 nextRunAt；终态只写一次）、`backtest_judgments`（冻结判断：决策日、as-of、生效期、证据引用、provenance；触发器禁止 UPDATE/DELETE，只追加）。全部按 user/project/instance scope 归属服务层 SQLite，additive、不回填旧数据。按需操盘记录不建新表：作为 `agent_space_facts` 的 `operation_record` 事件存放（同 scope + 幂等键唯一）。回滚=DROP 这三张表（仅测试夹具重置）；前向修复=重放 initDb（幂等，含 `backtest_judgments.decision_date` 补列迁移）。契约见 [backtest-v0.2-design.md](./backtest-v0.2-design.md)。
 
-### 🔴 迁移至工作空间(10 张)
+### 🔴 用户投资数据(旧表已退出 schema,10 项)
 
-这些表承载**用户的投资判断、风格规则、方法、复盘产物、记忆事件**,在工作空间内有 yaml/jsonl 对应物。迁移后,SQLite 写入冻结,新数据只写工作空间。
+这些数据承载**用户的投资判断、风格规则、方法、复盘产物、记忆事件**。判断与配置归工作空间(或工作空间对应的 Mastra 投影),服务侧只保留运行必需的投影与 ledger;原 SQLite 表不再建表。
 
-> **Mastra 运行时补充(2026-09-07, T-415 恢复演练确认)**: Mastra 生产模式下,`portfolio`/`watchlist`/`stock_plans`/`trade_actions` 的服务侧权威投影是 `mastra_portfolio_states`(每用户实例一行,`portfolio_json` 保留完整导入载荷,`source_path=service-owned://portfolio`,乐观锁 `source_revision`;实现见 `src/lib/mastra-portfolio-backend.ts`)。工作空间 `config/portfolio.yaml` 是迁移导入源;上表冻结旧表在生产为空属正常。灾备恢复验收时,持仓按「工作区 YAML + `mastra_portfolio_states` 行」双恢复核验。
+> **Mastra 运行时补充（2026-09-07, T-415 恢复演练确认）**: Mastra 生产模式下,持仓/自选/预案的服务侧权威投影是 `mastra_portfolio_states`(每用户实例一行,`portfolio_json` 保留完整载荷,含 `stock_plans`;`source_path=service-owned://portfolio`,乐观锁 `source_revision`;实现见 `src/lib/mastra-portfolio-backend.ts`)。日计划、方法变更候选、复盘观点与交易确认事件的权威存储是 append-only ledger `mastra_review_memory_records`。下面的旧表已不在 `src/db/schema.ts` 中,运行时不建也不读写;历史库文件里的残留行只作考古。灾备恢复验收时,持仓按「工作区 YAML + `mastra_portfolio_states` 行」双恢复核验。
 
-| 表 | 工作空间对应物 | 备注 |
+| 数据 | 现行权威存储 | 备注 |
 |---|---|---|
-| `portfolio` | `config/portfolio.yaml`(holdings) | 持仓 |
-| `watchlist` | `config/portfolio.yaml`(watchlist) | 自选 |
-| `stock_plans` | `config/portfolio.yaml` 或新 `config/plans.yaml` | 交易预案 |
-| `daily_plans` | `plans/daily/<date>.yaml` | 日复盘/预案状态(upsert by plan_date) |
-| `investment_profiles` | `config/strategy.yaml`(profile + allocation + position_roles + rules) | 投资风格画像(workspace 模式下舍弃 customStyle / notificationPolicy / decisionPolicy) |
-| `methodology_profiles` | `knowledge/methods/{fundamental,technical,macro,risk}.md` | 方法沉淀(workspace 模式下舍弃 sourcePolicy) |
-| `method_change_candidates` | `memory/method_changes.jsonl` | 方法修订候选 |
-| `strategy_versions` | service-owned SQLite | 已采用策略不可变快照与用户确认回滚指针 |
-| `review_viewpoints` | `memory/review_viewpoints.jsonl` | 观点记录(read-modify-write,按 sourceDate 整组替换) |
-| `trade_actions` | `memory/behavior_events.jsonl`(event_type=action_confirmed) | 交易动作日志 |
-| `indicator_results` | `reports/metrics/indicators/*.json` + `memory/source_events.jsonl`(元数据) | 指标计算结果 |
+| 持仓 portfolio | `mastra_portfolio_states` + `config/portfolio.yaml`(holdings) | 持仓 |
+| 自选 watchlist | `mastra_portfolio_states` + `config/portfolio.yaml`(watchlist) | 自选 |
+| 交易预案 stock_plans | `mastra_portfolio_states`(`portfolio_json` 的 stock_plans) + `config/portfolio.yaml` | 交易预案 |
+| 日计划 daily_plans | `mastra_review_memory_records`(日计划记录) | 日复盘/预案状态,按 plan_date 唯一 |
+| 投资风格画像 investment_profiles | 无 | 画像已移除;风格与规则由 `config/strategy.yaml` 和用户策略承载 |
+| 方法沉淀 methodology_profiles | 用户方法资产(Agent Space 方法/技能)与 `knowledge/methods/*.md` | 不再有服务侧 profile 表 |
+| 方法修订候选 method_change_candidates | `mastra_review_memory_records` | 方法修订候选 |
+| 复盘观点 review_viewpoints | `mastra_review_memory_records` | 观点记录(read-modify-write,按 sourceDate 整组替换) |
+| 交易动作 trade_actions | `mastra_review_memory_records`(`service_event` 记录,event_type=action_confirmed) | 交易确认事件流 |
+| `indicator_results` | SQLite | 指标计算结果,留在服务层 |
 
-### ⚪ 丢弃(2 张)
+### ⚪ 丢弃(1 张)
 
 | 表 | 丢弃理由 |
 |---|---|
 | `chat_history` | 历史会话状态;微信侧的会话记忆已切到 `memory/behavior_events.jsonl`(event_type=wechat_conversation_turn) |
 
-> `chat_history` 当前仅作为旧式对话记忆回退表保留;新用户可见对话历史以 `conversation_sessions` / `conversation_messages` 为 canonical conversation log。90 天后由 `scripts/drop-migrated-tables.mjs` 统一清理。
+> `chat_history` 当前仅作为旧式对话记忆回退表保留;新用户可见对话历史以 `conversation_sessions` / `conversation_messages` 为 canonical conversation log。
 
 ## 归属判断标准
 
@@ -102,8 +99,8 @@
 
 边界 case:
 - `alert_rules` / `alert_events` / `alert_signal_states`(WP4.10 决策:全部保留 SQLite):`alert_rules` 中 stage2 watch_rules 是当前规则巡检机器源。调度器高频读 / 大流量写入 / 跨进程协同 / cooldown 去重查询需要 SQL 索引,迁移收益不抵风险。历史讨论详见 `docs/archive/ideal-refactor-plan.md` WP4.10。原 `alerts` 表已于 2026-07-16 DROP,详见 `drop_legacy_alerts_table_v1` 迁移记录。
-- `indicator_results`:既包含用户视角的指标计算结果,也复用 `indicator_definitions` 平台元数据。归到迁移,但平台元数据(定义)留在服务层。
-- `daily_plans`:落 `plans/daily/<date>.yaml`(每 date 一份 yaml,upsert by plan_date)。语义是状态(非事件流),用 yaml 不用 jsonl。
+- `indicator_results`:包含用户视角的指标计算结果,留在服务层 SQLite。
+- 日计划:语义是状态(非事件流),按日期唯一,现行存储为 `mastra_review_memory_records` 中的日计划记录。
 
 ## 迁移顺序(供工作包 3 / 4 / 5 参考)
 
@@ -137,18 +134,15 @@ SQLite 写入冻结,新增 yaml/jsonl 双写,旧表保留只读。
 - ~~`alerts` 表仍作为 legacy UI/API 兼容表存在~~ (已于 2026-07-16 DROP,见 `drop_legacy_alerts_table_v1` 迁移;原 legacy UI/API 适配器随 Dashboard 退役一并删除)
 
 已完成(2026-06-21):
-- ✅ `chat_history` 写入路径切到 `memory/behavior_events.jsonl`(event_type=wechat_conversation_turn);SQLite 表保留只读回退,由 `WORKSPACE_BACKEND` 切换
+- ✅ `chat_history` 写入路径切到 `memory/behavior_events.jsonl`(event_type=wechat_conversation_turn);SQLite 表保留只读回退
 
 已完成(2026-06-21):
-- ✅ `plan-conditions.setPlanWatchConditions` 切到 `planBackend.upsert`(`stock_plans` 不再直写;alertRules 写入保留,因为系统层未切)。`linkedAlertRuleIds` 统一为 `string[]`,与 PlanRow 接口对齐
-
-已完成(2026-06-21):
-- ✅ `investment_profiles` / `methodology_profiles` 读写 → `config/strategy.yaml` + `knowledge/methods/*.md`(当时由 `profile-context.ts` / `conversation-tasks.ts:applyInvestmentProfileTask` / `sandbox.ts:/api/sandbox/profiles*` 切到 WorkspaceStore,通过 `WORKSPACE_BACKEND` 切换)
+- ✅ `investment_profiles` / `methodology_profiles` 读写 → `config/strategy.yaml` + `knowledge/methods/*.md`(当时由 `profile-context.ts` / `conversation-tasks.ts:applyInvestmentProfileTask` 切到 WorkspaceStore)
   - 字段舍弃:`customStyle`、`notificationPolicy`、`decisionPolicy`、`sourcePolicy`(运行时无消费,语义已被 yaml 其他字段覆盖)
-  - 2026-06-22 后续清理(方向 B 重构):`src/lib/profile-context.ts` 已删除,prompt 注入路径不再走"代码预拉数据塞 prompt"。2026-07-15 后 workspace Agent 只通过具名 MCP 工具读取或写入服务事实；HTTP sandbox 路由保留为非 Agent 兼容适配器。
+  - 2026-06-22 后续清理(方向 B 重构):`src/lib/profile-context.ts` 已删除,prompt 注入路径不再走"代码预拉数据塞 prompt"。2026-07-15 后 workspace Agent 只通过具名 MCP 工具读取或写入服务事实；这些数据不再有 HTTP 兼容路由。
   - 2026-06-23 范围收缩 WP A3:`src/lib/conversation-tasks.ts` 整文件删除,所有 Draft 中间层下线,`conversation_tasks` 表保留作考古。
 
-切换方式:当前默认使用 workspace backend；只有显式设置 `WORKSPACE_BACKEND=sqlite` 时才切到 SQLite 兼容后端。
+切换方式:Mastra 投影是唯一运行时后端(`src/lib/data-backend.ts`),`WORKSPACE_BACKEND` 环境变量不影响运行时行为。
 
 ### 第三波(工作包 5,高风险)⏳ 未启动
 
@@ -161,12 +155,9 @@ SQLite 写入冻结,新增 yaml/jsonl 双写,旧表保留只读。
 
 ## 旧表的处置策略
 
-迁移完成后,**不立即 DROP**:
-
-1. 新代码不再写入旧表(冻结)。
-2. 旧表保留 90 天作为只读回退。
-3. 90 天后由 `scripts/drop-migrated-tables.mjs`(待写)统一清理。
-4. `chat_history` 在工作包 4 完成后即可清空(不需要保留)。旧形态的 `agent_traces` 会改名为 `agent_traces_legacy_runtime_v1` 保留，新的 `agent_traces` 是运行时审计表。
+1. 已迁移的旧表不再有 Drizzle 定义与建表语句,代码也不再读写。
+2. 历史库文件里的残留行只作考古,没有自动清理任务;需要清理时按 `db-migration` 规范单独执行。
+3. `chat_history` 表仍保留,仅作旧式对话记忆回退。旧形态的 `agent_traces` 会改名为 `agent_traces_legacy_runtime_v1` 保留，新的 `agent_traces` 是运行时审计表。
 
 ## 主用户数据不迁移(2026-06-21 决策)
 

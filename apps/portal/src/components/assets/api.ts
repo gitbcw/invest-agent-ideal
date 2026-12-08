@@ -26,21 +26,15 @@ export async function listAssets(query: { status?: string; search?: string; form
   if (query.folderId !== undefined) params.set("folderId", query.folderId || "");
   return await request<UserAssetListResult>(`/api/assets?${params}`);
 }
-export async function listFolders(): Promise<UserAssetFolder[]> { return (await request<{ items: UserAssetFolder[] }>("/api/assets/folders")).items; }
 export function createFolder(name: string, parentFolderId?: string | null): Promise<UserAssetFolder> { return request<UserAssetFolder>("/api/assets/folders", { ...json({ name, parentFolderId }), method: "POST" }); }
 export function renameFolder(folderId: string, name: string): Promise<UserAssetFolder> { return request<UserAssetFolder>(`/api/assets/folders/${encodeURIComponent(folderId)}`, { ...json({ name }), method: "PATCH" }); }
 export function deleteFolder(folderId: string): Promise<{ folderId: string }> { return request<{ folderId: string }>(`/api/assets/folders/${encodeURIComponent(folderId)}`, { method: "DELETE" }); }
 export function moveAsset(assetId: string, folderId: string | null): Promise<UserAsset> { return request<UserAsset>(`/api/assets/${encodeURIComponent(assetId)}/folder`, { ...json({ folderId }), method: "PATCH" }); }
-export function getAsset(assetId: string): Promise<UserAsset> { return request<UserAsset>(`/api/assets/${encodeURIComponent(assetId)}`); }
 export async function listAssetVersions(assetId: string): Promise<UserAssetVersion[]> { return (await request<UserAssetVersionsResult>(`/api/assets/${encodeURIComponent(assetId)}/versions`)).items; }
 export function getAssetVersion(assetId: string, versionId: string): Promise<UserAssetVersionPayload> { return request<UserAssetVersionPayload>(`/api/assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}`); }
 export function listAssetReferences(assetId: string): Promise<UserAssetReferencesResult> { return request<UserAssetReferencesResult>(`/api/assets/${encodeURIComponent(assetId)}/references`); }
-export function renameAsset(assetId: string, name: string): Promise<UserAsset> { return request<UserAsset>(`/api/assets/${encodeURIComponent(assetId)}`, { ...json({ name }), method: "PATCH" }); }
 export function archiveAsset(assetId: string): Promise<UserAsset> { return request<UserAsset>(`/api/assets/${encodeURIComponent(assetId)}/archive`, json({})); }
 export function deleteAsset(assetId: string): Promise<{ assetId: string; deletedVersions: number }> { return request<{ assetId: string; deletedVersions: number }>(`/api/assets/${encodeURIComponent(assetId)}`, { method: "DELETE" }); }
-export function restoreAssetVersion(assetId: string, versionId: string, expectedVersionId: string): Promise<UserAsset> {
-  return request<UserAsset>(`/api/assets/${encodeURIComponent(assetId)}/restore-version`, json({ versionId, expectedVersionId, idempotencyKey: `portal:restore:${assetId}:${versionId}:${expectedVersionId}` }));
-}
 export function uploadAsset(input: { name?: string; fileName: string; mimeType?: string; folderId?: string | null; base64: string; idempotencyKey: string }): Promise<UserAsset> {
   return request<UserAsset>("/api/assets", json(input));
 }
@@ -58,10 +52,6 @@ export function downloadAsset(version: UserAssetVersionPayload): void {
   anchor.download = version.fileName;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-export function assetDataUrl(version: UserAssetVersionPayload): string {
-  return `data:${version.mimeType};base64,${version.base64}`;
 }
 
 export function fileToAsset(file: File): Promise<{ fileName: string; mimeType?: string; base64: string }> {

@@ -83,11 +83,6 @@ export const CONFIRMATION_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     planType: { type: "string", required: false, label: "预案类型（可选）" },
     strategyKey: { type: "string", required: false, label: "策略键（可选）" },
   },
-  "plans.watch_conditions": {
-    stockCode: { type: "string", required: true, nonEmpty: true, pattern: STOCK_CODE_PATTERN, aliases: ["code"], label: STOCK_CODE_LABEL },
-    stockName: { type: "string", required: false, aliases: ["name"], label: "股票名称（可选）" },
-    conditions: { type: "array", required: true, label: "观察条件数组" },
-  },
   "watch_rules.create": {
     stockCode: { type: "string", required: true, nonEmpty: true, pattern: STOCK_CODE_PATTERN, label: STOCK_CODE_LABEL },
     stockName: { type: "string", required: false, label: "股票名称（可选，缺省用代码）" },

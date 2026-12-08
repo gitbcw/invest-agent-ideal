@@ -23,29 +23,6 @@ export interface ToolSpec {
     openWorldHint?: boolean;
   };
 }
-const onboardingStyleProfileSchema = z.object({
-  style: z.string().optional().describe("Canonical investment style label."),
-  name: z.string().optional().describe("Natural-language strategy name; accepted as the style label."),
-  notes: z.string().optional().describe("Canonical strategy summary and important details."),
-  summary: z.string().optional().describe("Natural-language strategy summary; accepted as notes."),
-  strategySummary: z.string().optional().describe("Detailed strategy summary; accepted as notes."),
-  selectedStylePack: z.string().nullable().optional(),
-  customStyleEnabled: z.boolean().optional(),
-  investmentHorizon: z.string().optional(),
-  holdingHorizon: z.string().optional().describe("Alias of investmentHorizon."),
-  riskPreference: z.string().optional(),
-  buyRules: z.array(z.unknown()).optional(),
-  entryRules: z.array(z.unknown()).optional().describe("Alias of buyRules."),
-  sellRules: z.array(z.unknown()).optional(),
-  exitRules: z.array(z.unknown()).optional().describe("Alias of sellRules."),
-  riskRules: z.array(z.unknown()).optional(),
-  corePrinciple: z.string().optional(),
-  riskNotes: z.string().optional(),
-  basePositionPercent: z.number().optional(),
-  positionStepPercent: z.number().optional(),
-  executionPrice: z.string().optional(),
-}).catchall(z.unknown()).describe("Style profile. Provide at least a style/name or notes/summary/strategySummary so the confirmed strategy can be persisted.");
-
 const automationScheduleSchema = z.object({
   frequency: z.enum(["daily", "trading_days", "weekdays", "weekly", "monthly"]),
   time: z.string().regex(/^\d{2}:\d{2}$/),
@@ -323,7 +300,7 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
   {
     id: "confirmations.request",
     description: "Safe pre-write step: call this in the same turn when the user asks to change durable state. It only registers an exact draft and returns a confirmationId; it does not perform the durable write. Register the draft BEFORE asking the user to confirm: a confirmation message that predates this registration is rejected by the write tool. After this call, show the draft and wait for a later explicit user confirmation before calling the matching write tool. If the user's latest message is already an explicit confirmation and a matching draft was registered earlier, this returns reused=true with an instruction: call the write tool immediately (confirmationId only) — do NOT register again or ask the user to confirm again.",
-    inputSchema: { operation: z.enum(["portfolio.apply_changes", "onboarding.confirm_portfolio", "onboarding.confirm_step", "watchlist.add", "watchlist.add_many", "plans.set", "plans.watch_conditions", "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create", "watch_rules.update", "watch_rules.delete", "assets.delete", "automation.delete", "conversation.delete", "skill.set_enabled", "skill.uninstall"]),
+    inputSchema: { operation: z.enum(["portfolio.apply_changes", "onboarding.confirm_portfolio", "watchlist.add", "watchlist.add_many", "plans.set", "method_changes.propose", "method_changes.apply", "preferences.apply", "watch_rules.create", "watch_rules.update", "watch_rules.delete", "assets.delete", "automation.delete", "conversation.delete", "skill.set_enabled", "skill.uninstall"]),
       payload: z.record(z.string(), z.unknown()),
       summary: z.string().optional(), },
     annotations: { readOnlyHint: false, destructiveHint: false },
@@ -389,16 +366,6 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
       linkedAlertRuleIds: z.array(z.union([z.string(), z.number()])).optional(),
       planType: z.string().optional(),
       strategyKey: z.string().nullable().optional(), },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "plans.watch_conditions",
-    description: "After explicit user confirmation, update structured watch conditions for an existing stock plan.",
-    inputSchema: { confirmedByUser: z.literal(true),
-      confirmationId: z.string(),
-      stockCode: z.string().optional(),
-      stockName: z.string().optional(),
-      conditions: z.array(z.record(z.string(), z.unknown())).optional(), },
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
   {
@@ -611,57 +578,6 @@ export const ALL_SERVICE_TOOL_SPECS: readonly ToolSpec[] = [
       step: z.enum(["portfolio", "style", "review_schedule", "market_watch_schedule", "notification", "watch_rules"]),
       revision: z.number().int().positive(), },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-
-  // ── 仅外部 MCP 通道暴露的工具（Mastra 面未纳入）──
-  {
-    id: "onboarding.confirm_step",
-    description: "After an explicit user confirmation in the latest user message, write the confirmed onboarding configuration and advance exactly one step. A plain Chinese confirmation such as 确认、可以、好 is valid after a displayed draft. Never call this for welcome; the first confirmed portfolio completes that transition.",
-    inputSchema: { confirmedByUser: z.literal(true),
-      confirmationId: z.string(),
-      step: z.enum(["welcome", "portfolio", "style", "review_schedule", "market_watch_schedule", "notification", "watch_rules"]),
-      summary: z.string().optional(),
-      notes: z.string().optional(),
-      reviewSchedule: z.record(z.string(), z.unknown()).optional(),
-      marketWatchSchedule: z.record(z.string(), z.unknown()).optional(),
-      notificationPreference: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
-      styleProfile: onboardingStyleProfileSchema.optional(), },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "onboarding.complete_watch_setup",
-    description: "Finish the final onboarding watch-setup step without asking for another confirmation. Use branch=skip only when the latest user message explicitly skips rules. Use branch=configured with ruleIds returned by confirmed watch_rules.create calls in this conversation after all requested rules were verified.",
-    inputSchema: { branch: z.enum(["skip", "configured"]),
-      ruleIds: z.array(z.number().int().positive()).optional(),
-      summary: z.string().optional(), },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "onboarding.draft.accept_step",
-    description: "After explicit user confirmation, mark that exact onboarding draft revision as accepted. This only updates the service-owned draft and never writes workspace files.",
-    inputSchema: { confirmedByUser: z.literal(true),
-      confirmationId: z.string(),
-      draftId: z.string(),
-      step: z.enum(["portfolio", "style", "review_schedule", "market_watch_schedule", "notification", "watch_rules"]),
-      revision: z.number().int().positive(), },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "onboarding.draft.skip_watch_rules",
-    description: "When the current final onboarding step is optional explicit rules and the latest user message clearly declines rules, mark that skip as accepted. Then enqueue the frozen commit immediately; never ask for a completion-only confirmation.",
-    inputSchema: { draftId: z.string() },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "onboarding.draft.enqueue_commit",
-    description: "After every onboarding draft section is accepted, freeze the draft and queue one background commit. Reply that configuration is being completed; do not request a content-free final confirmation.",
-    inputSchema: { draftId: z.string() },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    id: "onboarding.draft.commit_status",
-    description: "Read whether a frozen onboarding draft is queued, applying, completed, or retrying after a failed commit.",
-    inputSchema: {  },
   },
   {
     id: "skill.list",

@@ -43,7 +43,7 @@ runtime/    中性应用层：agent 入口、prompt 构建、scheduled-tasks、t
 mastra/     内核层：agent-factory、model-gateway、run-turn、tools registry、workspace-registry
 mcp/        工具注册层：service-tools-core(44) + scope 分类 + 外部 MCP 装配
 services/   业务逻辑（58 文件）
-lib/        数据后端：ACTIVE_BACKEND 三态切换 + mastra 投影 + workspace 兼容
+lib/        数据后端：mastra 投影为唯一运行时后端（data-backend.ts）
 db/         schema + drizzle
 ```
 
@@ -63,7 +63,7 @@ db/         schema + drizzle
 | mastra 投影 3 表 | `mastra_portfolio_states`、`mastra_project_profiles`（含 `tradingStrategies` 兄弟键）、`mastra_runtime_preferences` | 空默认+惰性建行语义（与 workspace 等价）；revision 乐观锁 |
 | ledger | `mastra_review_memory_records`：日计划/周期复盘/方法变更/观点/service 事件 | append-only；行为统计已接入 |
 | 受控文件根 | `data/mastra-projects/<sha256>`：资产版本字节/附件/staging | registry 主导，禁止回退 legacy 根 |
-| legacy 双轨 | `WORKSPACE_BACKEND=workspace` 全套（回滚后端）；`chat_history`、`methodology_profiles` 为 mastra 模式活表 | 功能等价、命名未收敛（T3 定稿不改名）；**回滚后端拆除时机定稿（D21）：保留至真实数据迁移验证 + H1 验收通过，随后独立清理提交并以 convergence scan 防回潮**（与长工作包 WP5→WP6 顺序一致） |
+| legacy 残留 | 无后端切换分支：`WORKSPACE_BACKEND` 不影响运行时，回滚后端与 `methodology_profiles` 表已拆除；`chat_history` 表保留 | 仅剩命名未收敛（T3 定稿不改名） |
 
 ## 5. 能力面：service tools 终表（44 个）✅ 已核对（2026-08-14 议程 2，D18）
 
@@ -79,7 +79,7 @@ db/         schema + drizzle
 
 | 归属 | 工具 | 判据 |
 | --- | --- | --- |
-| 服务核心·事务/确认（15） | portfolio.apply_changes、watchlist.add、plans.set、plans.watch_conditions、method_changes.propose/apply、preferences.apply、watch_rules.create、confirmations.request、onboarding.confirm_portfolio、onboarding.draft.get/upsert_step/request_confirmation、artifacts.publish、reviews.save | 类①；D14 A 批 + C5（reviews.save 为任务完成契约本体） |
+| 服务核心·事务/确认（14） | portfolio.apply_changes、watchlist.add、plans.set、method_changes.propose/apply、preferences.apply、watch_rules.create、confirmations.request、onboarding.confirm_portfolio、onboarding.draft.get/upsert_step/request_confirmation、artifacts.publish、reviews.save | 类①；D14 A 批 + C5（reviews.save 为任务完成契约本体） |
 | 服务核心·调度绑定（6） | automation.create/get/list/update/activate/pause | 类①；任务系统是调度权威 |
 | 服务核心·数据读取（7） | portfolio.read、watchlist.read、plans.read、conversation.history、confirmations.pending、assets.list、assets.version.read | 类②；资产索引为 service-owned 数据，行情事实本身已由外部 market-data-tool MCP 承接。market_watch.snapshot 原属此组，2026-08-28 摘除（快照表冻结在 2026-07-31，详见 service-tools-mcp.md） |
 | 服务核心·资产写侧（6） | assets.version.commit、assets.conversation.save、assets.attachment.save、assets.rename、assets.archive、assets.delete | 类①；资产生命周期 + 审计 |
@@ -173,7 +173,6 @@ db/         schema + drizzle
 | `src/runtime/mobile-prompt.ts` | 4 | 主 prompt 组装：`OUTPUT_VOLUME_POLICY`（结果数量与表格规则）、内部执行上下文、复盘上下文压缩 | 每个回合 | 与 `spreadsheet-output-policy.ts` 共享策略串 |
 | `src/scheduler/alert-check.ts` | 3 | 规则触发推送文案与优先级措辞 | 规则巡检命中 | 随规则巡检重设计（D3）一并审 |
 | `src/services/indicators.ts` | 3 | 指标解释/数据质量措辞 | 指标问答 | |
-| `src/handlers/signal-config.ts` | 2 | 信号配置说明 | 信号配置 | |
 | `src/server.ts` | 1 | （待核对具体内容） | | |
 | `src/mastra/tools/registry.ts` | 44 条长描述 | **工具描述即行为补丁**：agent 如何选择/组合工具由这些描述引导 | 每个回合 | 随 §5 能力面盘点一起审 |
 | `src/mastra/agent-factory.ts` | 1 | 默认 instructions 兜底（"You are an investment decision assistant."） | 兜底 | 正常路径不生效 |
@@ -196,7 +195,7 @@ db/         schema + drizzle
 | D10 | 按"通用能力 + 个性化配置"落地第一增量（2026-08-14 已实施）：任务类型注册表 + schedule 扩展（monthly/windows）+ 任务表 task_type 列 + 预设注册表与 applyPreset（低打扰复盘型首个预设；任务 paused 创建 + compat 偏好双写保现网行为）。测试 `mastra-preset-apply.test.ts`；mastra 套件 77/77 |
 | D11 | P2 复盘任务化接线（2026-08-14 已实施）：runner 按任务 taskType 授权（reviews.save 可用）；偏好驱动复盘在活跃 typed 任务存在时让位（防双发）；applyPreset 直接激活复盘任务（盯盘 P3）。mastra 77/77、调度/automation 回归 43/43 |
 | D12 | P3 盯盘任务化接线（2026-08-14 已实施）：盯盘任务 wechat_on_condition 条件投递（NO_PUSH 语义）+ 激活；shouldRunMarketWatchTask 防双发。四类预设任务全部 active、任务驱动。mastra 77/77、调度契约 12/12 |
-| D13 | P4a 偏好迁移脚本（2026-08-14 已实施）：`scripts/mastra-preferences-to-tasks-migration.mjs` 幂等迁移既有偏好为 typed 任务（保留用户实际时间，--dry-run 支持）；P4b（废除散读点与 schedulerActivation）待全量迁移验证后执行。mastra 套件 78/78 |
+| D13 | P4a 偏好迁移脚本（2026-08-14 已实施）：`scripts/mastra-preferences-to-tasks-migration.mjs` 幂等迁移既有偏好为 typed 任务（保留用户实际时间，--dry-run 支持）；P4b（废除散读点与 schedulerActivation）待全量迁移验证后执行。mastra 套件 78/78（该迁移脚本已随业务瘦身删除） |
 | D17 | O4 解散（2026-08-14 用户裁决）：截图识别/对话式策略=模型原生能力+普通对话，不专门建设；向导②粘贴文本确定性解析入草案。O1-O4 全部收口，进入用户体验检查时点 |
 | D16 | O3 工具面收缩（2026-08-14 已实施）：按 D14 移除 6 个 onboarding 步骤类工具及 confirm-step 路由；确认契约测试改用存活写工具承载；applyPreset 补 activation 语义（P4b 前）。工具面 44；npm test 454/454 |
 | D15 | O1+O2 新 onboarding 落地（2026-08-14 已实施并隔离候选端到端验证）：默认节奏幂等契约 + runtime/Portal 完成端点 + /onboarding 三步向导（③策略包真实生效）+ 微信轻指引门；首批策略包 2 个（趋势跟踪/价值回归）。mastra 套件 80/80 |
@@ -207,7 +206,7 @@ db/         schema + drizzle
 | D21 | 数据层收敛定稿（2026-08-14 议程 6 核对，agent 按最优判断落地）：T1 backend 接口化收拢（28 文件实测，portfolio/watchlist/plans 已示范，验收 = ACTIVE_BACKEND 仅存 lib/）；T2 投影维持单行 + 兄弟键显性契约；T3 表命名不改（迁移成本 > 一致性收益）；T4 已随 D16 消解；T5 挂工程项。**workspace 回滚后端拆除时机：保留至真实数据迁移验证 + H1 验收通过后独立清理（convergence scan 防回潮）**；G23 修为 run-turn 事件捕获、G22/G23 均 H1 前工程项。逐层核对议程 1-8 全部走完，转工程项执行期 |
 | D22 | 工程执行轮记录（2026-08-14）：E1/E3/E5/E6 已实施并各有 commit+测试证据（npm test 460/460）。**E2 全量收隆重定界为 H1 后独立提交系列**——两个 mastra 根解析器（resolveRegisteredMastraProjectRoot 返回 undefined vs resolveProjectStorageRoot 抛错）失败语义不同、各站点 workspace 回退细节各异，H1 前硬推属拿回归风险换可读性；本轮仅随 E3 落地 alert-check 增量。D20 清单执行修正：/investment-state 为 admin 持仓总览（非画像消费）保留；投影键剔除保守跳过与 StrategyYaml 同名的 allocation/notes/markets（来源不可区分，防数据丢失）。G22 落地形态为"工具结果+prompt 双重交付指引"，消息内资产卡片受 artifact 路径白名单限制留 E9 |
 | D23 | **交互复用边界**（2026-08-15 用户裁决，G22 四轮收敛的产物）：重构主战场是 runtime；Portal 交互层是已实现资产**直接复用不重设计**。新 runtime 能力必须优先映射到既有交互契约（artifact 卡片/文件面板/自动化工作区/资产库）；本质需要新交互面才新增 UI 且须显式立项（先例 D15 onboarding）。G22 前两轮在门户端自创链接交付属越界（已撤销、门户恢复与正式仓字节对齐，仅剩 onboarding 增量）；校验手段 `diff -rq` 正式仓 src vs apps/portal/src。**补充（同日）**：架构驱动的交互演进是预期例外——为承接新 runtime 能力（按回合模型选择等）会有受控交互改变，首个在途实例为模型选择器（正式仓 WIP `local/ea43db2`/`4dd6d0d`，model 经 conversation.chat 透传；runtime model-gateway 已就绪），此类改变走"立项→合正式仓→导入候选"路径。落稿 [adr-mastra-runtime-portal-monorepo.md](./adr-mastra-runtime-portal-monorepo.md) 交互复用边界节 |
-| D28 | **E8 执行记录**（2026-08-15）：workspace 回滚后端按 D21 时机拆除（迁移验证 + H1 双门满足后）——mastra 投影为唯一运行时后端；WORKSPACE_BACKEND env 不再影响运行时；workspace/sqlite 后端实现文件保留为迁移只读工具白名单；G17 语义随之终局（配置快照类 artifact 发布点全部清零）；测试迁移含 4 处 workspace 专属行为测试按语义改写（preferences 变更日志注入/工件强制发布两场景、legacy 编排 flag、文件浏览根迁移）。至此 E1-E10 工程队列全数收口，仅余 R1 发布决策（用户 gate） |
+| D28 | **E8 执行记录**（2026-08-15）：workspace 回滚后端按 D21 时机拆除（迁移验证 + H1 双门满足后）——mastra 投影为唯一运行时后端；WORKSPACE_BACKEND env 不再影响运行时；workspace/sqlite 后端实现文件当时保留为迁移只读工具白名单（现已删除）；G17 语义随之终局（配置快照类 artifact 发布点全部清零）；测试迁移含 4 处 workspace 专属行为测试按语义改写（preferences 变更日志注入/工件强制发布两场景、legacy 编排 flag、文件浏览根迁移）。至此 E1-E10 工程队列全数收口，仅余 R1 发布决策（用户 gate） |
 | D27 | **E4/P4b 执行记录**（2026-08-15）：偏好散读点与 schedulerActivation 按设计稿 §4.3 全量废除——调度权威唯一化为 typed 任务（存在=启用、pause=停用）；盯盘推送模式改读任务 delivery（wechat_on_condition→NO_PUSH）；偏好中调度字段只读留档；复盘同 tick 抑制（规则巡检 vs 简报）随跨流协调消失而移除，规则命中即推。规则巡检保留 watch 配置读取（D19 划界内，非调度语义） |
 | D26 | **E9 v2 与模型选择器位置**（2026-08-15 用户反馈裁决）：① 规则巡检不放自动化任务列表（"太隐晦"）——**新增专属小页面** `/patrol` 专门管巡检，后续再评估归属；② 模型选择器放在**在线状态位置**（chat 顶栏左侧），不放输入框 |
 | D25 | **模型选择器落地路径**（2026-08-15 用户裁决）：D23 的"立项→合正式仓→导入候选"路径对本项**例外**——模型选择器依赖候选 runtime 的按回合模型能力，正式仓主线没有也不需要；**直接在候选分支实现**（参照正式仓 WIP `local/ea43db2`/`4dd6d0d` 的交互与协议形态），正式仓保持不动。D23 边界校验的预期差异清单相应扩为：onboarding + 模型选择器。同日授权：巡检可见性（E9）自主设计落地、队列自主推进、硬缺口再上浮 |

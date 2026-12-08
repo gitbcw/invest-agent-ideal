@@ -2,19 +2,10 @@
  * 数据后端抽象层。
  *
  * Mastra 投影是唯一运行时后端：portfolio / watchlist / plan 均绑定 mastra 实现，
- * WORKSPACE_BACKEND 环境变量不影响运行时行为。ACTIVE_BACKEND 是固定为 "mastra" 的常量，
- * 仍有调用点在比较它；BackendKind 只有这一个取值。
+ * WORKSPACE_BACKEND 环境变量不影响运行时行为。
  */
 
 import { mastraPlanBackend, mastraPortfolioBackend, mastraWatchlistBackend } from "./mastra-portfolio-backend.js";
-
-export type BackendKind = "mastra";
-
-export const ACTIVE_BACKEND: BackendKind = "mastra";
-
-export function isWorkspaceBackend(): boolean {
-  return false;
-}
 
 // ============ Portfolio ============
 

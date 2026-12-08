@@ -1,7 +1,6 @@
 import { WebSocket } from "ws";
 import { nanoid } from "nanoid";
 import { createHash } from "node:crypto";
-import ExcelJS from "exceljs";
 
 import { getConfig, getMockScenario } from "@/lib/config";
 import {
@@ -30,7 +29,6 @@ import {
 import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fixtures";
 import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
-import { buildMockReviewTables, mockReviewRow, mockReviewRows } from "./review-fixtures";
 import { mockReviewStore } from "./review-methods";
 import { MOCK_REVIEW_PRESETS } from "./review-presets";
 import {
@@ -212,8 +210,7 @@ export class MockConnector {
         "asset.upload",
         "asset.conversation.save",
         "asset.rename",
-        "asset.archive",
-        "asset.convert_to_xlsx"
+        "asset.archive"
       ],
       mode: "mock"
     };
@@ -269,9 +266,6 @@ export class MockConnector {
       case PORTAL_TYPES.ASSET_VERSIONS_LIST:
         this.handleAssetVersions(env);
         break;
-      case PORTAL_TYPES.ASSET_CONVERT_TO_XLSX:
-        void this.handleAssetConvertToXlsx(env);
-        break;
       case PORTAL_TYPES.ASSET_UPLOAD:
         this.handleAssetUpload(env);
         break;
@@ -287,22 +281,6 @@ export class MockConnector {
         // pending until shutdown.
         this.sendResponse(PORTAL_TYPES.ARTIFACT_EVENT, env.requestId, {});
         break;
-      case PORTAL_TYPES.REVIEW_TABLES_LIST:
-        this.sendResponse(env.type, env.requestId, { tables: buildMockReviewTables() });
-        break;
-      case PORTAL_TYPES.REVIEW_TABLE_GET:
-        this.sendResponse(env.type, env.requestId, mockReviewRows(env.payload as { from?: string; to?: string }));
-        break;
-      case PORTAL_TYPES.REVIEW_ROW_GET: {
-        const payload = env.payload as { date: string; name: string };
-        const detail = mockReviewRow(payload.date, payload.name);
-        if (!detail) {
-          this.sendErrorResponse(env.type, env.requestId, { code: "REVIEW_ROW_NOT_FOUND", message: "没有这一行", retryable: false });
-          break;
-        }
-        this.sendResponse(env.type, env.requestId, detail);
-        break;
-      }
       // 复盘方法与结果（T-837）：只读，数据来自 mockReviewStore。
       case PORTAL_TYPES.REVIEW_METHODS_LIST:
         this.sendResponse(env.type, env.requestId, { methods: mockReviewStore().methods });
@@ -629,29 +607,6 @@ export class MockConnector {
     const entry = this.mockAssets.get(assetId);
     if (!entry) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_NOT_FOUND", message: "mock asset not found", retryable: false });
     this.sendResponse(env.type, env.requestId, { items: [entry.asset.currentVersion] });
-  }
-
-  private async handleAssetConvertToXlsx(env: PortalEnvelope) {
-    const payload = env.payload as { assetId?: string; expectedVersionId?: string; confirmed?: boolean };
-    const entry = this.mockAssets.get(String(payload.assetId || ""));
-    if (!entry) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_NOT_FOUND", message: "mock asset not found", retryable: false });
-    if (payload.confirmed !== true) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_CONFIRMATION_REQUIRED", message: "mock: confirmation required", retryable: false });
-    const current = entry.asset.currentVersion as Record<string, unknown>;
-    if (current.versionId !== payload.expectedVersionId) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_VERSION_CONFLICT", message: "mock: stale version", retryable: false });
-    if (current.format !== "csv") return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_UNSUPPORTED_FORMAT", message: "mock: CSV required", retryable: false });
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet("数据", { views: [{ state: "frozen", ySplit: 1 }] });
-    for (const row of Buffer.from(entry.base64, "base64").toString("utf8").trimEnd().split(/\r?\n/)) sheet.addRow(row.split(","));
-    if (sheet.rowCount && sheet.columnCount) sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rowCount, column: sheet.columnCount } };
-    sheet.getRow(1).font = { bold: true };
-    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
-    const versionId = `mock_version_${nanoid(8)}`;
-    const fileName = String(current.fileName || "file.csv").replace(/\.csv$/i, ".xlsx");
-    entry.base64 = bytes.toString("base64");
-    entry.asset.currentVersionId = versionId;
-    entry.asset.updatedAt = new Date().toISOString();
-    entry.asset.currentVersion = { ...current, versionId, versionNumber: Number(current.versionNumber || 1) + 1, fileName, format: "xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sizeBytes: bytes.length, parentVersionId: current.versionId, createdAt: new Date().toISOString() };
-    this.sendResponse(env.type, env.requestId, entry.asset);
   }
 
   private handleAssetUpload(env: PortalEnvelope) {

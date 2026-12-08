@@ -1,9 +1,4 @@
 {
-  "apps/portal/scripts/concurrent-task-smoke.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "apps/portal/scripts/smoke.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -154,52 +149,12 @@
       "count": 1
     }
   },
-  "scripts/industry-review-caliber-to-agent.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/mastra-backup-snapshot-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "scripts/mastra-cost-archive-reset.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mastra-review-memory-mapping-dry-run.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mastra-review-memory-target-import.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mastra-runtime-preferences-target-import.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mastra-target-cold-start-verify.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mgreplay-ab-version-compare.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mgreplay-backfill-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/mgreplay-caliber-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -212,11 +167,6 @@
   "scripts/review-import-industry.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "scripts/s1-chip-control-replay.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "scripts/schedules-loader-smoke.mjs": {
@@ -257,19 +207,6 @@
       "count": 2
     }
   },
-  "src/handlers/review.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "src/lib/daily-plan-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "src/lib/mastra-portfolio-backend.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -290,7 +227,7 @@
   },
   "src/lib/periodic-review-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 11
+      "count": 10
     }
   },
   "src/lib/platform-auth.ts": {
@@ -324,7 +261,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 15
+      "count": 10
     }
   },
   "src/portal/connector.ts": {
@@ -348,20 +285,12 @@
       "count": 6
     }
   },
-  "src/routes/sandbox.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 13
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 14
-    }
-  },
   "src/runtime/scheduled-tasks.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "src/runtime/screening-preparation.ts": {
@@ -371,12 +300,12 @@
   },
   "src/scheduler/alert-check.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 9
+      "count": 8
     }
   },
   "src/scheduler/index.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     },
     "prefer-const": {
       "count": 1
@@ -423,14 +352,9 @@
       "count": 1
     }
   },
-  "src/services/agent-space/tasks.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/services/automation-runner.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "src/services/automation-tasks.ts": {
@@ -461,7 +385,7 @@
   },
   "src/services/generic-automation-runner.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "src/services/image-normalization.ts": {
@@ -471,25 +395,22 @@
   },
   "src/services/l3a-indicator-runner.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 4
     }
   },
   "src/services/l3b-indicator-runner.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "src/services/onboarding-drafts.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 1
     }
   },
   "src/services/onboarding.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 12
+      "count": 8
     }
   },
   "src/services/presets.ts": {
@@ -499,7 +420,7 @@
   },
   "src/services/project-storage-root.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "src/services/review-import.ts": {
@@ -513,11 +434,6 @@
     }
   },
   "src/services/run-diagnostic.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/services/user-assets.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -538,11 +454,6 @@
   "tests/agent-space-domain.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/agent-space-migration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/automation-delivery-validity.test.ts": {
@@ -629,11 +540,6 @@
       "count": 2
     }
   },
-  "tests/mastra-asset-mapping-dry-run.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "tests/mastra-model-selection.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -647,28 +553,8 @@
       "count": 1
     }
   },
-  "tests/mastra-review-memory-mapping-dry-run.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "tests/mastra-runtime-preferences-target-import.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/mastra-spreadsheet-delivery-guidance.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "tests/mastra-strategy-target-import.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/mastra-target-cold-start-verify.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -690,11 +576,6 @@
   "tests/method-change-apply.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "tests/method-change-backend.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "tests/onboarding-contract.test.ts": {
