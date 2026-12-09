@@ -180,7 +180,7 @@ test("F4: validateWatchRule rejects non-6-digit stock codes", async () => {
     ruleType: "price_cross", targetScope: "manual", params: { operator: ">=", value: 100 },
   });
   assert.equal(bad.ok, false);
-  assert.ok(bad.errors.some((e) => e.includes("6 位数字")), `should reject sh-prefixed code: ${bad.errors}`);
+  assert.ok(bad.errors.some((e) => e.includes("6 位数字")), `should reject sh-prefixed code: ${String(bad.errors)}`);
 
   const bad2 = await validateWatchRule({
     userId: "test", instanceId: "test", stockCode: "123",

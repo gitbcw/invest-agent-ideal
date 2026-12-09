@@ -39,31 +39,6 @@
       "count": 3
     }
   },
-  "src/channels/qq-connect.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/lib/user-identity.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/mcp/invest-agent-service-tools.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/services/agent-space/core.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "src/services/generic-automation-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/automation-generic-tasks.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -102,11 +77,6 @@
   "tests/file-retention.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
-    }
-  },
-  "tests/helpers/backtest-fixture.ts": {
-    "@typescript-eslint/no-unsafe-function-type": {
-      "count": 2
     }
   },
   "tests/mastra-model-selection.test.ts": {

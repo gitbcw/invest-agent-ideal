@@ -344,7 +344,7 @@ export async function buildAgentSpaceTurnOptions(input: {
   }
   // W5：状态包真实注入——按冻结 versionId 读内容，共享内容预算，逐段记录。
   for (const entry of basis.resolution.statePacket.entries) {
-    const content = await readStateVersionContent(input.scope, entry.objectType, entry.versionId);
+    const content = readStateVersionContent(input.scope, entry.objectType, entry.versionId);
     pushContent(
       `state.${entry.objectType}:${entry.objectId}`,
       `## 状态(${entry.objectType}) ${entry.title} @ ${entry.versionId}`,

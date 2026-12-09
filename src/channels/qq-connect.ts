@@ -165,7 +165,7 @@ export function startQqConnect(callbacks: QqConnectCallbacks, options: QqConnect
           let result: BindTaskResult;
           try {
             result = await pollBindResult(fetchImpl, task, signal);
-          } catch (error) {
+          } catch {
             if (signal.aborted) throw cancelledError();
             await sleep(intervalMs, signal);
             continue;

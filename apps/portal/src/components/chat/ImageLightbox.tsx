@@ -54,7 +54,8 @@ export function ImageLightbox({ artifactId, attachmentId, title, onClose, captio
   useEffect(() => {
     let cancelled = false;
     setState({ kind: "loading" });
-    (async () => {
+    // 取图结果经 outcome 传达，失败不靠异常；这里不等待。
+    void (async () => {
       let payload: ImagePayload;
       if (attachmentId) {
         const outcome = await fetchAttachment(attachmentId);

@@ -71,7 +71,7 @@ export class MockConnector {
   private startedAt = new Date().toISOString();
   private currentFixture: MockFixture;
   private closed = false;
-  private mockAssets = new Map<string, { asset: Record<string, unknown>; base64: string }>();
+  private mockAssets = new Map<string, { asset: MockAsset; base64: string }>();
   private mockFolders = new Map<string, { folderId: string; parentFolderId: string | null; name: string; createdAt: string; updatedAt: string }>();
   private pendingChats = new Map<string, { requestId: string; timer: NodeJS.Timeout }>();
   private chatArtifacts = new Map<string, MockChatArtifact>();
@@ -744,8 +744,32 @@ export class MockConnector {
   }
 }
 
+/** mock 资产夹具的形状：字段名与后端的资产描述符一致，取值是固定的假数据。 */
+interface MockAsset {
+  assetId: string;
+  name: string;
+  folderId: string | null;
+  status: string;
+  currentVersionId: string;
+  currentVersion: {
+    versionId: string;
+    assetId: string;
+    versionNumber: number;
+    fileName: string;
+    format: string;
+    mimeType: string;
+    sizeBytes: number;
+    checksum: string;
+    source: string;
+    createdAt: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
 /** 字节数与校验和按实际内容算：预览器会核对内容与校验和，对不上会提示“内容已变更”。 */
-function mockAsset(assetId: string, name: string, fileName: string, base64: string, source: string, mimeType = "text/markdown"): Record<string, unknown> {
+function mockAsset(assetId: string, name: string, fileName: string, base64: string, source: string, mimeType = "text/markdown"): MockAsset {
   const bytes = Buffer.from(base64, "base64");
   const format = fileName.endsWith(".csv") ? "csv" : fileName.endsWith(".xlsx") ? "xlsx" : fileName.endsWith(".pdf") ? "pdf" : fileName.endsWith(".png") ? "png" : "markdown";
   const versionId = `mock_version_${assetId}`;

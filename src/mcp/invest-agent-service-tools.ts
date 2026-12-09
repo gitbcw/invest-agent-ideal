@@ -4,12 +4,9 @@ import { chdir } from "node:process";
 import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+// StdioServerTransport owns stdout for JSON-RPC: route diagnostics to stderr before loading shared code.
+import "../lib/console-to-stderr.js";
 import { ALL_SERVICE_TOOL_SPECS, type ToolSpec } from "../mastra/tools/tool-specs.js";
-
-// StdioServerTransport owns stdout for JSON-RPC. Shared service code uses
-// console.log through the application logger (for example after reviews.save),
-// so route ordinary diagnostics to stderr before loading that code.
-console.log = (...args: unknown[]) => console.error(...args);
 
 const projectRoot =
   process.env.INVEST_AGENT_PROJECT_ROOT ||

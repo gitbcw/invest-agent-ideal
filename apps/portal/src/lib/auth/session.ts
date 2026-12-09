@@ -84,7 +84,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
 }
 
 export async function setSessionCookie(token: string): Promise<void> {
-  const cookieStore = await cookies();
+  const cookieStore = cookies();
   cookieStore.set(readCookieName(), token, {
     httpOnly: true,
     sameSite: "lax",
@@ -95,12 +95,12 @@ export async function setSessionCookie(token: string): Promise<void> {
 }
 
 export async function clearSessionCookie(): Promise<void> {
-  const cookieStore = await cookies();
+  const cookieStore = cookies();
   cookieStore.delete(readCookieName());
 }
 
 export async function getCurrentSession(): Promise<SessionPayload | null> {
-  const cookieStore = await cookies();
+  const cookieStore = cookies();
   const token = cookieStore.get(readCookieName())?.value;
   if (!token) return null;
   return verifySessionToken(token);

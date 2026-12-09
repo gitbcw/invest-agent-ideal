@@ -297,8 +297,8 @@ export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) 
   // for JS filtering. Only the row sets that need per-row logic keep fetching:
   // today/7d traces (response elapsed series, success gate, repeat-confirmation
   // detection) stay narrow-columned.
-  const [ traceAgg, traceDetailRows, messageAgg, pushAgg, latestPush, reviewRows, ruleRows, bindingRows, delivery, weixinState] = await Promise.all([
-    sqlite.prepare(`
+  // 同步查询直接取值，只把真正异步的几项交给 Promise.all。
+  const traceAgg = sqlite.prepare(`
       SELECT
         COUNT(*) AS traceCount30d,
         SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS traceCountToday,
@@ -315,12 +315,8 @@ export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) 
       timeoutCount7d: number | null;
       errorCount7d: number | null;
       latestTraceAt: string | null;
-    },
-    db.select({ status: agentTraces.status, elapsedMs: agentTraces.elapsedMs, userText: agentTraces.userText, createdAt: agentTraces.createdAt })
-      .from(agentTraces)
-      .where(and(eq(agentTraces.instanceId, project.instanceId), gte(agentTraces.createdAt, sevenDaysAgo)))
-      .orderBy(desc(agentTraces.createdAt)),
-    sqlite.prepare(`
+    };
+  const messageAgg = sqlite.prepare(`
       SELECT
         SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS messageCount7d,
         COUNT(*) AS messageCount30d,
@@ -331,8 +327,8 @@ export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) 
       messageCount7d: number | null;
       messageCount30d: number | null;
       latestMessageAt: string | null;
-    },
-    sqlite.prepare(`
+    };
+  const pushAgg = sqlite.prepare(`
       SELECT
         SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS pushCount7d,
         SUM(CASE WHEN created_at >= ? AND status = 'sent' THEN 1 ELSE 0 END) AS pushSentCountToday,
@@ -343,17 +339,22 @@ export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) 
       pushCount7d: number | null;
       pushSentCountToday: number | null;
       pushAttemptCountToday: number | null;
-    },
+    };
+  const reviewRows = sqlite.prepare(
+        "SELECT business_key AS planDate, json_extract(payload_json, '$.generated_at') AS generatedAt FROM mastra_review_memory_records " +
+          "WHERE instance_id = ? AND record_type = 'daily_plan' ORDER BY business_key DESC LIMIT 30",
+      )
+      .all(project.instanceId) as Array<{ planDate: string; generatedAt: string | null }>;
+  const [traceDetailRows, latestPush, ruleRows, bindingRows, delivery, weixinState] = await Promise.all([
+    db.select({ status: agentTraces.status, elapsedMs: agentTraces.elapsedMs, userText: agentTraces.userText, createdAt: agentTraces.createdAt })
+      .from(agentTraces)
+      .where(and(eq(agentTraces.instanceId, project.instanceId), gte(agentTraces.createdAt, sevenDaysAgo)))
+      .orderBy(desc(agentTraces.createdAt)),
     db.select({ status: pushJobs.status, sentAt: pushJobs.sentAt, createdAt: pushJobs.createdAt, lastError: pushJobs.lastError })
       .from(pushJobs)
       .where(and(eq(pushJobs.instanceId, project.instanceId), gte(pushJobs.createdAt, thirtyDaysAgo)))
       .orderBy(desc(pushJobs.createdAt))
       .limit(1),
-    sqlite.prepare(
-        "SELECT business_key AS planDate, json_extract(payload_json, '$.generated_at') AS generatedAt FROM mastra_review_memory_records " +
-          "WHERE instance_id = ? AND record_type = 'daily_plan' ORDER BY business_key DESC LIMIT 30",
-      )
-      .all(project.instanceId) as Array<{ planDate: string; generatedAt: string | null }>,
     db.select({ count: count() })
       .from(alertRules)
       .where(and(eq(alertRules.instanceId, project.instanceId), eq(alertRules.enabled, true))),

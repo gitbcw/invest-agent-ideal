@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db, sqlite } from "../db/index.js";
+import { logger } from "./logger.js";
 import { channelIdentities, channelIdentityInstances, users } from "../db/schema.js";
 import type { UserContext } from "./user-context.js";
 import { DEFAULT_PROJECT_ID } from "./user-context.js";
@@ -73,7 +74,7 @@ export async function resolveOrCreateChannelUser(params: {
           sqlite.prepare("UPDATE conversation_sessions SET conversation_id=?, updated_at=? WHERE conversation_id=?").run(archivedId, now, row.id);
           sqlite.prepare("UPDATE conversation_messages SET conversation_id=? WHERE conversation_id=?").run(archivedId, row.id);
         }
-        console.log(`[channel-rebind] ${params.externalUserId}: ${rows.length} sessions archived under ${existingRow.userId}, new conversations start fresh for ${bindingUserId}`);
+        logger.info(`[channel-rebind] ${params.externalUserId}: ${rows.length} sessions archived under ${existingRow.userId}, new conversations start fresh for ${bindingUserId}`);
       })();
     }
     await db

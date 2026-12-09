@@ -68,7 +68,7 @@ test("mcp client parses SSE frames, maps quote tables and kline tables", async (
         });
       }
     }
-    throw new Error(`unexpected rpc ${body.method}`);
+    throw new Error(`unexpected rpc ${String(body.method)}`);
   });
   try {
     const quotes = await mdt.mcpRealtimeQuotes(["600519"]);

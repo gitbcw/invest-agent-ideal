@@ -1,4 +1,4 @@
-import { WebSocketServer, type WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { nanoid } from "nanoid";
 
 import { getConfig } from "@/lib/config";
@@ -161,7 +161,7 @@ function attachConnectorHandlers(
   let registered: ConnectorInfo | null = null;
   const pendingRequests = new Map<string, { resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
 
-  socket.on("message", async (raw) => {
+  socket.on("message", (raw) => {
     let envelope: PortalEnvelope;
     try {
       envelope = parseEnvelope(raw.toString());
@@ -174,69 +174,80 @@ function attachConnectorHandlers(
       return;
     }
 
-    if (envelope.type === PORTAL_TYPES.REGISTER) {
-      handleRegister(envelope as PortalEnvelope<ConnectorRegisterPayload>);
-      return;
-    }
-
-    if (!registered) {
-      socket.send(
-        JSON.stringify(
-          buildErrorResponse(
-            envelope.type,
-            envelope.requestId,
-            makeError("UNAUTHORIZED", "connector not registered", false)
-          )
-        )
-      );
-      return;
-    }
-
-    if (envelope.type === PORTAL_TYPES.HEARTBEAT) {
-      const payload = envelope.payload as ConnectorHeartbeatPayload;
-      registry.heartbeat(registered.connectorId, {
-        status: payload.status,
-        activeRequests: payload.activeRequests,
-        lastActivityAt: payload.lastActivityAt
-      });
-      socket.send(
-        JSON.stringify(
-          buildOkResponse(PORTAL_TYPES.HEARTBEAT, envelope.requestId, { acknowledgedAt: new Date().toISOString() })
-        )
-      );
-      return;
-    }
-
-    // 其他都是 Relay 主动发出去的请求对应的响应
-    const pending = pendingRequests.get(envelope.requestId);
-    if (pending) {
-      clearTimeout(pending.timer);
-      pendingRequests.delete(envelope.requestId);
-      // 注意:这是 connector 返回的 PortalResponse,不是 envelope
-      pending.resolve(envelope);
-      return;
-    }
-
-    if (envelope.type === PORTAL_TYPES.CONVERSATION_SYNC) {
-      handleSync(envelope as PortalEnvelope<ConversationSyncPayload>);
-      return;
-    }
-
-    // T-199：connector 推来的轮内进度事件（尽力而为，无需响应）。
-    if (envelope.type === PORTAL_TYPES.CONVERSATION_CHAT_PROGRESS) {
-      const payload = envelope.payload as { conversationId?: string; event?: unknown };
-      if (typeof payload.conversationId === "string" && payload.event && typeof payload.event === "object") {
-        publishChatProgress(registered.assistantId, envelope.payload as ChatProgressPayload);
+    try {
+      if (envelope.type === PORTAL_TYPES.REGISTER) {
+        handleRegister(envelope as PortalEnvelope<ConnectorRegisterPayload>);
+        return;
       }
-      return;
-    }
 
-    // conversation.organize：Agent 对话整理工具的反向请求（请求-响应，按 requestId 关联）。
-    if (envelope.type === PORTAL_TYPES.CONVERSATION_ORGANIZE) {
-      handleOrganize(envelope as PortalEnvelope<ConversationOrganizePayload>);
-      return;
-    }
+      if (!registered) {
+        socket.send(
+          JSON.stringify(
+            buildErrorResponse(
+              envelope.type,
+              envelope.requestId,
+              makeError("UNAUTHORIZED", "connector not registered", false)
+            )
+          )
+        );
+        return;
+      }
 
+      if (envelope.type === PORTAL_TYPES.HEARTBEAT) {
+        const payload = envelope.payload as ConnectorHeartbeatPayload;
+        registry.heartbeat(registered.connectorId, {
+          status: payload.status,
+          activeRequests: payload.activeRequests,
+          lastActivityAt: payload.lastActivityAt
+        });
+        socket.send(
+          JSON.stringify(
+            buildOkResponse(PORTAL_TYPES.HEARTBEAT, envelope.requestId, { acknowledgedAt: new Date().toISOString() })
+          )
+        );
+        return;
+      }
+
+      // 其他都是 Relay 主动发出去的请求对应的响应
+      const pending = pendingRequests.get(envelope.requestId);
+      if (pending) {
+        clearTimeout(pending.timer);
+        pendingRequests.delete(envelope.requestId);
+        // 注意:这是 connector 返回的 PortalResponse,不是 envelope
+        pending.resolve(envelope);
+        return;
+      }
+
+      if (envelope.type === PORTAL_TYPES.CONVERSATION_SYNC) {
+        handleSync(envelope as PortalEnvelope<ConversationSyncPayload>);
+        return;
+      }
+
+      // T-199：connector 推来的轮内进度事件（尽力而为，无需响应）。
+      if (envelope.type === PORTAL_TYPES.CONVERSATION_CHAT_PROGRESS) {
+        const payload = envelope.payload as { conversationId?: string; event?: unknown };
+        if (typeof payload.conversationId === "string" && payload.event && typeof payload.event === "object") {
+          publishChatProgress(registered.assistantId, envelope.payload as ChatProgressPayload);
+        }
+        return;
+      }
+
+      // conversation.organize：Agent 对话整理工具的反向请求（请求-响应，按 requestId 关联）。
+      if (envelope.type === PORTAL_TYPES.CONVERSATION_ORGANIZE) {
+        handleOrganize(envelope as PortalEnvelope<ConversationOrganizePayload>);
+        return;
+      }
+    } catch (error) {
+      // 监听器里的异常没有人接住，会让整个 Portal 服务退出：记日志，并尽量回一个错误信封。
+      console.error(`[relay] message handling failed type=${envelope.type} requestId=${envelope.requestId}:`, error);
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify(
+            buildErrorResponse(envelope.type, envelope.requestId, makeError("INTERNAL_ERROR", error instanceof Error ? error.message : String(error), true))
+          )
+        );
+      }
+    }
   });
 
   socket.on("close", () => {

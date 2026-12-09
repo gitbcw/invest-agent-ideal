@@ -212,7 +212,7 @@ async function verifySkillContentRef(
     await persistSystemSkillContent(bytes, actual);
     return ref;
   }
-  throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `unknown contentRefType ${ref.contentRefType}`);
+  throw new AgentSpaceError("AGENT_SPACE_ARGUMENT_INVALID", `unknown contentRefType ${String(ref.contentRefType)}`);
 }
 
 export function upsertSkill(input: UpsertSkillInput): SkillRow {

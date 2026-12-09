@@ -200,7 +200,8 @@ export function BacktestReport({ artifactId }: BacktestReportProps) {
   useEffect(() => {
     let cancelled = false;
     setState({ kind: "loading" });
-    (async () => {
+    // 主体自带 try/catch；这里不等待。
+    void (async () => {
       try {
         const res = await fetch("/api/backtest-report", {
           method: "POST",

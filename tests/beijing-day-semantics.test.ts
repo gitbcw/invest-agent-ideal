@@ -41,7 +41,7 @@ test("agent-usage 按天分组归北京日历日（owner 成本视图口径）",
 
   try {
     const { initDb, sqlite } = await import("../src/db/index.js");
-    await initDb();
+    initDb();
     const todayBeijing = beijingDateKey();
     const nextDay = beijingDateKey(new Date(Date.now() + 24 * 3600 * 1000));
     // 与 trace.ts 落库格式一致：toISOString() 的 UTC 串。

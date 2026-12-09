@@ -158,7 +158,7 @@ export async function triggerReviewNow(
     await finishScheduledTaskRun(taskKey, { status: "success", pushJobId });
     return { taskKey, skipped: false, pushJobId };
   } catch (error) {
-    logger.error(`复盘触发失败 kind=${kind} user=${scope.userId} instance=${scope.instanceId}: ${error}`);
+    logger.error(`复盘触发失败 kind=${kind} user=${scope.userId} instance=${scope.instanceId}: ${String(error)}`);
     await finishScheduledTaskRun(taskKey, {
       status: "error",
       errorMessage: error instanceof Error ? error.message : String(error),
@@ -174,16 +174,19 @@ export async function startReviewScheduler(
 ) {
   stopReviewScheduler();
 
-  reviewIntervalId = setInterval(async () => {
-    const now = new Date();
-    try {
-      if (now.getTime() - lastScheduledTaskReconcileAt >= 60_000) {
-        lastScheduledTaskReconcileAt = now.getTime();
-        await reconcileExpiredScheduledTaskRuns(now);
+  reviewIntervalId = setInterval(() => {
+    // 定时器不等回调完成；异步主体自带 try/catch，失败会落日志。
+    void (async () => {
+      const now = new Date();
+      try {
+        if (now.getTime() - lastScheduledTaskReconcileAt >= 60_000) {
+          lastScheduledTaskReconcileAt = now.getTime();
+          await reconcileExpiredScheduledTaskRuns(now);
+        }
+      } catch (error) {
+        logger.error(`复盘调度 reconcile 失败: ${String(error)}`);
       }
-    } catch (error) {
-      logger.error(`复盘调度 reconcile 失败: ${error}`);
-    }
+    })();
   }, 60 * 1000);
 
   logger.info(`复盘偏好调度已退役（P4b）：复盘/预生成由 typed 定时任务驱动；本循环仅保留 scheduled_task_runs reconcile`);

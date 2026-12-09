@@ -25,7 +25,7 @@ async function handle(request: Request, params: { taskId: string }, type: string
   return automationResponse(remote, (data) => sanitizeAutomationTask(data as AutomationTask & Record<string, unknown>));
 }
 
-async function readBody(request: Request): Promise<unknown | null> {
+async function readBody(request: Request): Promise<unknown> {
   try {
     const text = await request.text();
     return text.trim() ? JSON.parse(text) : {};

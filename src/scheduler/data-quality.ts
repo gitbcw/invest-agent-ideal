@@ -22,43 +22,46 @@ let dataQualityIntervalId: ReturnType<typeof setInterval> | null = null;
 export async function startDataQualityScheduler(): Promise<void> {
   stopDataQualityScheduler();
 
-  dataQualityIntervalId = setInterval(async () => {
-    const now = new Date();
-    try {
-      const bj = beijingNow(now);
-      if (bj.getHours() !== TRIGGER_HOUR || bj.getMinutes() !== TRIGGER_MINUTE) return;
-
-      const dateKey = beijingDateKey(now);
-      const taskKey = `${dateKey}:data-quality:platform`;
-      const claimed = await claimScheduledTaskRun({
-        taskKey,
-        taskType: "data-quality-summary",
-        scheduledFor: dateKey,
-        userId: "system",
-        projectId: "platform",
-        instanceId: "platform",
-      }).catch((err) => {
-        logger.warn(`data-quality.claim failed: ${(err as Error).message}`);
-        return false;
-      });
-      if (!claimed) return;
-
+  dataQualityIntervalId = setInterval(() => {
+    // 定时器不等回调完成；异步主体自带 try/catch，失败会落日志。
+    void (async () => {
+      const now = new Date();
       try {
-        const result = await generateDailyDataQualityReport(dateKey);
-        logger.info(
-          `平台数据质量日报已生成 date=${dateKey} endpoints=${result.endpointsTouched} failures=${result.totalFailures}`,
-        );
-        await finishScheduledTaskRun(taskKey, { status: "success" });
-      } catch (error) {
-        await finishScheduledTaskRun(taskKey, {
-          status: "error",
-          errorMessage: error instanceof Error ? error.message : String(error),
+        const bj = beijingNow(now);
+        if (bj.getHours() !== TRIGGER_HOUR || bj.getMinutes() !== TRIGGER_MINUTE) return;
+
+        const dateKey = beijingDateKey(now);
+        const taskKey = `${dateKey}:data-quality:platform`;
+        const claimed = await claimScheduledTaskRun({
+          taskKey,
+          taskType: "data-quality-summary",
+          scheduledFor: dateKey,
+          userId: "system",
+          projectId: "platform",
+          instanceId: "platform",
+        }).catch((err) => {
+          logger.warn(`data-quality.claim failed: ${(err as Error).message}`);
+          return false;
         });
-        logger.error(`平台数据质量日报失败 date=${dateKey}: ${error}`);
+        if (!claimed) return;
+
+        try {
+          const result = await generateDailyDataQualityReport(dateKey);
+          logger.info(
+            `平台数据质量日报已生成 date=${dateKey} endpoints=${result.endpointsTouched} failures=${result.totalFailures}`,
+          );
+          await finishScheduledTaskRun(taskKey, { status: "success" });
+        } catch (error) {
+          await finishScheduledTaskRun(taskKey, {
+            status: "error",
+            errorMessage: error instanceof Error ? error.message : String(error),
+          });
+          logger.error(`平台数据质量日报失败 date=${dateKey}: ${String(error)}`);
+        }
+      } catch (error) {
+        logger.error(`数据质量调度循环失败: ${String(error)}`);
       }
-    } catch (error) {
-      logger.error(`数据质量调度循环失败: ${error}`);
-    }
+    })();
   }, 60 * 1000);
 
   logger.info(`数据质量汇总调度器已启动(每日 ${TRIGGER_HOUR}:${String(TRIGGER_MINUTE).padStart(2, "0")} 北京时间)`);

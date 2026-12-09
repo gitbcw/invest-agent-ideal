@@ -184,7 +184,7 @@ export function validateRegistration(reg: McpServerRegistration): string | null 
   // 声明式激活规则校验: 仅支持已知 kind, refs 必须是合法 env 变量名。
   if (reg.activateIf) {
     if (reg.activateIf.kind !== "env-any-of") {
-      return `unknown activateIf kind for ${reg.id}: ${reg.activateIf.kind}`;
+      return `unknown activateIf kind for ${reg.id}: ${String(reg.activateIf.kind)}`;
     }
     if (!Array.isArray(reg.activateIf.refs) || reg.activateIf.refs.length === 0) {
       return `activateIf.refs must be non-empty: ${reg.id}`;

@@ -109,7 +109,7 @@ export async function createStrategy(input: {
     source: "method_content",
   });
   const method = createMethod({ scope: input.scope, name, kind: "strategy", actor: input.actor, idempotencyKey: `${input.idempotencyKey}:method` });
-  const version = await addMethodVersion({
+  const version = addMethodVersion({
     scope: input.scope,
     methodId: method.method_id,
     contentRef: { assetId: content.assetId, assetVersionId: content.assetVersionId, contentChecksum: content.contentChecksum },
@@ -168,7 +168,7 @@ export async function editStrategy(input: {
     idempotencyKey: input.idempotencyKey,
     source: "method_content",
   });
-  const version = await addMethodVersion({
+  const version = addMethodVersion({
     scope: input.scope,
     methodId: strategy.method_id,
     contentRef: { assetId: content.assetId, assetVersionId: content.assetVersionId, contentChecksum: content.contentChecksum },

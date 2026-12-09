@@ -144,65 +144,28 @@ function restartAlertInterval(_minutes: number) {
   if (alertIntervalId !== null) {
     clearInterval(alertIntervalId);
   }
-  alertIntervalId = setInterval(async () => {
-    try {
-      const now = new Date();
-      const fallbackInterval = await getAlertInterval();
-      const scopes = await getSchedulableScopes();
-      for (const { userId, instanceId, projectId } of scopes) {
-        const runningKey = `${userId}:${instanceId}`;
-        // P4b: market-watch fires only as a typed automation task; this loop
-        // now drives the rule patrol alone.
-        const ruleAlertHit = runningRuleAlertTasks.has(runningKey)
-          ? null
-          : shouldRunRuleAlertCheckTask({ userId, instanceId, projectId }, fallbackInterval, now);
-        try {
-          if (!ruleAlertHit) continue;
-          runningRuleAlertTasks.add(runningKey);
+  alertIntervalId = setInterval(() => {
+    // 定时器不等回调完成；异步主体自带 try/catch，失败会落日志。
+    void (async () => {
+      try {
+        const now = new Date();
+        const fallbackInterval = await getAlertInterval();
+        const scopes = await getSchedulableScopes();
+        for (const { userId, instanceId, projectId } of scopes) {
+          const runningKey = `${userId}:${instanceId}`;
+          // P4b: market-watch fires only as a typed automation task; this loop
+          // now drives the rule patrol alone.
+          const ruleAlertHit = runningRuleAlertTasks.has(runningKey)
+            ? null
+            : shouldRunRuleAlertCheckTask({ userId, instanceId, projectId }, fallbackInterval, now);
           try {
-            const items = await runAlertCheck({ force: true, userId, instanceId });
-            // 无命中不落运行记录、不打日志：巡检默认每 5 分钟一轮，仅命中与失败留痕。
-            if (items.length === 0) continue;
-            const claimed = await claimScheduledTaskRun({
-              taskKey: ruleAlertHit.taskKey,
-              taskType: "rule-alert-check",
-              scheduledFor: ruleAlertHit.scheduledFor,
-              userId,
-              projectId,
-              instanceId,
-            });
-            if (!claimed) {
-              logger.info(`跳过规则巡检 user=${userId} instance=${instanceId} slot=${ruleAlertHit.slot}: task 已被其他进程领取`);
-              continue;
-            }
-            const text = formatAlerts(items);
-            const messageKind = "rule_alert" as const;
-            const delivery = resolveScheduledMessageExpiry(messageKind, now);
-            const pushResult = await getPushFn()(text, {
-              userId,
-              projectId,
-              instanceId,
-              messageKind,
-              expiresAt: delivery.expiresAt,
-              originTaskKey: ruleAlertHit.taskKey,
-              retryPolicy: delivery.retryPolicy,
-              idempotencyKey: scheduledMessageIdempotencyKey({
-                userId,
-                instanceId,
-                kind: messageKind,
-                businessPeriod: ruleAlertHit.taskKey,
-              }),
-              maxAttempts: delivery.maxAttempts,
-            });
-            await finishScheduledTaskRun(ruleAlertHit.taskKey, {
-              status: "success",
-              pushJobId: typeof pushResult === "string" ? pushResult : undefined,
-            });
-            logger.info(`规则巡检命中 user=${userId} instance=${instanceId} slot=${ruleAlertHit.slot} alerts=${items.length}`);
-          } catch (error) {
-            // 评估或推送异常时补记 error 运行记录；claim 幂等，已领取时不动 claim。
+            if (!ruleAlertHit) continue;
+            runningRuleAlertTasks.add(runningKey);
             try {
-              await claimScheduledTaskRun({
+              const items = await runAlertCheck({ force: true, userId, instanceId });
+              // 无命中不落运行记录、不打日志：巡检默认每 5 分钟一轮，仅命中与失败留痕。
+              if (items.length === 0) continue;
+              const claimed = await claimScheduledTaskRun({
                 taskKey: ruleAlertHit.taskKey,
                 taskType: "rule-alert-check",
                 scheduledFor: ruleAlertHit.scheduledFor,
@@ -210,24 +173,64 @@ function restartAlertInterval(_minutes: number) {
                 projectId,
                 instanceId,
               });
-            } catch {
-              // 留痕失败不掩盖原始错误
+              if (!claimed) {
+                logger.info(`跳过规则巡检 user=${userId} instance=${instanceId} slot=${ruleAlertHit.slot}: task 已被其他进程领取`);
+                continue;
+              }
+              const text = formatAlerts(items);
+              const messageKind = "rule_alert" as const;
+              const delivery = resolveScheduledMessageExpiry(messageKind, now);
+              const pushResult = await getPushFn()(text, {
+                userId,
+                projectId,
+                instanceId,
+                messageKind,
+                expiresAt: delivery.expiresAt,
+                originTaskKey: ruleAlertHit.taskKey,
+                retryPolicy: delivery.retryPolicy,
+                idempotencyKey: scheduledMessageIdempotencyKey({
+                  userId,
+                  instanceId,
+                  kind: messageKind,
+                  businessPeriod: ruleAlertHit.taskKey,
+                }),
+                maxAttempts: delivery.maxAttempts,
+              });
+              await finishScheduledTaskRun(ruleAlertHit.taskKey, {
+                status: "success",
+                pushJobId: typeof pushResult === "string" ? pushResult : undefined,
+              });
+              logger.info(`规则巡检命中 user=${userId} instance=${instanceId} slot=${ruleAlertHit.slot} alerts=${items.length}`);
+            } catch (error) {
+              // 评估或推送异常时补记 error 运行记录；claim 幂等，已领取时不动 claim。
+              try {
+                await claimScheduledTaskRun({
+                  taskKey: ruleAlertHit.taskKey,
+                  taskType: "rule-alert-check",
+                  scheduledFor: ruleAlertHit.scheduledFor,
+                  userId,
+                  projectId,
+                  instanceId,
+                });
+              } catch {
+                // 留痕失败不掩盖原始错误
+              }
+              await finishScheduledTaskRun(ruleAlertHit.taskKey, {
+                status: "error",
+                errorMessage: formatUnknownError(error),
+              });
+              throw error;
             }
-            await finishScheduledTaskRun(ruleAlertHit.taskKey, {
-              status: "error",
-              errorMessage: formatUnknownError(error),
-            });
-            throw error;
+          } catch (error) {
+            logger.error(`规则巡检失败 (${userId}/${instanceId}):`, error);
+          } finally {
+            runningRuleAlertTasks.delete(runningKey);
           }
-        } catch (error) {
-          logger.error(`规则巡检失败 (${userId}/${instanceId}):`, error);
-        } finally {
-          runningRuleAlertTasks.delete(runningKey);
         }
+      } catch (error) {
+        logger.error("定时任务扫描失败:", error);
       }
-    } catch (error) {
-      logger.error("定时任务扫描失败:", error);
-    }
+    })();
   }, 60 * 1000);
 }
 
@@ -241,7 +244,7 @@ export async function startScheduler() {
   restartAlertInterval(intervalMin);
 
   // 收盘后日复盘
-  startReviewScheduler((message, options) => getPushFn()(message, options), getSchedulableScopes);
+  await startReviewScheduler((message, options) => getPushFn()(message, options), getSchedulableScopes);
 
   // 收盘后平台级数据质量汇总
   await startDataQualityScheduler();

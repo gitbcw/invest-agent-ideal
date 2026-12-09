@@ -236,7 +236,7 @@ async function rollbackCreatedInvestAgentInstance(input: {
   createdUser: boolean;
   createdInstance: boolean;
 }) {
-  await db.transaction((tx) => {
+  db.transaction((tx) => {
     if (input.createdInstance) {
       tx.delete(aiInstances).where(eq(aiInstances.id, input.instanceId)).run();
     }
@@ -268,7 +268,7 @@ export async function deleteInvestAgentInstance(instanceId: string) {
     .where(eq(channelIdentities.userId, userId));
   const identityIds = identityRows.map((row) => row.id);
 
-  await db.transaction((tx) => {
+  db.transaction((tx) => {
     tx.delete(channelIdentityInstances).where(eq(channelIdentityInstances.instanceId, instanceIdValue)).run();
     for (const id of identityIds) {
       tx.delete(channelIdentityInstances).where(eq(channelIdentityInstances.channelIdentityId, id)).run();

@@ -2,6 +2,10 @@
  * 存量违规基线：eslint-suppressions.json 记录接入 lint 时已存在的违规（按文件、规则计数）。
  * 新增违规直接失败；修掉存量后跑 `npm run lint -- --prune-suppressions` 收紧基线。
  * 不要用手写 eslint-disable 掩盖新违规；确实需要豁免时写明原因（无用的豁免会报错）。
+ *
+ * 类型感知规则（文末“类型感知规则”一段）：需要类型信息才能判断的检查，开销约等于一次类型检查。
+ * 开的是实测收益高的几条；风格类规则（require-await、no-unnecessary-type-assertion）与
+ * no-unsafe-*、no-base-to-string 尚未开启，原因见 docs/quality/code-layers-2026-12-08.md。
  */
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
@@ -81,6 +85,44 @@ export default tseslint.config(
     rules: { "no-restricted-imports": "off" },
   },
   {
+    // 类型感知规则：按类型信息判断，编译器不报但会出错的写法。
+    // await 非异步值、把返回 Promise 的函数交给按同步调用的位置（定时器、事件监听器里抛出的
+    // 异常没有人接住）、把方法从对象上取下来当回调（丢失 this）、把对象或未知值拼进字符串
+    // （输出成 [object Object]）、联合类型里有被覆盖的成员。
+    files: ["src/**/*.ts", "tests/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts", "apps/portal/tests/**/*.ts"],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      "@typescript-eslint/await-thenable": "error",
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+      "@typescript-eslint/no-redundant-type-constituents": "error",
+      "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true, allowBoolean: true }],
+      "@typescript-eslint/unbound-method": "error",
+    },
+  },
+  {
+    // 没有处理的 Promise：忘了 await 的请求、没接住的失败。测试里的 test(...) 调用会被误报，
+    // 测试文件不开这条，改为查“不等待结果的异步断言”。
+    files: ["src/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts"],
+    rules: { "@typescript-eslint/no-floating-promises": "error" },
+  },
+  {
+    files: ["tests/**/*.ts", "apps/portal/tests/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExpressionStatement > CallExpression[callee.object.name='assert'][callee.property.name=/^(rejects|doesNotReject)$/]",
+          message: "assert.rejects / assert.doesNotReject 返回 Promise：不 await 也不 return，断言就不会执行。前面加 await。",
+        },
+      ],
+    },
+  },
+  {
+    // 根目录与 Portal 的脚本不在任何 tsconfig 项目里，类型感知规则无从取类型。
+    files: ["scripts/**/*.{ts,mts}", "apps/portal/scripts/**/*.{ts,mts}"],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  {
     files: ["apps/portal/src/components/**/*.{ts,tsx}", "apps/portal/src/lib/**/*.{ts,tsx}"],
     rules: {
       // 应用内跳转走 next/navigation；整页跳转只用于登出与会话失效。
@@ -121,7 +163,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/lib/logger.ts", "src/scripts/**", "apps/**"],
+    files: ["src/lib/logger.ts", "src/lib/console-to-stderr.ts", "src/scripts/**", "apps/**"],
     rules: { "no-console": "off" },
   },
   {

@@ -945,7 +945,7 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
     triggered: false,
     rule,
     facts: {},
-    reason: `不支持的规则类型：${rule.ruleType}`,
+    reason: `不支持的规则类型：${String(rule.ruleType)}`,
   };
 }
 
@@ -1091,7 +1091,7 @@ function normalizeRuleParams(ruleType: WatchRuleType, params: Record<string, unk
     if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) errors.push("wr_threshold.threshold 必须是 0 到 100 之间的数");
     return { period: Number.isInteger(period) ? period : 14, direction: direction ?? "above", threshold: Number.isFinite(threshold) ? threshold : 80 };
   }
-  errors.push(`不支持的规则类型：${ruleType}`);
+  errors.push(`不支持的规则类型：${String(ruleType)}`);
   return {};
 }
 

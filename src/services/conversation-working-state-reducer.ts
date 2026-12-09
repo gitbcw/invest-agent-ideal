@@ -53,7 +53,7 @@ function normalizeReducerBody(value: unknown): ReducerBody {
   decisions.forEach((decision, index) => {
     const state = decision.state;
     if (state === "superseded" || state === "rejected") return;
-    const key = `${decision.topicId}\0${decision.entity}\0${decision.field}`;
+    const key = `${String(decision.topicId)}\0${String(decision.entity)}\0${String(decision.field)}`;
     const previousIndex = latestByKey.get(key);
     if (previousIndex !== undefined) {
       const previous = decisions[previousIndex];

@@ -215,7 +215,7 @@ export function portalActor(scope: ConnectorScope): string {
 }
 
 /** method 与 skill 工作空间消息的统一响应包装：AgentSpaceError 透传服务层错误码。 */
-export async function agentSpaceCall(message: PortalEnvelope, fn: () => unknown | Promise<unknown>): Promise<PortalResponse> {
+export async function agentSpaceCall(message: PortalEnvelope, fn: () => unknown): Promise<PortalResponse> {
   try {
     return ok(message.type, message.requestId, await fn());
   } catch (error) {

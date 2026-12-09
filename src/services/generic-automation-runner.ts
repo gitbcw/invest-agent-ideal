@@ -1446,7 +1446,7 @@ async function deliverResult(scope: AutomationScope, task: AutomationTaskRecord,
         : undefined,
     });
     return { run: await updateAutomationTaskRunDelivery({ ...scope, runId: run.runId, status: "pending", pushJobId: job.id }) };
-  } catch (error) {
+  } catch {
     await updateAutomationTaskRunDelivery({ ...scope, runId: run.runId, status: "failed" }).catch(() => undefined);
     const current = await (await import("./automation-tasks.js")).getAutomationTaskRun({ ...scope, runId: run.runId });
     return { run: current || run };

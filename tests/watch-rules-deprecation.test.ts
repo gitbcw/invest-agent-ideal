@@ -26,7 +26,7 @@ const REVIVED_TYPES = [
 ];
 
 test("catalog contains price_cross plus revived ma_cross and 5 indicator rules", async () => {
-  const catalog = await listWatchRuleCatalog();
+  const catalog = listWatchRuleCatalog();
   assert.equal(catalog.length, 1 + REVIVED_TYPES.length, "price_cross + 6 类复活规则");
   assert.equal(catalog.find((c) => c.key === "price_cross")?.status, "active");
   for (const ruleType of REVIVED_TYPES) {
@@ -35,7 +35,7 @@ test("catalog contains price_cross plus revived ma_cross and 5 indicator rules",
 });
 
 test("retired rule types no longer in catalog", async () => {
-  const catalog = await listWatchRuleCatalog();
+  const catalog = listWatchRuleCatalog();
   for (const ruleType of RETIRED_TYPES) {
     assert.ok(!catalog.some((c) => c.key === ruleType), `${ruleType} removed from catalog`);
   }

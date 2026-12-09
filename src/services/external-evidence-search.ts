@@ -456,7 +456,7 @@ async function fetchDoubaoResults(input: {
   // A provider business error is a failure even when HTTP status is 200.
   const errorMeta = parsed?.ResponseMetadata?.Error;
   if (errorMeta && (errorMeta.Code !== undefined && errorMeta.Code !== "")) {
-    throw new Error(`DOUBAO_PROVIDER_ERROR:${errorMeta.Code ?? "unknown"}`);
+    throw new Error(`DOUBAO_PROVIDER_ERROR:${String(errorMeta.Code ?? "unknown")}`);
   }
   const rawResults = Array.isArray(parsed?.Result?.WebResults) ? (parsed!.Result!.WebResults as DoubaoWebResult[]) : [];
   if (rawResults.length === 0) throw new Error("INVALID_RESPONSE");

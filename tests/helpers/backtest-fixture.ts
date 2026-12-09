@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod/v4";
+import type { ServiceToolContext } from "../../src/mcp/service-tools/context.js";
 
 export const PROJECT_ID = "invest-agent";
 
@@ -72,9 +73,9 @@ export async function createContext(scope: TestScope, options: { withProvenance?
   };
 }
 
-export async function createStrategy(tools: unknown, context: Record<string, unknown>, name: string, text: string) {
+export async function createStrategy(tools: unknown, context: ServiceToolContext, name: string, text: string) {
   // strategy.create 返回的 strategy 是 StrategyCard：当前版本字段名为 currentVersionId。
-  const created = await (tools as { callServiceTool: Function }).callServiceTool("strategy.create", { name, text }, context) as {
+  const created = await (tools as { callServiceTool: typeof import("../../src/mcp/service-tools-core.js").callServiceTool }).callServiceTool("strategy.create", { name, text }, context) as {
     ok: boolean; strategy: { strategyId: string; currentVersionId: string | null };
   };
   if (!created.ok) throw new Error(`strategy.create failed: ${JSON.stringify(created)}`);
@@ -234,7 +235,7 @@ export class FakeQsseEngine {
 
   run(input: Record<string, unknown>): Record<string, unknown> {
     this.counter += 1;
-    const runId = `sbr_${createHash("sha256").update(`${this.counter}:${input.client_request_id}`).digest("hex").slice(0, 24)}`;
+    const runId = `sbr_${createHash("sha256").update(`${this.counter}:${String(input.client_request_id)}`).digest("hex").slice(0, 24)}`;
     const replayOf = typeof input.replay_of_run_id === "string" ? this.runs.get(input.replay_of_run_id) : undefined;
     const run: FakeQsseRun = {
       run_id: runId,
@@ -328,24 +329,32 @@ function error(payload: Record<string, unknown>) {
 /** 在回环临时端口上启动真实 MCP 服务，并把 env 指向它（Invest 的回测客户端按 env 找 qsse-qlib）。 */
 export async function startFakeQsse(engine: FakeQsseEngine): Promise<{ url: string; token: string; close: () => Promise<void> }> {
   const token = `test-${Date.now()}`;
-  const server = http.createServer(async (req, res) => {
-    if (req.method !== "POST") {
-      res.writeHead(req.method === "DELETE" ? 200 : 405).end();
-      return;
-    }
-    if (req.headers.authorization !== `Bearer ${token}`) {
-      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
-      return;
-    }
-    const mcp = new McpServer({ name: "fake-qsse", version: "0.0.0" });
-    engine.register(mcp);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on("close", () => {
-      void transport.close();
-      void mcp.close();
-    });
-    await mcp.connect(transport);
-    await transport.handleRequest(req, res);
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      if (req.method !== "POST") {
+        res.writeHead(req.method === "DELETE" ? 200 : 405).end();
+        return;
+      }
+      if (req.headers.authorization !== `Bearer ${token}`) {
+        res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      const mcp = new McpServer({ name: "fake-qsse", version: "0.0.0" });
+      engine.register(mcp);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      res.on("close", () => {
+        void transport.close();
+        void mcp.close();
+      });
+      try {
+        await mcp.connect(transport);
+        await transport.handleRequest(req, res);
+      } catch (error) {
+        // 处理函数里的异常没有人接住，会让测试进程直接退出；回 500，让用例因断言失败而暴露问题。
+        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      }
+    })();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -368,7 +377,7 @@ export async function startFakeQsse(engine: FakeQsseEngine): Promise<{ url: stri
 }
 
 /** 轮询直到运行到终态（Invest 侧 runner 异步收尾）。 */
-export async function waitForTerminal(tools: { callServiceTool: Function }, context: Record<string, unknown>, runId: string, timeoutMs = 15_000) {
+export async function waitForTerminal(tools: { callServiceTool: typeof import("../../src/mcp/service-tools-core.js").callServiceTool }, context: ServiceToolContext, runId: string, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const result = await tools.callServiceTool("backtest.run.get", { runId }, context) as { run: { status: string } };

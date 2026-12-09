@@ -109,7 +109,7 @@ export async function bootstrapInvestorProfile(input: BootstrapInvestorProfileIn
       idempotencyKey: `onboarding:strategy:${input.scope.userId}:${Date.now()}`, source: "method_content",
     });
     const method = createMethod({ scope: input.scope, name, kind: "strategy", actor, idempotencyKey: `onboarding:strategy:${input.scope.userId}:method` });
-    const version = await addMethodVersion({
+    const version = addMethodVersion({
       scope: input.scope, methodId: method.method_id,
       contentRef: { assetId: content.assetId, assetVersionId: content.assetVersionId, contentChecksum: content.contentChecksum },
       origin: "user", actor, idempotencyKey: `onboarding:strategy:${input.scope.userId}:version`,

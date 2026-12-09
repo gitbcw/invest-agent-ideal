@@ -270,7 +270,7 @@ async function validateConfirmationDraft(
       ? await validateWatchRuleUpdate(id, updates as Record<string, unknown>, context.userId, context.instanceId)
       : null;
     if (!check || !check.ok) {
-      throw new Error(`确认草案不可执行：watch_rules.update ${check ? check.errors.join("；") : `规则 id ${payload.id ?? "(空)"} 无效`}。请核对后重新登记草案（可先用 watch_rules.list 查现状）。`);
+      throw new Error(`确认草案不可执行：watch_rules.update ${check ? check.errors.join("；") : `规则 id ${String(payload.id ?? "(空)")} 无效`}。请核对后重新登记草案（可先用 watch_rules.list 查现状）。`);
     }
   }
   if (operation === "watch_rules.delete") {

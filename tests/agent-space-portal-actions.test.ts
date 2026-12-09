@@ -54,7 +54,7 @@ test("portal method lifecycle: create → draft add_version does not change curr
   assert.equal(created.method.current_version_id, null, "首个版本是草稿；保存不等于生效");
 
   // 先采用 v1（草稿经显式 adopt 成为正式版本）
-  await space.portalAdoptMethodVersion(
+  space.portalAdoptMethodVersion(
     { scope: scopeA, actor: "portal:pa-user-a", idempotencyKey: "pa:adopt-v1" },
     methodId,
     created.version.version_id,
@@ -70,7 +70,7 @@ test("portal method lifecycle: create → draft add_version does not change curr
   let card = space.getPortalMethodCard(scopeA, methodId);
   assert.equal(card.currentVersionId, created.version.version_id, "新增草稿版本仍不改变采用状态");
 
-  await space.portalAdoptMethodVersion(
+  space.portalAdoptMethodVersion(
     { scope: scopeA, actor: "portal:pa-user-a", idempotencyKey: "pa:adopt-v2" },
     methodId,
     v2.version.version_id,
@@ -81,7 +81,7 @@ test("portal method lifecycle: create → draft add_version does not change curr
 
   // v1 恢复采用（readopt）：current 指回 v1，v2 superseded
   const v1 = created.version.version_id;
-  await space.portalReadoptMethodVersion(
+  space.portalReadoptMethodVersion(
     { scope: scopeA, actor: "portal:pa-user-a", idempotencyKey: "pa:readopt-v1" },
     methodId,
     v1,
@@ -151,7 +151,7 @@ test("portal actions are idempotent per GUI idempotency key (replay returns firs
 
   // 同一凭证 ref 不能绑定另一个不同操作（换 versionId 的 adopt 是不同绑定）
   const v3 = await space.portalAddMethodVersion({ scope: scopeA, methodId, text: "# v3", actor: "portal:pa-user-a", idempotencyKey: "pa:m3-v3" });
-  await space.portalAdoptMethodVersion({ ...ctx, idempotencyKey: "pa:adopt-v3" }, methodId, v3.version.version_id);
+  space.portalAdoptMethodVersion({ ...ctx, idempotencyKey: "pa:adopt-v3" }, methodId, v3.version.version_id);
   assert.throws(
     () => space.portalAdoptMethodVersion(ctx, methodId, v3.version.version_id),
     /bound to a different target/,
