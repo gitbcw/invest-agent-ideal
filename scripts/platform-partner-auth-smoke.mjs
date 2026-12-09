@@ -9,6 +9,7 @@ const tempRoot = await mkdtemp(path.join(os.tmpdir(), "invest-agent-platform-aut
 process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(tempRoot, "platform.db");
 process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+process.env.MASTRA_PROJECTS_ROOT = path.join(tempRoot, "mastra-projects");
 process.env.RUNTIME_DATA_ROOT = path.join(tempRoot, "runtime");
 process.env.INVEST_AGENT_API_TOKEN = "platform-auth-smoke-service-token-at-least-32-characters";
 process.env.PLATFORM_BOOTSTRAP_USERNAME = "owner";

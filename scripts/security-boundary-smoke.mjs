@@ -9,6 +9,7 @@ const workspace = path.join(tempRoot, "workspace");
 process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(tempRoot, "test.db");
 process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+process.env.MASTRA_PROJECTS_ROOT = path.join(tempRoot, "mastra-projects");
 process.env.INVEST_AGENT_SANDBOX_SECRET_FILE = path.join(tempRoot, ".sandbox-secret");
 process.env.INVEST_AGENT_API_TOKEN = "security-smoke-service-token-at-least-32-characters";
 

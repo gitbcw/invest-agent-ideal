@@ -154,10 +154,21 @@ export class MastraWorkspaceRegistry {
   }
 }
 
+/**
+ * Mastra 项目目录的根。未显式配置时是 cwd 下的 data/mastra-projects——生产就存在这里，
+ * 所以测试环境必须显式配置（`npm test` 经 scripts/run-tests.mjs 运行时会设好），否则测试会往
+ * 真实数据的位置写。
+ */
+function defaultProjectsRoot(): string {
+  if (process.env.MASTRA_PROJECTS_ROOT) return path.resolve(process.env.MASTRA_PROJECTS_ROOT);
+  if (process.env.NODE_ENV === "test") {
+    throw new Error("测试没有设置 MASTRA_PROJECTS_ROOT：请经 npm test（scripts/run-tests.mjs）运行，或在测试文件里把它指到临时目录。");
+  }
+  return path.resolve(path.join(process.cwd(), "data", "mastra-projects"));
+}
+
 /** Global registry starts empty. Production receives no Workspace until a service-owned bootstrap registers it. */
-export const mastraWorkspaceRegistry = new MastraWorkspaceRegistry(
-  path.resolve(process.env.MASTRA_PROJECTS_ROOT || path.join(process.cwd(), "data", "mastra-projects")),
-);
+export const mastraWorkspaceRegistry = new MastraWorkspaceRegistry(defaultProjectsRoot());
 
 export async function createRegisteredMastraWorkspace(input: {
   scope: MastraWorkspaceScope;

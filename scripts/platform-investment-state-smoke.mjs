@@ -9,6 +9,7 @@ const tempRoot = await mkdtemp(path.join(os.tmpdir(), "invest-agent-investment-s
 process.env.NODE_ENV = "test";
 process.env.DB_PATH = path.join(tempRoot, "test.db");
 process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+process.env.MASTRA_PROJECTS_ROOT = path.join(tempRoot, "mastra-projects");
 process.env.INVEST_AGENT_SANDBOX_SECRET_FILE = path.join(tempRoot, ".sandbox-secret");
 process.env.INVEST_AGENT_API_TOKEN = "investment-state-smoke-service-token-32-chars";
 

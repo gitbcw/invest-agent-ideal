@@ -8,6 +8,7 @@ process.env.NODE_ENV = "test";
 process.env.PORT = "22657";
 process.env.DB_PATH = path.join(tempRoot, "platform.db");
 process.env.WORKSPACE_ROOT = path.join(tempRoot, "workspaces");
+process.env.MASTRA_PROJECTS_ROOT = path.join(tempRoot, "mastra-projects");
 process.env.RUNTIME_DATA_ROOT = path.join(tempRoot, "runtime");
 process.env.INVEST_AGENT_API_TOKEN = "platform-browser-fixture-service-token-at-least-32-characters";
 process.env.PLATFORM_BOOTSTRAP_USERNAME = "owner-fixture";
