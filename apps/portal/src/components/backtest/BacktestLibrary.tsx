@@ -9,7 +9,7 @@ import type { BacktestRunListItem } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { ACTIVE_CONVERSATION_STORAGE_KEY, conversationNavigationUrl } from "@/components/chat/conversation-navigation";
 import { useAppNavigate } from "@/lib/app-navigation";
-import { formatLocalMinute } from "@/lib/format";
+import { formatMonthDayTime } from "@/lib/format";
 import { withTimeout } from "@/lib/with-timeout";
 
 // 图表报告走动态加载：ECharts 与报告组件不进页面首屏包（与聊天右栏同一分包）。
@@ -141,7 +141,7 @@ export function BacktestLibrary() {
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-base font-semibold">{selected.strategyName}</h1>
                 <p className="truncate text-xs text-[#6f7c73]">
-                  {windowLabel(selected)} · {STATUS_LABEL[selected.status] ?? selected.status} · {formatLocalMinute(selected.finishedAt ?? selected.startedAt ?? selected.createdAt)}
+                  {windowLabel(selected)} · {STATUS_LABEL[selected.status] ?? selected.status} · {formatMonthDayTime(selected.finishedAt ?? selected.startedAt ?? selected.createdAt)}
                 </p>
               </div>
               <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => void load()} disabled={loading}>刷新</button>

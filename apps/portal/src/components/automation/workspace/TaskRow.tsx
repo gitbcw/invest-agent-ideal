@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Loader2, MoreHorizontal, Play } from "lucide-react";
 import type { AutomationTask } from "@/lib/protocol";
 import { semanticContextChatUrl } from "@/lib/semantic-context";
-import { statusMeta, runStatusLabel, formatSchedule, formatDate, formatRelative } from "./format";
+import { formatTimestamp } from "@/lib/format";
+import { statusMeta, runStatusLabel, formatSchedule, formatRelative } from "./format";
 import { StatusBadge } from "./Primitives";
 
 export function TaskRow({
@@ -42,7 +43,7 @@ export function TaskRow({
             : "处理后安排";
   const nextExecutionTitle =
     task.status === "active" && task.nextRunAt
-      ? formatDate(task.nextRunAt)
+      ? formatTimestamp(task.nextRunAt)
       : undefined;
   const latestClass =
     latest?.status === "failed" ? "text-[#a4544a]" : "text-[#66736a]";

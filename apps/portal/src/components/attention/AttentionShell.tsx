@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, BellRing, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useAppNavigate } from "@/lib/app-navigation";
-import { formatIsoMinute } from "@/lib/format";
+import { formatTimestamp } from "@/lib/format";
 
 interface AttentionItem {
   itemId: string;
@@ -149,7 +149,7 @@ export function AttentionShell() {
                       <h2 className="truncate text-sm font-semibold">{item.title}</h2>
                       {item.failureCount > 1 ? <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">连续 {item.failureCount} 次</span> : null}
                     </div>
-                    <span className="shrink-0 text-[11px] text-[#89948c]">{formatIsoMinute(item.lastFailedAt)}</span>
+                    <span className="shrink-0 text-[11px] text-[#89948c]">{formatTimestamp(item.lastFailedAt)}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-[#303632]">{item.impactSummary}</span>

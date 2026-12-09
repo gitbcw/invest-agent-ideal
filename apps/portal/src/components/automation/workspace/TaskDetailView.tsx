@@ -7,7 +7,8 @@ import { ArrowLeft, Copy, Loader2, Paperclip, Pause, Play, Send, Trash2 } from "
 import type { AutomationTask, AutomationTaskRun } from "@/lib/protocol";
 import { TaskDetailPanel } from "../TaskDetailPanel";
 import { activateAutomation, deleteAutomation, fetchAutomation, fetchAutomationRuns, pauseAutomation, runAutomationNow } from "../api";
-import { formatSchedule, formatDate, deliveryLabel } from "./format";
+import { formatTimestamp } from "@/lib/format";
+import { formatSchedule, deliveryLabel } from "./format";
 import { readError } from "./query";
 import { Info, InfoBlock, StatusBadge, NotFoundState, Skeleton } from "./Primitives";
 import { RunRow } from "./RunRow";
@@ -232,7 +233,7 @@ export function TaskDetailView({
             label="下次执行"
             value={
               task.nextRunAt
-                ? formatDate(task.nextRunAt)
+                ? formatTimestamp(task.nextRunAt)
                 : task.status === "paused"
                   ? "已暂停"
                   : "暂无安排"

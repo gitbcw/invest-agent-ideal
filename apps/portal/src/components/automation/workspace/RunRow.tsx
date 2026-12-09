@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { AutomationTaskRun } from "@/lib/protocol";
-import { runStatus, formatDate, deliveryStatusLabel, sanitizeRunSummary } from "./format";
+import { formatTimestamp } from "@/lib/format";
+import { runStatus, deliveryStatusLabel, sanitizeRunSummary } from "./format";
 import { StatusRunBadge } from "./Primitives";
 
 export function RunRow({ run }: { run: AutomationTaskRun }) {
@@ -47,7 +48,7 @@ export function RunRow({ run }: { run: AutomationTaskRun }) {
         className="text-xs text-[#879188] sm:text-right"
         title={run.finishedAt || run.createdAt}
       >
-        {formatDate(run.finishedAt || run.createdAt)}
+        {formatTimestamp(run.finishedAt || run.createdAt)}
         <ChevronRight size={14} className="ml-1 inline" />
       </span>
     </Link>

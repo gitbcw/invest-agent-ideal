@@ -11,6 +11,7 @@ import { fetchConversations } from "@/components/chat/api";
 import { ACTIVE_CONVERSATION_STORAGE_KEY, conversationNavigationUrl } from "@/components/chat/conversation-navigation";
 import type { ConversationListItem } from "@/components/chat/types";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { beijingDateLabel, beijingDayKey, beijingHour, formatClockTime } from "@/lib/format";
 import { withTimeout } from "@/lib/with-timeout";
 
 interface AttentionItem {
@@ -32,18 +33,11 @@ async function fetchAttention(): Promise<{ items: AttentionItem[] } & AttentionS
 
 const BRIEF_PROMPT = "根据我今天的待处理事项、定时任务运行情况和最新报告，生成一份今日简报：先列出需要我判断的事，再给每件事的下一步条件。";
 
-function localDayKey(value: string | null | undefined): string | null {
+/** 某个时间戳在北京时间是哪一天；空值或无法解析时返回 null。 */
+function dayKey(value: string | null | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return null;
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-function formatTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "—";
-  return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  return Number.isFinite(date.getTime()) ? beijingDayKey(date) : null;
 }
 
 function formatRelative(iso: string): string {
@@ -79,11 +73,11 @@ export function DecisionHome({ username }: { username: string }) {
       setFailed((current) => ({ ...current, [key]: !ok }));
     };
     void withTimeout(fetchAttention(), "待处理事项").then(setAttention).catch(() => mark("attention", false)).finally(() => mark("attention", true));
-    const today = localDayKey(new Date().toISOString());
+    const today = beijingDayKey(new Date());
     void Promise.all([withTimeout(fetchAutomations({ limit: 50 }), "任务"), withTimeout(fetchAutomationRunList({ limit: 50 }), "运行记录")])
       .then(([taskList, runList]) => {
         setTasks(taskList.items);
-        setTodayRuns(runList.items.filter((run) => localDayKey(run.finishedAt ?? run.startedAt ?? run.claimedAt) === today));
+        setTodayRuns(runList.items.filter((run) => dayKey(run.finishedAt ?? run.startedAt ?? run.claimedAt) === today));
       })
       .catch(() => mark("tasks", false))
       .finally(() => mark("tasks", true));
@@ -123,8 +117,10 @@ export function DecisionHome({ username }: { username: string }) {
     counts[run.status] = (counts[run.status] ?? 0) + 1;
     return counts;
   }, {});
-  const greeting = new Date().getHours() < 12 ? "上午好" : new Date().getHours() < 18 ? "下午好" : "晚上好";
-  const todayLabel = new Date().toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" });
+  // 问候语与日期按北京时间算：服务端和浏览器用同一口径，水合时才对得上。
+  const hour = beijingHour(new Date());
+  const greeting = hour < 12 ? "上午好" : hour < 18 ? "下午好" : "晚上好";
+  const todayLabel = beijingDateLabel(new Date());
 
   return (
     <div className="flex min-h-screen bg-[#f1f4f1] text-[#202123]">
@@ -228,7 +224,7 @@ export function DecisionHome({ username }: { username: string }) {
                     <ul className="mt-2 divide-y divide-[#edf0ed]">
                       {taskFocusRuns.map((run) => (
                         <li key={run.runId} className="flex items-center gap-2 py-3 text-sm">
-                          <span className="w-12 shrink-0 text-xs text-[#8a938c]">{formatTime(run.finishedAt ?? run.startedAt ?? run.claimedAt)}</span>
+                          <span className="w-12 shrink-0 text-xs text-[#8a938c]">{formatClockTime(run.finishedAt ?? run.startedAt ?? run.claimedAt)}</span>
                           <span className="min-w-0 flex-1 truncate">{taskNames.get(run.taskId) ?? "定时任务"}</span>
                           <span className={`shrink-0 text-xs ${run.status === "failed" || run.status === "cancelled" ? "text-[#a2343a]" : "text-[#a86f18]"}`}>{RUN_LABEL[run.status]}</span>
                         </li>

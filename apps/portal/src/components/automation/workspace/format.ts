@@ -126,17 +126,6 @@ export function formatSchedule(schedule: AutomationSchedule) {
   return `${frequency} ${schedule.time}`;
 }
 
-export function formatDate(value: string) {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : parsed.toLocaleString("zh-CN", {
-        timeZone: "Asia/Shanghai",
-        dateStyle: "short",
-        timeStyle: "short",
-      });
-}
-
 export function formatRelative(value: string) {
   const diff = new Date(value).getTime() - Date.now();
   const minutes = Math.round(Math.abs(diff) / 60000);

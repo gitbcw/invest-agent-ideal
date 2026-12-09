@@ -7,7 +7,8 @@ import { ArrowLeft, ChevronRight, FileSpreadsheet, Loader2, Paperclip, Send } fr
 import type { AutomationTask, AutomationTaskRun } from "@/lib/protocol";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
 import { continueAutomationInChat, fetchAutomation, fetchAutomationRun } from "../api";
-import { formatDate, deliveryStatusLabel, sanitizeRunSummary } from "./format";
+import { formatTimestamp } from "@/lib/format";
+import { deliveryStatusLabel, sanitizeRunSummary } from "./format";
 import { readError } from "./query";
 import { Info, InfoBlock, StatusRunBadge, Skeleton } from "./Primitives";
 
@@ -96,15 +97,15 @@ export function RunDetailView({
         <div className="mt-7 grid gap-3 sm:grid-cols-2">
           <Info
             label="计划时间"
-            value={run.scheduledFor ? formatDate(run.scheduledFor) : "未设置"}
+            value={run.scheduledFor ? formatTimestamp(run.scheduledFor) : "未设置"}
           />
           <Info
             label="开始时间"
-            value={run.startedAt ? formatDate(run.startedAt) : "尚未开始"}
+            value={run.startedAt ? formatTimestamp(run.startedAt) : "尚未开始"}
           />
           <Info
             label="完成时间"
-            value={run.finishedAt ? formatDate(run.finishedAt) : "进行中"}
+            value={run.finishedAt ? formatTimestamp(run.finishedAt) : "进行中"}
           />
           <Info
             label="任务版本"
