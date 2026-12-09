@@ -784,20 +784,6 @@ export class WorkspaceStore {
     await appendJsonl(path.join(this.root, "memory/change_log.jsonl"), record);
   }
 
-  async appendChangeLogOnce(record: unknown, operationKey: string): Promise<boolean> {
-    this.ensureReady();
-    const existing = await readJsonl<Record<string, unknown>>(path.join(this.root, "memory/change_log.jsonl"));
-    if (existing.some((entry) => {
-      const details = entry.details;
-      return details && typeof details === "object" && !Array.isArray(details)
-        && (details as Record<string, unknown>).operation_key === operationKey;
-    })) {
-      return false;
-    }
-    await this.appendChangeLog(record);
-    return true;
-  }
-
   // ----- 路径(供 trace/sandbox 审计使用) -----
 
   path(): string {
