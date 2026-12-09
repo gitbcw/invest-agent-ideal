@@ -5,7 +5,7 @@ import path from "node:path";
 
 const root = process.cwd();
 const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-const markdownFiles = ["AGENTS.md", ...walk("docs"), ...walk(".codex/skills")]
+const markdownFiles = ["AGENTS.md", "apps/portal/AGENTS.md", ...walk("docs"), ...walk(".codex/skills")]
   .filter((file) => file.endsWith(".md") && !file.startsWith("docs/archive/") && !file.includes("/.system/"));
 const contractFiles = new Set([
   "AGENTS.md",
@@ -15,6 +15,9 @@ const contractFiles = new Set([
   "docs/quality/test-system-health-review.md",
   ...markdownFiles.filter((file) => file.startsWith(".codex/skills/")),
 ]);
+// Portal 的 AGENTS.md 写的是 apps/portal 自己的脚本名。
+const packageFor = (file) => (file.startsWith("apps/portal/") ? "apps/portal/package.json" : "package.json");
+const scriptsFor = new Map([[packageFor("AGENTS.md"), packageJson.scripts]]);
 const errors = [];
 
 for (const file of markdownFiles) {
@@ -30,8 +33,12 @@ for (const file of markdownFiles) {
       if (/[<>{}*]/.test(reference) || reference.endsWith("/")) continue;
       checkPath(file, reference, lineAt(content, match.index), "repository path", true);
     }
+  }
+  if (contractFiles.has(file) || file === "apps/portal/AGENTS.md") {
     for (const match of content.matchAll(/npm run ([a-zA-Z0-9:_-]+)/g)) {
-      if (!packageJson.scripts[match[1]]) {
+      const scripts = scriptsFor.get(packageFor(file)) ?? JSON.parse(readFileSync(path.join(root, packageFor(file)), "utf8")).scripts;
+      scriptsFor.set(packageFor(file), scripts);
+      if (!scripts[match[1]]) {
         errors.push(`${file}:${lineAt(content, match.index)}: unknown npm script ${match[1]}`);
       }
     }

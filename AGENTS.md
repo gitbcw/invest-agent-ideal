@@ -18,4 +18,16 @@ Invest Agent 是一个网页端（Portal）优先的投资决策助手，自动�
 - `docs/archive/` 仅用于考古，除非当前权威文档明确引用。不得根据历史方案推翻当前契约。
 - 保留用户已有工作树改动；不得用 reset、checkout、批量覆盖或无关重构清除它们。
 
+红线里能判定的部分由仓库根的 `npm run check:guardrails` 强制（Portal 不引用运行时内部、`test-projects/` 不作实现来源、不引用已退役的生产目标、发布只同步代码且不推送）。授权类的红线检查不出来，仍然靠执行的人。
+
+## 纠正之后
+
+Agent 犯的错被纠正后，按顺序问三个问题，停在第一个答“能”的地方：
+
+1. 能不能改代码或脚本，让这个错误根本写不出来。
+2. 能不能写成确定性检查：lint 规则、编译选项、测试，或 `npm run verify` 里的检查脚本。
+3. 都不能，才写进说明，并且只写需要判断的部分。
+
+写在说明里的警告没有强制力，Agent 还会把它过度套用。清单与做法见 [docs/quality/code-layers-2026-12-08.md](docs/quality/code-layers-2026-12-08.md)。
+
 命令以 `package.json` 为准；当前运行时职责以 [docs/system-overview.md](docs/system-overview.md) 为准；可重复的工程与运维流程以项目 `.codex/skills/` 为准，其中 AI 应用故障诊断走 [ai-application-diagnosis](.codex/skills/ai-application-diagnosis/SKILL.md)（竞争性因果假设 + 最小验证实验持续降低不确定性；Context First 仅为先验偏好而非固定流程）。

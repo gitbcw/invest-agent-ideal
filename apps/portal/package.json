@@ -8,7 +8,7 @@
     "dev:relay": "tsx scripts/start-relay.ts",
     "dev:mock": "tsx scripts/start-mock-connector.ts",
     "build": "next build",
-    "test": "node --import tsx --test tests/*.test.ts",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "acceptance:browser": "npx tsx scripts/acceptance-browser.mts",
     "acceptance:auto-open-browser": "npx tsx scripts/acceptance-auto-open-browser.mts",
     "acceptance:assets-browser": "npx tsx scripts/acceptance-assets-browser.mts",

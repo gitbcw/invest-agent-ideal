@@ -275,8 +275,78 @@ Portal（`apps/portal/src` 241 个文件）：
 - 不设覆盖率的数字门槛：受上面说的行号映射偏移影响，数字在函数粒度上不完全可靠。把“从未被加载的文件清单”保持为零是更硬的指标，但要在每次验证里多跑一遍带覆盖率的全量（约多 25 秒），是否值得由用户决定。
 - Portal 的组件不做变异测试：界面行为靠浏览器巡检验证。
 
-第 3 层结束时：`tests/` 34,129 行、187 个测试文件、1000 个用例；Portal 24 个文件、134 个用例。分支 `chore/business-slimming-b` 相对 `main` 47 个提交，未合并、未发布。
+第 3 层结束时：`tests/` 34,129 行、187 个测试文件、1000 个用例；Portal 24 个文件、134 个用例。分支 `chore/business-slimming-b` 相对 `main` 48 个提交，未合并、未发布。
 
-## 第 4 层 散文（待开始）
+## 第 4 层 散文（进行中：先做“纠正落成检查”）
+
+### 原则
+
+Lauren Tan 的分层里，散文是倒数第二层：每次纠正 Agent 之后，先问能不能改代码让错误写不出来；不能，再问能不能写成确定性检查（lint、编译选项、测试）；都不行才写进说明，且只写需要判断的部分。写在说明里的警告没有强制力，Agent 还会把小纠正过度套用。
+
+“能不能写成检查”的判定标准：能不能描述成“输入 → 通过或失败”，不需要人判断。带“合理”“适度”“视情况”的，留在说明里。
+
+### 清单
+
+盘点范围：根 `AGENTS.md`、`apps/portal/AGENTS.md`、`docs/agent-context-quickstart.md`、`.codex/skills/` 10 份与 `.zcode/skills/` 1 份，外加前三层过程中我自己被纠正过的地方。`templates/` 下的 `AGENTS.md` 与 Skills 属于用户实例模板，不在范围。
+
+已经是检查或设计（原有）：
+
+| 指令 | 落点 |
+| --- | --- |
+| 文档里的链接、仓库路径、npm 脚本名必须有效 | `npm run check:agent-context` |
+| 服务工具注册的必须可分派、分派的必须已注册；模型链常量一致 | `npm run check:source-constraints` |
+| Portal 请求体 schema 必须 `.strict()`，scope 不由浏览器声明；应用内跳转走 router；色值只在 `tokens.ts` | lint 规则 |
+| 替换生产数据的恢复脚本不得误触 | `apply-volcano-runtime.sh` 须显式确认口令且目录完全匹配 |
+| 增量发布不得带删除 | 预演发现任何删除即拒绝 |
+
+本次落成检查：
+
+| 指令（原出处） | 落点 |
+| --- | --- |
+| Portal 不得引用运行时内部（两份 AGENTS.md） | `check:guardrails` B1：`apps/portal` 下的相对导入解析后必须仍在 `apps/portal` 内 |
+| `test-projects/` 不得作为实现来源（两份 AGENTS.md） | `check:guardrails` B2 |
+| 不得把 `archive/pre-mastra`、旧 Portal 服务器目录当生产目标（根 AGENTS.md） | `check:guardrails` R1 |
+| 普通发布只同步代码，保留 `.env`、数据库、工作区、复盘、状态（根 AGENTS.md、Portal AGENTS.md、volcano-ops） | `check:guardrails` D1–D3：带删除的同步必须带排除清单；清单必须含运行数据；任意深度的排除模式不得命中生产代码 |
+| 代码发布不等于授权推送（Portal AGENTS.md） | `check:guardrails` D4：发布脚本不得出现 `git push` |
+| lint 基线只减不增（第 2 层文档里的注意事项） | `check:lint-baseline`：工作区的基线总数不得超过 HEAD |
+
+本次改设计：
+
+| 问题 | 做法 |
+| --- | --- |
+| Portal 放在子目录里的测试不会被执行（根目录的同类问题已在第 3 层修过） | `apps/portal` 的 `npm test` 改为递归匹配 |
+| Portal 的 `AGENTS.md` 不在文档检查范围 | `check:agent-context` 覆盖它的脚本名与链接，脚本名按 `apps/portal/package.json` 核对。接入当场就查出它让 Agent 用 `npm run deploy:volcano` 发布，而这个脚本不存在（实际入口是 `scripts/deploy-volcano.sh`），已改正 |
+
+留作散文：
+
+| 指令 | 原因 |
+| --- | --- |
+| 不经授权不动生产数据；模板资产逐文件确认；保留工作树改动；发布不等于推送 | 授权，检查看不出“有没有授权” |
+| 安全保证由服务层强制；不替用户决定投资口径 | 架构与产品判断 |
+| Portal 的产品契约（外壳、自动打开产物、复盘页只读、回测报告取数） | 产品口径；行为由 Portal 测试与浏览器巡检验证 |
+| 固定 IP 的 HTTP 页面必须可用，不依赖 HTTPS | 剪贴板等接口有降级写法，lint 会误报；由 `acceptance:pwa-browser` 巡检 |
+| 现行文档可以引用归档 | 现有 28 处引用，是否算“明确引用”要逐条判断 |
+| 不手写 `eslint-disable` 掩盖新违规 | 存量 5 处都带原因，全部禁止会误报 |
+| Skills 里的发布流程、诊断方法、按精确 ID 清理实例 | 操作规程与判断 |
+| 框架约定消费的导出不能按名字检索；生成代码的脚本要验证排版不变 | 第 1 层的两条教训，工具是一次性的，已删 |
+
+没有逐项核对的一条：Portal AGENTS.md 的“不暴露连接器令牌、绝对路径、工作区根目录、跨用户字段”。它逐个接口才判得清，留给第 4 层的其余部分。
+
+### 验证
+
+两条新命令都接进了 `npm run verify`（`verify.yml` 在 CI 里跑它）。每条规则都把对应文件改坏过一次，确认检查报错、文件名与行号正确：
+
+- B1：Portal 测试里加一条指向仓库根 `src/` 的导入，静态与动态各一次。引用 Portal 自己的 `../src/` 不报。
+- B2、R1：各加一条违规引用。
+- D1：发布脚本去掉排除清单参数；增量发布的预演改用别的清单。
+- D2：从排除清单删掉 `.env`、`/artifacts`。
+- D3：排除清单加一行裸 `lib`（命中 `apps/portal/src/lib`）；写成 `/lib` 不报。
+- D4：发布脚本加一句 `git push`。
+- 基线：给任意一条基线计数加 3。
+- Portal 的 `AGENTS.md` 里写一个不存在的脚本名。
+
+过程中的一次返工，留作提醒：边界规则最先写成 lint 的正则（“若干个 `../` 后接 `src/`”），80 处报错全是 Portal 的测试和脚本在引用自己的代码——它们在 `apps/portal/src` 之外，自己的代码也要经 `../src/`。按正则分不清，改成解析导入路径后才对。规则上线前先跑一遍全仓，报错数量不对预期就先怀疑规则。
+
+同类教训第二条：把 Portal 的 `AGENTS.md` 接进脚本名检查时，第一版把判断写在了错误的条件分支里，改坏文件试跑显示通过。检查本身也要有“能变红”的证据，看到全绿先确认它真的在跑。
 
 ## 第 5 层 人工评审（待开始）
