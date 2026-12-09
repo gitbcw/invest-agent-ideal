@@ -17,7 +17,7 @@
 import "node:process";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
@@ -101,7 +101,7 @@ function spawnNode(args: string[], env: NodeJS.ProcessEnv): Worker {
 }
 
 /** 起隔离环境并通过 doctor：任一项不满足就抛错，不让场景在坏环境里取证。 */
-export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => Promise<void> }> {
+export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => Promise<void>; setOutDir: (dir: string) => void }> {
   const runDir = mkdtempSync(path.join(tmpdir(), "portal-verify-"));
   const port = await freePort();
   const relayPort = await freePort();
@@ -130,6 +130,12 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   const stop = async () => {
     for (const worker of workers) worker.kill();
     await Promise.allSettled(workers.map((worker) => worker.done));
+    // 留一份运行日志在报告目录：排查“页面在等哪个命令”时看 _logs/mock.log。
+    const logDir = path.join(outDir, "_logs");
+    mkdirSync(logDir, { recursive: true });
+    for (const name of readdirSync(runDir).filter((entry) => entry.endsWith(".log"))) {
+      writeFileSync(path.join(logDir, name), readFileSync(path.join(runDir, name)));
+    }
     rmSync(runDir, { recursive: true, force: true });
     rmSync(path.join(portalRoot, env.PORTAL_NEXT_DIST_DIR), { recursive: true, force: true });
     for (const { file, content } of guarded) {
@@ -145,7 +151,9 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   void run("portal", ["server.ts"]);
   const base = `http://127.0.0.1:${port}`;
   if (!(await waitHttp(`${base}/api/health`, 120_000))) {
-    await stop();
+    workers.forEach((worker) => worker.kill());
+    await Promise.allSettled(workers.map((worker) => worker.done));
+    rmSync(runDir, { recursive: true, force: true });
     throw new Error("Portal 没有在 120 秒内启动");
   }
   const mock = run("mock", ["scripts/start-mock-connector.ts"]);
@@ -233,6 +241,10 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   };
   return {
     ctx,
+    // 多个场景共用一份环境时，每个场景开始前把输出目录切到自己的报告目录（截图与运行日志都写到这里）。
+    setOutDir: (dir: string) => {
+      outDir = dir;
+    },
     stop: async () => {
       await browser.close().catch(() => undefined);
       await stop();

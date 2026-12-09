@@ -96,6 +96,7 @@ try {
     const outDir = path.join(outRoot, scenario.area);
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
+    env.setOutDir(outDir);
     console.log(`\n=== ${scenario.area}：${scenario.title}`);
     try {
       await scenario.run(env.ctx);
