@@ -26,7 +26,7 @@ test("Mastra periodic reviews are scope-bound service records", async () => {
       summary: "summary", content: "# Weekly", data: { scheduled: true },
     });
     assert.equal(await periodicReviewBackend.get("alice", "instance-b", "weekly", "2026-08-09_weekly"), null);
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM mastra_review_memory_records WHERE record_type = 'periodic_review'").get().count, 1);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS count FROM mastra_review_memory_records WHERE record_type = 'periodic_review'").get() as { count: number }).count, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

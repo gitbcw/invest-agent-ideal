@@ -254,10 +254,10 @@ const CONTENT_A = { assetId: "asset_a1", assetVersionId: "ver_a1", contentChecks
 
 test("isolated DB: tables created, re-running initDb is idempotent (repeatable upgrade)", async () => {
   const { db } = await fixture;
-  const tables = db.sqlite
+  const tables = (db.sqlite
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'agent_space_%' ORDER BY name")
-    .all()
-    .map((r: { name: string }) => r.name);
+    .all() as Array<{ name: string }>)
+    .map((r) => r.name);
   assert.equal(tables.length, 22);
   db.initDb();
   const checkpoint = db.sqlite.prepare("SELECT key FROM schema_migrations WHERE key='agent_space_v1'").get();
@@ -276,10 +276,10 @@ test("R5: upgrade with existing data preserves old-domain and new-domain rows", 
 
 test("fixture reset (not recovery): dropping the domain recreates an empty structure", async () => {
   const { db } = await fixture;
-  const names = db.sqlite
+  const names = (db.sqlite
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'agent_space_%'")
-    .all()
-    .map((r: { name: string }) => r.name);
+    .all() as Array<{ name: string }>)
+    .map((r) => r.name);
   db.sqlite.transaction(() => {
     for (const n of names) db.sqlite.exec(`DROP TABLE IF EXISTS ${n}`);
   })();

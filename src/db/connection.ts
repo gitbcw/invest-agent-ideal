@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 
 mkdirSync(dirname(config.db.path), { recursive: true });
 
-export const sqlite: any = new Database(config.db.path);
+export const sqlite: Database.Database = new Database(config.db.path);
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");
 

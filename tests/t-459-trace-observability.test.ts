@@ -89,13 +89,13 @@ test("自动化 run（runId）载荷落库，交互会话（无 runId）不落",
       { toolCallId: "tc-1", serverId: "market-data-tool", toolName: "get_hist_kline", status: "success", startedAt: "2026-09-03T12:00:00.000Z", input: { text: '{"symbol":"600519"}', truncated: false, totalChars: 19 }, output: { text: "z".repeat(40000), truncated: true, totalChars: 120000 } },
     ],
   });
-  const rows = sqlite.prepare("SELECT * FROM automation_tool_payloads WHERE run_id = 'atrun_t459-run-1'").all();
+  const rows = sqlite.prepare("SELECT * FROM automation_tool_payloads WHERE run_id = 'atrun_t459-run-1'").all() as Array<{ tool_call_id: string; input_truncated: number; output_truncated: number; output_total_chars: number; trace_id: string }>;
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].tool_call_id, "tc-1");
-  assert.equal(rows[0].input_truncated, 0);
-  assert.equal(rows[0].output_truncated, 1);
-  assert.equal(rows[0].output_total_chars, 120000);
-  assert.equal(rows[0].trace_id, "t459-trace-1");
+  assert.equal(rows[0]?.tool_call_id, "tc-1");
+  assert.equal(rows[0]?.input_truncated, 0);
+  assert.equal(rows[0]?.output_truncated, 1);
+  assert.equal(rows[0]?.output_total_chars, 120000);
+  assert.equal(rows[0]?.trace_id, "t459-trace-1");
 
   await trace.recordAgentTrace({
     traceId: "t459-trace-2",
@@ -104,7 +104,7 @@ test("自动化 run（runId）载荷落库，交互会话（无 runId）不落",
     userText: "聊天消息", mode: "chat", status: "success",
     toolPayloads: [{ toolCallId: "tc-chat", status: "success", startedAt: "2026-09-03T12:05:00.000Z", input: { text: "secret-adjacent", truncated: false, totalChars: 15 } }],
   });
-  const chatRows = sqlite.prepare("SELECT COUNT(*) AS n FROM automation_tool_payloads WHERE trace_id = 't459-trace-2'").get();
+  const chatRows = sqlite.prepare("SELECT COUNT(*) AS n FROM automation_tool_payloads WHERE trace_id = 't459-trace-2'").get() as { n: number };
   assert.equal(chatRows.n, 0);
 });
 
@@ -125,7 +125,7 @@ test("任务修订编辑来源：显式来源落库，缺省显式 unknown 不�
     editSource: "portal",
     editSourceRef: "portal-req-1",
   });
-  const createdRow = sqlite.prepare("SELECT edit_source, edit_source_ref FROM automation_task_revisions WHERE revision_id = ?").get(created.currentRevisionId);
+  const createdRow = sqlite.prepare("SELECT edit_source, edit_source_ref FROM automation_task_revisions WHERE revision_id = ?").get(created.currentRevisionId) as { edit_source: string; edit_source_ref: string };
   assert.equal(createdRow.edit_source, "portal");
   assert.equal(createdRow.edit_source_ref, "portal-req-1");
 
@@ -137,7 +137,7 @@ test("任务修订编辑来源：显式来源落库，缺省显式 unknown 不�
     editSource: "agent",
     editSourceRef: "atrun_agent-run",
   });
-  const updatedRow = sqlite.prepare("SELECT edit_source, edit_source_ref FROM automation_task_revisions WHERE revision_id = ?").get(updated.currentRevisionId);
+  const updatedRow = sqlite.prepare("SELECT edit_source, edit_source_ref FROM automation_task_revisions WHERE revision_id = ?").get(updated.currentRevisionId) as { edit_source: string; edit_source_ref: string };
   assert.equal(updatedRow.edit_source, "agent");
   assert.equal(updatedRow.edit_source_ref, "atrun_agent-run");
 
@@ -147,7 +147,7 @@ test("任务修订编辑来源：显式来源落库，缺省显式 unknown 不�
     expectedRevision: updated.currentRevision,
     instruction: "再更新一次（无来源）",
   });
-  const untouchedRow = sqlite.prepare("SELECT edit_source FROM automation_task_revisions WHERE revision_id = ?").get(untouched.currentRevisionId);
+  const untouchedRow = sqlite.prepare("SELECT edit_source FROM automation_task_revisions WHERE revision_id = ?").get(untouched.currentRevisionId) as { edit_source: string };
   assert.equal(untouchedRow.edit_source, "unknown");
 
   const bogus = await automation.updateAutomationTask({
@@ -157,7 +157,7 @@ test("任务修订编辑来源：显式来源落库，缺省显式 unknown 不�
     instruction: "伪造来源测试",
     editSource: "nonsense" as never,
   });
-  const bogusRow = sqlite.prepare("SELECT edit_source FROM automation_task_revisions WHERE revision_id = ?").get(bogus.currentRevisionId);
+  const bogusRow = sqlite.prepare("SELECT edit_source FROM automation_task_revisions WHERE revision_id = ?").get(bogus.currentRevisionId) as { edit_source: string };
   assert.equal(bogusRow.edit_source, "unknown");
 });
 
@@ -177,7 +177,7 @@ test("90 天滚动清理：只删过期载荷行，不碰主体记录", async ()
     .map((row) => row.run_id);
   assert.deepEqual(remaining.filter((runId) => runId.startsWith("atrun_old") || runId.startsWith("atrun_edge")), []);
   assert.ok(remaining.includes("atrun_recent"));
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces WHERE trace_id = 'keep-trace'").get().n, 1);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces WHERE trace_id = 'keep-trace'").get() as { n: number }).n, 1);
 });
 
 test("TRACE_PAYLOAD_RETENTION_ENABLED=false 时不清理也不 claim 运行记录", async () => {

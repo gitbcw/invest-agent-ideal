@@ -18,6 +18,9 @@ import { z } from "zod/v4";
 
 export const PROJECT_ID = "invest-agent";
 
+/** 这两个夹具函数直接执行插入语句；类型取自真实的数据库模块，手写的窄类型会和真实签名对不上。 */
+export type SqlModule = Pick<typeof import("../../src/db/index.js"), "sqlite">;
+
 /** 每个测试文件一个临时根：所有 env 必须在导入任何服务模块之前设好。 */
 export function prepareTempRoot(prefix: string): string {
   const root = mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -80,7 +83,7 @@ export async function createStrategy(tools: unknown, context: Record<string, unk
   return { strategyId, versionId: currentVersionId };
 }
 
-export function seedConversation(db: { sqlite: { prepare: (sql: string) => { run: (...args: unknown[]) => unknown } } }, scope: TestScope): void {
+export function seedConversation(db: SqlModule, scope: TestScope): void {
   const now = new Date().toISOString();
   db.sqlite.prepare(`
     INSERT OR IGNORE INTO conversation_sessions
@@ -89,7 +92,7 @@ export function seedConversation(db: { sqlite: { prepare: (sql: string) => { run
   `).run(scope.conversationId, scope.userId, scope.projectId, scope.instanceId, scope.instanceId, now, now);
 }
 
-export function addUserConfirmation(db: { sqlite: { prepare: (sql: string) => { run: (...args: unknown[]) => unknown } } }, scope: TestScope, messageId: string, content: string): void {
+export function addUserConfirmation(db: SqlModule, scope: TestScope, messageId: string, content: string): void {
   db.sqlite.prepare(`
     INSERT INTO conversation_messages
       (message_id, conversation_id, user_id, project_id, instance_id, assistant_id, channel, role, content, created_at)

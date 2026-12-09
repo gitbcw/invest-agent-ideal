@@ -43,7 +43,7 @@ test("applying the low-disturbance preset creates typed tasks and compat prefere
     const revisions = sqlite.prepare("SELECT schedule_json AS scheduleJson FROM automation_task_revisions WHERE task_id LIKE 'preset_%'").all() as Array<{ scheduleJson: string }>;
     const monthlySchedule = revisions.map((row) => JSON.parse(row.scheduleJson)).find((schedule) => schedule.frequency === "monthly");
     assert.equal(monthlySchedule?.monthlyDay, 1);
-    const marketWatchSchedule = JSON.parse(sqlite.prepare("SELECT schedule_json AS s FROM automation_task_revisions r JOIN automation_tasks t ON t.task_id=r.task_id WHERE t.task_type='scheduled-market-watch'").get().s);
+    const marketWatchSchedule = JSON.parse((sqlite.prepare("SELECT schedule_json AS s FROM automation_task_revisions r JOIN automation_tasks t ON t.task_id=r.task_id WHERE t.task_type='scheduled-market-watch'").get() as { s: string }).s);
     assert.deepEqual(marketWatchSchedule.windows, ["09:55", "11:20", "14:30"]);
 
     // Review briefs are pushed on publish; market-watch pushes conditionally.
@@ -58,7 +58,7 @@ test("applying the low-disturbance preset creates typed tasks and compat prefere
     const second = await applyPreset(scope, "low-disturbance-review");
     assert.deepEqual(second.created, []);
     assert.equal(second.skipped.length, 4);
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scope.userId).c, 4);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scope.userId) as { c: number }).c, 4);
 
     // P4b: applyPreset no longer mirrors scheduling into runtime
     // preferences — tasks are the only schedule source.
@@ -85,8 +85,8 @@ test("applying the low-disturbance preset creates typed tasks and compat prefere
     const appliedB = await applyPreset(scopeB, "low-disturbance-review");
     assert.equal(appliedB.created.length, 4, "second scope creates all four tasks");
     assert.deepEqual(appliedB.skipped, []);
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scopeB.userId).c, 4);
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scope.userId).c, 4);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scopeB.userId) as { c: number }).c, 4);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS c FROM automation_tasks WHERE user_id=?").get(scope.userId) as { c: number }).c, 4);
 
     // A task already occupying the preset id under another scope is skipped
     // as a conflict instead of failing the whole wizard.

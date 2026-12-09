@@ -207,7 +207,7 @@ test("monthly rollover create with a drifted schema is rejected at the service l
     delivery: { mode: "none" },
   });
   await automation.activateAutomationTask({ ...baseScope, taskId: task.taskId, expectedRevision: 1 });
-  assert.equal(JSON.parse(db.sqlite.prepare("SELECT output_json o FROM automation_task_revisions WHERE task_id=? AND revision=1").get(task.taskId).o).expectedSchema.columnCount, 17);
+  assert.equal(JSON.parse((db.sqlite.prepare("SELECT output_json o FROM automation_task_revisions WHERE task_id=? AND revision=1").get(task.taskId) as { o: string }).o).expectedSchema.columnCount, 17);
 
   const now = new Date();
   const target = `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, "0")}月schema测试表.xlsx`;

@@ -37,7 +37,7 @@ test("Mastra runtime preferences are scope-bound and workspace-free", async () =
     assert.equal(notification.preference.mode, "active_watch");
     assert.deepEqual(await second.readSchedules(), {});
     assert.deepEqual(await second.readNotification(), {});
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM mastra_runtime_preferences WHERE user_id = ?").get("alice").count, 1);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS count FROM mastra_runtime_preferences WHERE user_id = ?").get("alice") as { count: number }).count, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

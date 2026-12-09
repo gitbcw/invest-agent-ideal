@@ -504,14 +504,14 @@ export function listPublicSkillReleases(): Array<{
   contentChecksum: string;
   publishedAt: string;
 }> {
-  return sqlite
+  const rows = sqlite
     .prepare(
       `SELECT r.release_id, r.skill_id, r.release_version, r.version_id, r.content_checksum, r.published_at
        FROM agent_space_skill_releases r JOIN agent_space_skills s ON s.skill_id = r.skill_id
        WHERE r.visibility='public' AND r.status='published' AND s.status <> 'deleted' ORDER BY r.created_at DESC`,
     )
-    .all()
-    .map((r: { release_id: string; skill_id: string; release_version: string; version_id: string; content_checksum: string; published_at: string }) => ({
+    .all() as Array<{ release_id: string; skill_id: string; release_version: string; version_id: string; content_checksum: string; published_at: string }>;
+  return rows.map((r) => ({
       releaseId: r.release_id,
       skillId: r.skill_id,
       releaseVersion: r.release_version,

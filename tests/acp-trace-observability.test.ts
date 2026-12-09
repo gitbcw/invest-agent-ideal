@@ -28,7 +28,7 @@ test("agent trace stores compact metadata and preserves the pre-conversation leg
     `);
 
     initDb();
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces_legacy_runtime_v1").get().n, 1);
+    assert.equal((sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces_legacy_runtime_v1").get() as { n: number }).n, 1);
     assert.equal((await db.select().from(agentTraces)).some((row) => row.id === 3), false);
 
     const { recordAgentTrace } = await import("../src/runtime/trace.js");
@@ -96,7 +96,7 @@ test("agent trace stores compact metadata and preserves the pre-conversation leg
     assert.match(row.reviewContextSummary ?? "", /"toolCallsAfterExhaustion":0/);
     assert.match(row.toolCalls ?? "", /quant_screen_stocks/);
     assert.doesNotMatch(row.toolCalls ?? "", /secret/);
-    assert.equal(sqlite.prepare("SELECT json_valid(tool_calls) AS valid FROM agent_traces WHERE user_id = ?").get("trace-user").valid, 1);
+    assert.equal((sqlite.prepare("SELECT json_valid(tool_calls) AS valid FROM agent_traces WHERE user_id = ?").get("trace-user") as { valid: number }).valid, 1);
 
     await recordAgentTrace({
       conversationId: "large-json-conversation",
@@ -108,7 +108,7 @@ test("agent trace stores compact metadata and preserves the pre-conversation leg
     });
     const [largeRow] = await db.select().from(agentTraces).where(eq(agentTraces.conversationId, "large-json-conversation"));
     assert.ok(largeRow, "the large tool output turn is stored");
-    assert.equal(sqlite.prepare("SELECT json_valid(tool_calls) AS valid FROM agent_traces WHERE conversation_id = ?").get("large-json-conversation").valid, 1);
+    assert.equal((sqlite.prepare("SELECT json_valid(tool_calls) AS valid FROM agent_traces WHERE conversation_id = ?").get("large-json-conversation") as { valid: number }).valid, 1);
     assert.match(largeRow.toolCalls ?? "", /"truncated":true/);
     sqlite.close();
   } finally {
