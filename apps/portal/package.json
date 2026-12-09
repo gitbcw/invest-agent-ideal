@@ -9,6 +9,8 @@
     "dev:mock": "tsx scripts/start-mock-connector.ts",
     "build": "next build",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "verify:ui": "npx tsx scripts/verify/index.mts",
+    "check:ui-coverage": "npx tsx scripts/verify/index.mts --check-coverage",
     "acceptance:browser": "npx tsx scripts/acceptance-browser.mts",
     "acceptance:auto-open-browser": "npx tsx scripts/acceptance-auto-open-browser.mts",
     "acceptance:assets-browser": "npx tsx scripts/acceptance-assets-browser.mts",

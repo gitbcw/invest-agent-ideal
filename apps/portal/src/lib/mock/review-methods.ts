@@ -176,9 +176,9 @@ function buildStore(): MockReviewStore {
   summaryList.push(summary);
   const adopted = new Map<string, ReviewPreset>();
   return {
-    methods: [summary],
+    methods: summaryList,
     adopt: (preset, id) => {
-      if (adopted.has(id)) return;
+      if (adopted.has(id)) return false;
       adopted.set(id, preset);
       const item: ReviewMethodSummary = {
         methodId: id, name: preset.name, status: "active", version: 1, schedule: preset.contract.schedule, scopeBrief: preset.contract.scope.slice(0, 120),
@@ -187,6 +187,7 @@ function buildStore(): MockReviewStore {
       };
       // methods 以最新在前排列。
       summaryList.unshift(item);
+      return true;
     },
     get: (id) => {
       const preset = adopted.get(id);

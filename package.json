@@ -27,7 +27,7 @@
     "portal:lint": "npm run lint -- --quiet apps/portal",
     "check:agent-context": "node scripts/check-agent-context.mjs",
     "verify:portal": "npm --prefix apps/portal run typecheck && npm --prefix apps/portal test && npm --prefix apps/portal run build",
-    "verify": "npm run lint && npm run check:lint-baseline && npm run typecheck && npm test && npm run check:agent-context && npm run check:source-constraints && npm run check:guardrails && npm run mcp:check && npm run build && npm run test:boundary && npm run verify:portal",
+    "verify": "npm run lint && npm run check:lint-baseline && npm run typecheck && npm test && npm run check:agent-context && npm run check:source-constraints && npm run check:guardrails && npm --prefix apps/portal run check:ui-coverage && npm run mcp:check && npm run build && npm run test:boundary && npm run verify:portal",
     "smoke:review-viewpoint": "npm run build && node scripts/review-viewpoint-smoke.mjs",
     "smoke:indicators": "npm run build && node scripts/indicators-smoke.mjs",
     "smoke:schedules-loader": "npm run build && node scripts/schedules-loader-smoke.mjs",

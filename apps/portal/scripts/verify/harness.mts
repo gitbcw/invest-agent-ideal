@@ -101,7 +101,7 @@ function spawnNode(args: string[], env: NodeJS.ProcessEnv): Worker {
 }
 
 /** 起隔离环境并通过 doctor：任一项不满足就抛错，不让场景在坏环境里取证。 */
-export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => Promise<void>; setOutDir: (dir: string) => void }> {
+export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => Promise<void> }> {
   const runDir = mkdtempSync(path.join(tmpdir(), "portal-verify-"));
   const port = await freePort();
   const relayPort = await freePort();
@@ -117,10 +117,9 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   const workers: Worker[] = [];
   // Next 启动时会改写这两个文件（把构建目录的类型声明加进 tsconfig）。隔离实例不该在工作树上留痕迹：
   // 启动前记下原内容，停掉后原样写回。
-  const guarded = ["tsconfig.json", "next-env.d.ts"].map((name) => {
-    const file = path.join(portalRoot, name);
-    return { file, content: existsSync(file) ? readFileSync(file) : null };
-  });
+  // next-env.d.ts 内容固定，启动前记下原内容，停掉后原样写回。
+  const nextEnvFile = path.join(portalRoot, "next-env.d.ts");
+  const nextEnvContent = existsSync(nextEnvFile) ? readFileSync(nextEnvFile) : null;
   const run = (name: string, args: string[]) => {
     const worker = spawnNode(args, env);
     workers.push(worker);
@@ -138,12 +137,19 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
     }
     rmSync(runDir, { recursive: true, force: true });
     rmSync(path.join(portalRoot, env.PORTAL_NEXT_DIST_DIR), { recursive: true, force: true });
-    for (const { file, content } of guarded) {
-      if (content === null) {
-        if (existsSync(file)) unlinkSync(file);
-      } else if (!existsSync(file) || !readFileSync(file).equals(content)) {
-        writeFileSync(file, content);
-      }
+    // tsconfig.json 只摘掉本次实例的那一条 include（".next-verify-<端口>/types/**/*.ts"）。
+    // 不整体写回启动前的内容：多份实例同时运行时会互相覆盖，把别人加的条目留下来。
+    const tsconfigFile = path.join(portalRoot, "tsconfig.json");
+    if (existsSync(tsconfigFile)) {
+      const entry = `"${env.PORTAL_NEXT_DIST_DIR}/types/**/*.ts"`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const text = readFileSync(tsconfigFile, "utf8");
+      const cleaned = text.replace(new RegExp(`,\\s*${entry}|${entry},\\s*`), "");
+      if (cleaned !== text) writeFileSync(tsconfigFile, cleaned);
+    }
+    if (nextEnvContent === null) {
+      if (existsSync(nextEnvFile)) unlinkSync(nextEnvFile);
+    } else if (!existsSync(nextEnvFile) || !readFileSync(nextEnvFile).equals(nextEnvContent)) {
+      writeFileSync(nextEnvFile, nextEnvContent);
     }
   };
 
@@ -241,10 +247,6 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   };
   return {
     ctx,
-    // 多个场景共用一份环境时，每个场景开始前把输出目录切到自己的报告目录（截图与运行日志都写到这里）。
-    setOutDir: (dir: string) => {
-      outDir = dir;
-    },
     stop: async () => {
       await browser.close().catch(() => undefined);
       await stop();
@@ -297,7 +299,8 @@ ${steps.map((s) => `<div class="card"><div>
 ${s.shot ? `<img src="${s.shot}" alt="${esc(s.title)}">` : "<p style='color:#888'>（没有截图）</p>"}</div>`).join("")}
 
 <h2>补充</h2>
-<details open><summary>返回失败的请求（去重）。未登录时的 401 是正常的；其余失败要能解释</summary><p>${failedRequests.map(esc).join("<br>") || "无"}</p></details>
+<p style="color:#888;font-size:13px">环境说明：隔离实例没有配置真实运行时，直连运行时的接口（/api/onboarding/*、/api/wechat/binding* 等）会返回 502，属预期；未登录时的 401 也属预期。其余失败要能解释。</p>
+<details open><summary>返回失败的请求（去重）</summary><p>${failedRequests.map(esc).join("<br>") || "无"}</p></details>
 <details open><summary>页面脚本自身抛出的错误（应为 0 条）</summary><p>${scriptErrors.map(esc).join("<br>") || "无"}</p></details>
 </html>`;
   writeFileSync(path.join(outDir, "report.html"), html);

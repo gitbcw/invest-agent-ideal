@@ -41,6 +41,17 @@ npm run build
 git diff --check
 ```
 
+When a change touches a page or a component's behavior, run the UI verification for that area and look at the report before asking for review:
+
+```bash
+npx tsx scripts/verify/index.mts <area>        # one or more areas; no argument runs all (about 20 minutes)
+npx tsx scripts/verify/index.mts --check-coverage
+```
+
+It starts an isolated Portal (own ports, own database, own build directory, mock connector), drives real user paths, and writes evidence to `.tmp/verify-portal/latest/<area>/report.html`: for each step the user-level action, what should be seen, what was actually seen, and a screenshot. Scenarios live in `scripts/verify/scenarios/`, mock data in `src/lib/mock/extra/`. Every page route must be claimed by a scenario or registered as manual-only; `check:ui-coverage` fails otherwise and is part of the repository-root `verify` chain.
+
+When a UI change alters what a user sees, update the matching scenario in the same commit and keep the expectation honest: a step that cannot be verified locally fails with the reason ("验不了：…"), it does not pass. A failing step that reflects a real product defect is left failing until the defect is fixed.
+
 Local development uses `npm run dev` on `http://127.0.0.1:3100` plus `npm run dev:mock` or the real local connector. Production code deployment uses `scripts/deploy-volcano.sh` from the repository root (the `volcano-ops` skill describes the flow), followed by `/api/health`, public HTTP login, PM2 and fresh error-log checks.
 
 Production deployment does not authorize a Git push or data migration. Do not replace production Portal data or runtime workspaces as part of a code release.

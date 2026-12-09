@@ -31,7 +31,7 @@ import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { mockReviewStore } from "./review-methods";
 import { MOCK_REVIEW_PRESETS } from "./review-presets";
-import { extraMockCapabilities, extraMockCommands } from "./extra";
+import { extraMockCapabilities, extraMockCommands, type MockCommand } from "./extra";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
@@ -330,11 +330,17 @@ export class MockConnector {
           break;
         }
         const methodId = `rvm_preset_${preset.presetId}`;
-        mockReviewStore().adopt(preset, methodId);
-        this.sendResponse(env.type, env.requestId, { methodId, taskId: null, created: true, runId: null, runError: null });
+        const created = mockReviewStore().adopt(preset, methodId);
+        this.sendResponse(env.type, env.requestId, { methodId, taskId: null, created, runId: null, runError: null });
         break;
       }
       case PORTAL_TYPES.BACKTEST_RUNS_LIST: {
+        // 扩展表里有就用扩展表，这样回测页“有数据”的样子也能验证。
+        const extra = extraMockCommands[env.type];
+        if (extra) {
+          this.dispatchExtra(env, extra);
+          break;
+        }
         this.sendResponse(env.type, env.requestId, { items: [] });
         break;
       }
@@ -360,18 +366,23 @@ export class MockConnector {
           });
           break;
         }
-        const ctx = { log: (message: string) => this.options.onLog?.(`[mock:${this.options.scenario}] ${message}`) };
-        void Promise.resolve()
-          .then(() => command(env.payload, ctx))
-          .then((result) => {
-            if (result.ok) this.sendResponse(env.type, env.requestId, result.data);
-            else this.sendErrorResponse(env.type, env.requestId, { code: result.code, message: result.message, retryable: result.retryable ?? false });
-          })
-          .catch((error: unknown) => {
-            this.sendErrorResponse(env.type, env.requestId, { code: "INTERNAL_ERROR", message: String(error), retryable: false });
-          });
+        this.dispatchExtra(env, command);
       }
     }
+  }
+
+  /** 扩展命令：处理函数只返回数据或错误，信封在这里收发。 */
+  private dispatchExtra(env: PortalEnvelope, command: MockCommand) {
+    const ctx = { log: (message: string) => this.options.onLog?.(`[mock:${this.options.scenario}] ${message}`) };
+    void Promise.resolve()
+      .then(() => command(env.payload, ctx))
+      .then((result) => {
+        if (result.ok) this.sendResponse(env.type, env.requestId, result.data);
+        else this.sendErrorResponse(env.type, env.requestId, { code: result.code, message: result.message, retryable: result.retryable ?? false });
+      })
+      .catch((error: unknown) => {
+        this.sendErrorResponse(env.type, env.requestId, { code: "INTERNAL_ERROR", message: String(error), retryable: false });
+      });
   }
 
   private handleList(env: PortalEnvelope) {
