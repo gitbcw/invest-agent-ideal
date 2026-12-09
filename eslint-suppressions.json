@@ -275,7 +275,7 @@
   },
   "apps/portal/src/components/workspace/StrategiesPanel.tsx": {
     "@typescript-eslint/no-unsafe-argument": {
-      "count": 7
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 7

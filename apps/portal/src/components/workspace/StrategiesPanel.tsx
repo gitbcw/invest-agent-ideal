@@ -30,6 +30,13 @@ type DialogState =
   | { mode: "edit"; strategy: StrategyCard }
   | { mode: "create" };
 
+/** 接口的 error 是 { code, message } 对象：直接塞进 Error 会显示成 [object Object]。 */
+function errorText(value: unknown, fallback: string): string {
+  if (typeof value === "string" && value.trim()) return value;
+  const message = value && typeof value === "object" ? (value as { message?: unknown }).message : undefined;
+  return typeof message === "string" && message.trim() ? message : fallback;
+}
+
 export function StrategiesPanel() {
   const appNavigate = useAppNavigate();
   const [items, setItems] = useState<StrategyCard[] | null>(null);
@@ -39,6 +46,7 @@ export function StrategiesPanel() {
   const [dialog, setDialog] = useState<DialogState>({ mode: "closed" });
   const [detail, setDetail] = useState<StrategyDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [draftText, setDraftText] = useState("");
   const [draftName, setDraftName] = useState("");
 
@@ -49,7 +57,7 @@ export function StrategiesPanel() {
       const response = await fetch("/api/strategies", { cache: "no-store" });
       const payload = await response.json();
       const body = payload?.data ?? payload;
-      if (!response.ok) throw new Error(body?.error ?? payload?.error ?? "加载失败");
+      if (!response.ok) throw new Error(errorText(body?.error ?? payload?.error, "加载失败"));
       setItems(body.items ?? []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "加载失败");
@@ -64,15 +72,17 @@ export function StrategiesPanel() {
 
   const loadDetail = useCallback(async (strategyId: string): Promise<StrategyDetail | null> => {
     setDetailLoading(true);
+    setDetailError(null);
     try {
       const response = await fetch(`/api/strategies/${strategyId}`, { cache: "no-store" });
       const payload = await response.json();
       const body = payload?.data ?? payload;
-      if (!response.ok) throw new Error(body?.error ?? payload?.error ?? "加载失败");
+      if (!response.ok) throw new Error(errorText(body?.error ?? payload?.error, "加载失败"));
       setDetail(body);
       return body as StrategyDetail;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "加载失败");
+      setDetailError(cause instanceof Error ? cause.message : "加载失败");
       return null;
     } finally {
       setDetailLoading(false);
@@ -99,7 +109,7 @@ export function StrategiesPanel() {
     try {
       const response = await fetch(`/api/strategies/${strategy.strategyId}`, { method: "POST" });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload?.error ?? "操作失败");
+      if (!response.ok) throw new Error(errorText(payload?.error, "操作失败"));
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "操作失败");
@@ -119,7 +129,7 @@ export function StrategiesPanel() {
           body: JSON.stringify({ name: draftName, text: draftText }),
         });
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload?.error ?? "保存失败");
+        if (!response.ok) throw new Error(errorText(payload?.error, "保存失败"));
       } else if (dialog.mode === "edit") {
         const response = await fetch(`/api/strategies/${dialog.strategy.strategyId}`, {
           method: "PUT",
@@ -127,7 +137,7 @@ export function StrategiesPanel() {
           body: JSON.stringify({ text: draftText }),
         });
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload?.error ?? "保存失败");
+        if (!response.ok) throw new Error(errorText(payload?.error, "保存失败"));
       }
       setDialog({ mode: "closed" });
       await reload();
@@ -276,8 +286,13 @@ export function StrategiesPanel() {
             </header>
             <div className="flex-1 overflow-auto px-5 py-4">
               {dialog.mode === "view" ? (
-                detailLoading || !detail ? (
+                detailLoading ? (
                   <div className="flex items-center gap-2 py-6 text-sm text-[#7a827c]"><Loader2 size={15} className="animate-spin" /> 加载中…</div>
+                ) : !detail ? (
+                  <div role="alert" className="py-6 text-sm text-[#7a827c]">
+                    <p>{detailError ?? "加载失败"}</p>
+                    <button type="button" className="mt-3 rounded-lg border border-[#d9d9e3] px-3 py-1.5 text-sm text-[#304936] transition hover:bg-[#f0f5f0]" onClick={() => void loadDetail(dialog.strategy.strategyId)}>重试</button>
+                  </div>
                 ) : detail.content ? (
                   <pre className="whitespace-pre-wrap break-words rounded-lg bg-[#f7f8f7] p-4 text-[13px] leading-6 text-[#303632]">{detail.content.text}</pre>
                 ) : (

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, BellRing, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { notifyAttentionChanged } from "@/lib/attention-count";
 import { formatTimestamp } from "@/lib/format";
 
 interface AttentionItem {
@@ -72,6 +73,7 @@ export function AttentionShell() {
       const response = await fetch(`/api/attention/${encodeURIComponent(item.itemId)}/resolve`, { method: "POST" });
       const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: { message: string } } | null;
       if (!payload || payload.ok !== true) throw new Error(payload?.error?.message || "关闭失败");
+      notifyAttentionChanged();
       setItems((current) => current.filter((entry) => entry.itemId !== item.itemId));
       if (item.attentionBucket === "action_required") setActionRequiredCount((count) => Math.max(0, count - 1));
       if (item.attentionBucket === "system_recovering") setSystemRecoveringCount((count) => Math.max(0, count - 1));

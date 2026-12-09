@@ -110,18 +110,23 @@ export function AssetLibraryShell() {
     setOptimizationMessage(null);
     try {
       const payloads = [];
+      const preparedFiles: Array<Awaited<ReturnType<typeof prepareImageUpload>>> = [];
       for (const [index, file] of files.entries()) {
         if (file.type.startsWith("image/") && file.size > 1024 * 1024) setBusy("optimizing");
         const prepared = await prepareImageUpload(file);
         if (prepared.optimized) setOptimizationMessage(`${file.name}: ${formatBytes(prepared.originalBytes)} → ${formatBytes(prepared.candidateBytes)}`);
-        payloads.push({ ...prepared, name: files.length === 1 ? (name.trim() || undefined) : undefined, folderId, idempotencyKey: `portal:upload:${createClientId()}:${index}` });
+        preparedFiles.push(prepared);
+        // originalBytes / candidateBytes / optimized 只用于页面上的提示，不在上传协议里；
+        // 接口校验是严格模式，带上就会被拒。
+        const { originalBytes: _originalBytes, candidateBytes: _candidateBytes, optimized: _optimized, ...wire } = prepared;
+        payloads.push({ ...wire, name: files.length === 1 ? (name.trim() || undefined) : undefined, folderId, idempotencyKey: `portal:upload:${createClientId()}:${index}` });
       }
       setBusy("upload");
       const [single] = payloads;
       const result = files.length === 1 && single ? await uploadAsset(single) : await uploadAssets(payloads);
       const failed = "items" in result ? result.items.filter((item) => !item.ok) : [];
       if (failed.length) setError(failed.map((item) => `${item.fileName}: ${item.ok ? "" : item.error.message}`).join("；"));
-      const optimized = payloads.filter((item) => item.optimized);
+      const optimized = preparedFiles.filter((item) => item.optimized);
       if (optimized.length) setNotice({ message: `图片已优化：${optimized.map((item) => `${item.fileName} ${formatBytes(item.originalBytes)} → ${formatBytes(item.candidateBytes)}`).join("；")}。最终文件以服务端校验结果为准。` });
       setUploadOpen(false);
       await refresh();

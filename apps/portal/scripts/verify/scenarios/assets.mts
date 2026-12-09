@@ -84,6 +84,8 @@ const scenario: Scenario = {
       ]).catch(() => undefined);
       const failed = (await page.getByRole("button", { name: "关闭错误" }).count()) > 0;
       const message = failed ? (await errorBar().innerText()).trim() : "";
+      // 上传成功后页面会重新拉一次列表：等这一行出现再数，不以“对话框关了”为准。
+      if (!failed) await page.locator("[data-asset-id]").filter({ hasText: "验收笔记" }).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
       const uploaded = (await page.locator("[data-asset-id]").filter({ hasText: "验收笔记" }).count()) > 0;
       if (failed) {
         await dialog.getByRole("button", { name: "关闭上传" }).click().catch(() => undefined);
@@ -95,6 +97,14 @@ const scenario: Scenario = {
           ? `产品缺陷：上传任何文件都失败，页面红色提示条只写：${message}；对话框停在原地；文件没有进列表`
           : `列表里出现“验收笔记”：${uploaded}`,
       };
+    });
+
+    await ctx.step(page, "上传的文件刷新后还在", "按刷新", "“验收笔记”仍在列表里，来源计数“我的上传”仍是 1", async () => {
+      await page.reload({ waitUntil: "load" });
+      await page.locator("[data-asset-id]").filter({ hasText: "验收笔记" }).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+      const listed = (await page.locator("[data-asset-id]").filter({ hasText: "验收笔记" }).count()) > 0;
+      const counter = /我的上传\s*1/.test(await ctx.text(page));
+      return { pass: listed && counter, observed: `“验收笔记”在列表里=${listed}；“我的上传”计数为 1=${counter}` };
     });
 
     await ctx.step(page, "上传超限被拦截", "再点“上传文件”，选一个超过 10MB 的文件，点“上传文件”", "提交前就被拦下，页面提示“单个文件不能超过 10MB”，列表不变", async () => {

@@ -57,6 +57,7 @@ import {
 } from "./conversation-navigation";
 import { toView, type ArtifactCardView, type ChatMessageView, type ConversationListItem, type WorkStepView } from "./types";
 import { resetClientState, useAppNavigate } from "../../lib/app-navigation";
+import { useAttentionCount } from "@/lib/attention-count";
 import type { ConversationContextRef } from "@/lib/protocol";
 import { readSemanticContextFromUrl, stripSemanticContextParams } from "@/lib/semantic-context";
 
@@ -91,7 +92,6 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [attentionCount, setAttentionCount] = useState<number | undefined>(undefined);
   // T-448: the search box is typed into; a request per keystroke (plus the
   // effect re-run below rebuilding the 15s interval) made list typing janky.
   // Queries run against the debounced value only.
@@ -120,24 +120,9 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   // T-828：亲手发起的轮次落定后，新产出的文件自动在右栏打开（规则见 artifact-auto-open）。
   const autoOpenRef = useRef(createAutoOpenState());
 
-  // ChatShell renders Sidebar directly (rather than through PortalSidebar),
-  // so it must also load the global attention count on the normal chat entry.
-  // Otherwise the badge appears only after visiting /attention or another
-  // non-chat destination that mounts PortalSidebar.
-  useEffect(() => {
-    let active = true;
-    void fetch("/api/attention")
-      .then(async (response) => {
-        const payload = (await response.json().catch(() => null)) as { ok?: boolean; data?: { actionRequiredCount?: number } } | null;
-        if (active && payload?.ok === true && typeof payload.data?.actionRequiredCount === "number") {
-          setAttentionCount(payload.data.actionRequiredCount);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
+  // ChatShell renders Sidebar directly (rather than through PortalSidebar), so it takes the global
+  // attention count from the shared hook; it also refreshes when an attention item is resolved elsewhere.
+  const attentionCount = useAttentionCount();
 
   const updateConversationView = useCallback((
     conversationId: string,
