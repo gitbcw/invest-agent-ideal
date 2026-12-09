@@ -4,7 +4,6 @@ export * from "./model-gateway.js";
 export * from "./agent-factory.js";
 export * from "./workspace-registry.js";
 export * from "./run-turn.js";
-export * from "./result-adapter.js";
 export * from "./tools/index.js";
 export * from "./tools/mastra-tools.js";
 export * from "./external-mcp.js";
