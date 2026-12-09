@@ -2,7 +2,7 @@
 /**
  * 测试运行器：给整次运行提供隔离环境。
  *
- *   npm test                      跑 tests/ 下全部测试
+ *   npm test                      跑 tests/ 下全部测试（含子目录）
  *   npm test -- tests/a.test.ts   只跑指定文件（参数原样交给 node --test）
  *
  * 每次运行建一套全新的临时根，数据库、工作区、运行数据、Mastra 项目目录都在里面，跑完整体删除。
@@ -20,9 +20,13 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const requested = process.argv.slice(2);
+// 递归收集：放在子目录里的测试文件（如 tests/capabilities/）也要进默认范围，否则写了也不会跑。
 const files = requested.length > 0
   ? requested
-  : readdirSync(path.join(repoRoot, "tests")).filter((name) => name.endsWith(".test.ts")).sort().map((name) => path.join("tests", name));
+  : readdirSync(path.join(repoRoot, "tests"), { recursive: true })
+      .filter((name) => name.endsWith(".test.ts"))
+      .sort()
+      .map((name) => path.join("tests", name));
 
 const runRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-test-run-"));
 const scratch = path.join(runRoot, "tmp");
