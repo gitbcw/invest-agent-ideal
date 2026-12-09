@@ -68,12 +68,14 @@ function getOutboundPending(socket: WebSocket): Map<string, OutboundPending> {
   const pending = new Map<string, OutboundPending>();
   outboundPendingBySocket.set(socket, pending);
   socket.on("message", (raw) => {
-    let response: OutboundResponse;
+    let response: OutboundResponse | null;
     try {
-      response = JSON.parse(raw.toString()) as OutboundResponse;
+      response = JSON.parse(raw.toString()) as OutboundResponse | null;
     } catch {
       return;
     }
+    // 合法 JSON 也可能不是对象（null、数字、字符串）；监听器里的异常没有人接住。
+    if (!response || typeof response !== "object") return;
     if (!response.requestId) return;
     const request = pending.get(response.requestId);
     if (!request) return;

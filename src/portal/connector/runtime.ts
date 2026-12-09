@@ -273,13 +273,19 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
         if (!socket) return;
         lastInboundAt = Date.now();
         // JSON.parse 的结果未经校验：只声明命令分发实际读取的形状（payload 按字段读取），各字段在处理处收窄。
-        let message: PortalEnvelope<PortalPayload> | PortalResponse;
+        let parsed: unknown;
         try {
-          message = JSON.parse(String(event.data));
+          parsed = JSON.parse(String(event.data));
         } catch (error) {
           send(socket, fail("invalid", "parse-error", "INVALID_REQUEST", (error as Error).message));
           return;
         }
+        // 合法 JSON 也可能不是对象（null、数字、字符串）；这个异步回调里的异常没有人接住，按解析失败回信封。
+        if (!parsed || typeof parsed !== "object") {
+          send(socket, fail("invalid", "parse-error", "INVALID_REQUEST", "message must be a JSON object"));
+          return;
+        }
+        const message = parsed as PortalEnvelope<PortalPayload> | PortalResponse;
         if ("ok" in message) {
           // conversation.organize 的响应按 requestId 关联；先于 REGISTER/HEARTBEAT 检查。
           const pendingOrganize = portalOrganizePending.get(message.requestId);
