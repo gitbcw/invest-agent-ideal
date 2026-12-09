@@ -5,7 +5,6 @@ import { automationCommands } from "./automation";
 import { chatCommands } from "./chat";
 import { miscCommands } from "./misc";
 import { preferencesCommands } from "./preferences";
-import { screenCommands } from "./screen";
 import { skillsCommands } from "./skills";
 import { strategiesCommands } from "./strategies";
 import { usageCommands } from "./usage";
@@ -34,7 +33,6 @@ export const extraMockCommands = {
   ...chatCommands,
   ...miscCommands,
   ...preferencesCommands,
-  ...screenCommands,
   ...skillsCommands,
   ...strategiesCommands,
   ...usageCommands,
