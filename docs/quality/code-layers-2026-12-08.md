@@ -69,7 +69,7 @@
 
 - 后端 `isWithin`（目标路径是否落在某根目录下）6 份 → `src/lib/safe-path.ts`。其中 5 份不含根目录本身、1 份含，按行为分成 `isStrictDescendantPath` 与 `isSelfOrDescendantPath` 两个名字，17 处调用。
 - Portal `formatBytes` 3 份、`extensionLabel` 3 份 → `components/chat/media-helpers.ts`。
-- Portal `formatTime` 5 份 → `lib/format.ts`。待办页与任务详情面板的 3 份只截取 ISO 串，是 `formatIsoMinute`；回测页与选股页的 2 份按浏览器时区换算，是 `formatLocalMinute`。
+- Portal `formatTime` 5 份 → `lib/format.ts`。待办页与任务详情面板的 3 份只截取 ISO 串，回测页与选股页的 2 份按浏览器时区换算；合并时先保留各自的行为，随后在“遗留问题处理”里统一为北京时间。
 - Portal `withTimeout` 4 份 → `lib/with-timeout.ts`，超时提示语里的名词改为参数，文案不变。
 
 行为不同、不是重复、保留：`AssetLibraryShell` 的 `formatBytes`（数字与单位之间带空格）、`DecisionHome` 的 `formatTime`（只显示时分）、首页与自动化页各自的相对时间（口径不同）、3 份 `readError`（兜底文案各不相同）、Portal 与后端互为镜像的协议类型、mock 夹具、一行工具（`nowIso`、`sleep`）。
@@ -78,11 +78,15 @@
 
 等价性：Portal 这批改到了 11 个文件，用浏览器做改动前后对比（固定时钟，接口在网络层喂固定数据；暂存改动跑旧代码，恢复后再跑新代码）。聊天（会话、附件、产物卡片与预览）、输入区附件、待办、回测、选股、首页、复盘共 24 步冒烟，21 个检查点无障碍树逐字节一致、截图逐像素一致，其中三个页面走了“请求 15 秒不回”的路径，超时提示语一致；自动化页 49 步巡检 48 个检查点无障碍树全部一致，截图差异与同一份代码跑两遍的抖动同量级。后端部分由 `tests/safe-path.test.ts` 固定两种边界行为。
 
+治理中发现、已处理的存量问题（第 1 层收尾后，提交 35e13da、ac391ba）：
+
+- 待办页与任务详情面板直接截取 UTC 的 ISO 串，显示的是 UTC 时间（巡检里早上 7:33 的运行显示成前一天 23:33）。处理：`lib/format.ts` 定为 Portal 显示时间的统一口径，全部按北京时间换算；待办、任务详情、自动化页、首页、回测、选股都已改用。文件页、策略页、聊天时间线等仍按浏览器时区显示，留给后续界面整理。
+- 首页问候语与日期由服务端和客户端各自按时钟算，跨时区或跨时段水合时不一致。处理：与上面同一条口径，按北京时间算。
+- `PortalNav` 分组列表缺 `key`。处理：补上。
+
 治理中发现、未修的存量问题：
 
-- Portal 的时间显示有三套时区口径：待办页与任务详情面板直接截取 UTC 的 ISO 串，显示的是 UTC 时间（巡检里早上 7:33 的运行显示成前一天 23:33，是缺陷）；自动化页固定按 Asia/Shanghai；回测、选股、首页、复盘按浏览器时区。
-- 首页问候语由服务端和客户端各自按当下时间算，跨时段水合时不一致（固定时钟下暴露：服务端“晚上好”、客户端“上午好”）。
-- `TaskListView`、`RunListView` 共 7 处 `react-hooks/exhaustive-deps`，靠 lint 基线压着；`TaskDetailPanel` 有渲染期间更新其他组件的 React 警告；`PortalNav` 列表缺 `key`。
+- `TaskListView`、`RunListView` 共 7 处 `react-hooks/exhaustive-deps`，靠 lint 基线压着；`TaskDetailPanel` 有渲染期间更新其他组件的 React 警告。
 - 本地开发的 mock 连接器不支持 automation.*、attention.list、preference.get，请求会挂到超时，页面轮询会占满浏览器连接。
 - `npm run verify` 会改动仓库里的 `data/test.db`；`src/db/migrations/legacy.ts` 里重复了基础建表已有的建表语句（幂等，无害）。
 
