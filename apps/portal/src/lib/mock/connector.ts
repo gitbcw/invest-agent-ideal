@@ -82,10 +82,12 @@ export class MockConnector {
     this.currentFixture = pickFixture(options.scenario);
     const content = "# Mock investment note\n\nThis fixture is available in My Files.\n";
     const assetId = "mock_asset_note";
-    this.mockAssets.set(assetId, { base64: Buffer.from(content).toString("base64"), asset: mockAsset(assetId, "投资观察笔记", "investment-note.md", content.length, "conversation") });
+    const base64 = Buffer.from(content).toString("base64");
+    this.mockAssets.set(assetId, { base64, asset: mockAsset(assetId, "投资观察笔记", "investment-note.md", base64, "conversation") });
     const reportContent = "# 每日复盘\n\nMock report preview.\n";
     const reportAssetId = "mock_asset_report_daily";
-    this.mockAssets.set(reportAssetId, { base64: Buffer.from(reportContent).toString("base64"), asset: mockAsset(reportAssetId, "每日复盘", "daily-review.md", Buffer.byteLength(reportContent), "system") });
+    const reportBase64 = Buffer.from(reportContent).toString("base64");
+    this.mockAssets.set(reportAssetId, { base64: reportBase64, asset: mockAsset(reportAssetId, "每日复盘", "daily-review.md", reportBase64, "system") });
   }
 
   start(): void {
@@ -617,7 +619,7 @@ export class MockConnector {
       const fileName = String(file.fileName || `upload-${index}.txt`);
       const assetId = `mock_asset_${nanoid(8)}`;
       const base64 = String(file.base64 || "");
-      const asset = mockAsset(assetId, String(file.name || fileName), fileName, Buffer.byteLength(base64, "base64"), "upload", String(file.mimeType || "text/plain"));
+      const asset = mockAsset(assetId, String(file.name || fileName), fileName, base64, "upload", String(file.mimeType || "text/plain"));
       asset.folderId = typeof file.folderId === "string" && file.folderId ? file.folderId : null;
       this.mockAssets.set(assetId, { asset, base64 });
       return { index, fileName, ok: true, asset };
@@ -628,9 +630,9 @@ export class MockConnector {
   private handleConversationSave(env: PortalEnvelope) {
     const artifactId = String((env.payload as { artifactId?: string })?.artifactId || "mock_artifact_daily");
     const assetId = `mock_saved_${artifactId}`;
-    const content = "# Saved conversation artifact\n";
-    const asset = mockAsset(assetId, "已保存的对话文件", "saved-conversation.md", content.length, "conversation");
-    this.mockAssets.set(assetId, { asset, base64: Buffer.from(content).toString("base64") });
+    const base64 = Buffer.from("# Saved conversation artifact\n").toString("base64");
+    const asset = mockAsset(assetId, "已保存的对话文件", "saved-conversation.md", base64, "conversation");
+    this.mockAssets.set(assetId, { asset, base64 });
     this.sendResponse(env.type, env.requestId, asset);
   }
 
@@ -742,12 +744,14 @@ export class MockConnector {
   }
 }
 
-function mockAsset(assetId: string, name: string, fileName: string, sizeBytes: number, source: string, mimeType = "text/markdown"): Record<string, unknown> {
+/** 字节数与校验和按实际内容算：预览器会核对内容与校验和，对不上会提示“内容已变更”。 */
+function mockAsset(assetId: string, name: string, fileName: string, base64: string, source: string, mimeType = "text/markdown"): Record<string, unknown> {
+  const bytes = Buffer.from(base64, "base64");
   const format = fileName.endsWith(".csv") ? "csv" : fileName.endsWith(".xlsx") ? "xlsx" : fileName.endsWith(".pdf") ? "pdf" : fileName.endsWith(".png") ? "png" : "markdown";
   const versionId = `mock_version_${assetId}`;
   return {
     assetId, name, folderId: null, status: "active", currentVersionId: versionId,
-    currentVersion: { versionId, assetId, versionNumber: 1, fileName, format, mimeType, sizeBytes, checksum: createHash("sha256").update(assetId).digest("hex"), source, createdAt: "2026-08-06T08:00:00.000Z" },
+    currentVersion: { versionId, assetId, versionNumber: 1, fileName, format, mimeType, sizeBytes: bytes.byteLength, checksum: createHash("sha256").update(bytes).digest("hex"), source, createdAt: "2026-08-06T08:00:00.000Z" },
     createdAt: "2026-08-06T08:00:00.000Z", updatedAt: "2026-08-06T08:00:00.000Z", archivedAt: null,
   };
 }
