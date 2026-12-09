@@ -17,8 +17,6 @@ let sqlite;
 
 function captureWorkspaceCreatedLogs() {
   const created = [];
-  const original = console.log;
-  const originalInfo = console.info;
   const originalStdoutWrite = process.stdout.write.bind(process.stdout);
   const intercept = (chunk) => {
     const text = typeof chunk === "string" ? chunk : chunk.toString();

@@ -10,8 +10,8 @@
  */
 
 import { ensureWorkspace, resolveWorkspacePath } from "../dist/lib/workspace.js";
-import { readSchedules, entryHitsNow, beijingNow, isBeijingTradingDay, beijingDateKey } from "../dist/lib/schedules-loader.js";
-import { existsSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readSchedules, entryHitsNow, isBeijingTradingDay, beijingDateKey } from "../dist/lib/schedules-loader.js";
+import { existsSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const TEST_USER = "test-schedules-smoke";

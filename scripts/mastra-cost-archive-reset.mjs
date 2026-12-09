@@ -24,7 +24,6 @@ const path = await import("node:path");
 
 // 本地仓库有 src/（tsx 直跑），服务器部署只有 dist/——按存在性回退。
 async function importAppModule(relative) {
-  const root = new URL(".", import.meta.url).pathname;
   for (const base of ["../src", "../dist"]) {
     try {
       return await import(new URL(`${base}/${relative}`, import.meta.url).href);

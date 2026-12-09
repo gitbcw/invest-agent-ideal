@@ -23,6 +23,14 @@ interface SmokeConfig {
   expectOffline: boolean;
 }
 
+/** 接口响应：状态码、响应体原文、按 JSON 解析的结果（响应体不是 JSON 时为 null）、set-cookie。 */
+interface ApiResponse<T> {
+  status: number;
+  body: string;
+  json: T | null;
+  setCookie: string | null;
+}
+
 function loadConfig(): SmokeConfig {
   const base = process.env.PORTAL_BASE ?? "http://127.0.0.1:3100";
   const username = process.env.PORTAL_USER ?? "primary";
@@ -32,7 +40,8 @@ function loadConfig(): SmokeConfig {
   return { base, username, password, sendText, expectOffline };
 }
 
-async function callApi(path: string, init: RequestInit & { raw?: boolean } = {}): Promise<{ status: number; json: any; setCookie: string | null }> {
+/** T 是调用方预期的响应形状；字段都是可选的，缺了由调用方的检查报出来。 */
+async function callApi<T>(path: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
   const res = await fetch(`${loadConfig().base}${path}`, {
     ...init,
     headers: {
@@ -41,37 +50,39 @@ async function callApi(path: string, init: RequestInit & { raw?: boolean } = {})
     },
     redirect: "manual"
   });
-  const text = await res.text();
-  let json: any = null;
-  try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    json = text;
+  const body = await res.text();
+  let json: T | null = null;
+  if (body) {
+    try {
+      json = JSON.parse(body) as T;
+    } catch {
+      json = null;
+    }
   }
   const setCookie = res.headers.get("set-cookie");
-  return { status: res.status, json, setCookie };
+  return { status: res.status, body, json, setCookie };
 }
 
 async function expectFailedLogin() {
   const cfg = loadConfig();
-  const res = await callApi("/api/auth/login", {
+  const res = await callApi<{ error?: { code?: string } }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: cfg.username, password: "wrong-password" })
   });
   if (res.status !== 401 || res.json?.error?.code !== "INVALID_CREDENTIALS") {
-    throw new Error(`expectFailedLogin: status=${res.status} body=${JSON.stringify(res.json)}`);
+    throw new Error(`expectFailedLogin: status=${res.status} body=${res.body}`);
   }
   console.log("[smoke] failed login ok");
 }
 
 async function expectSuccessLogin(): Promise<string> {
   const cfg = loadConfig();
-  const res = await callApi("/api/auth/login", {
+  const res = await callApi<{ ok?: boolean }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: cfg.username, password: cfg.password })
   });
   if (res.status !== 200 || !res.json?.ok) {
-    throw new Error(`expectSuccessLogin: status=${res.status} body=${JSON.stringify(res.json)}`);
+    throw new Error(`expectSuccessLogin: status=${res.status} body=${res.body}`);
   }
   const cookie = res.setCookie;
   if (!cookie) throw new Error("expectSuccessLogin: missing set-cookie");
@@ -80,19 +91,19 @@ async function expectSuccessLogin(): Promise<string> {
 }
 
 async function expectConversations(cookie: string) {
-  const res = await callApi("/api/conversations", {
+  const res = await callApi<{ ok?: boolean; data: { items: Array<{ conversationId: string }> } }>("/api/conversations", {
     method: "GET",
     headers: { cookie }
   });
   if (res.status !== 200 || !res.json?.ok) {
-    throw new Error(`expectConversations: status=${res.status} body=${JSON.stringify(res.json)}`);
+    throw new Error(`expectConversations: status=${res.status} body=${res.body}`);
   }
   console.log(`[smoke] conversations count=${res.json.data.items.length}`);
   return res.json.data.items;
 }
 
 async function expectAssistantStatus(cookie: string) {
-  const res = await callApi("/api/assistant/status", {
+  const res = await callApi<{ ok?: boolean; data: { online: boolean; mode: string } }>("/api/assistant/status", {
     method: "GET",
     headers: { cookie }
   });
@@ -106,7 +117,10 @@ async function expectAssistantStatus(cookie: string) {
 async function expectSendMessage(cookie: string) {
   const cfg = loadConfig();
   const conversationId = `web_smoke_${Date.now()}_${nanoid(6)}`;
-  const res = await callApi(`/api/conversations/${conversationId}/messages`, {
+  const res = await callApi<{
+    ok?: boolean;
+    data: { ok?: boolean; userMessage?: { status?: string }; assistantMessage?: { status?: string; content?: unknown } };
+  }>(`/api/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { cookie },
     body: JSON.stringify({
@@ -115,7 +129,7 @@ async function expectSendMessage(cookie: string) {
     })
   });
   if (res.status !== 200 || !res.json?.ok || !res.json?.data?.ok) {
-    throw new Error(`expectSendMessage: status=${res.status} body=${JSON.stringify(res.json)}`);
+    throw new Error(`expectSendMessage: status=${res.status} body=${res.body}`);
   }
   const userMessage = res.json.data.userMessage;
   const assistantMessage = res.json.data.assistantMessage;
@@ -126,10 +140,10 @@ async function expectSendMessage(cookie: string) {
     throw new Error("expectSendMessage: empty assistant message");
   }
 
-  const detail = await callApi(`/api/conversations/${conversationId}`, { headers: { cookie } });
+  const detail = await callApi<{ ok?: boolean; data: { messages: unknown[] } }>(`/api/conversations/${conversationId}`, { headers: { cookie } });
   const messages = detail.json?.data?.messages ?? [];
   if (detail.status !== 200 || !detail.json?.ok || messages.length < 2) {
-    throw new Error(`expectSendMessage detail: status=${detail.status} body=${JSON.stringify(detail.json)}`);
+    throw new Error(`expectSendMessage detail: status=${detail.status} body=${detail.body}`);
   }
   console.log(`[smoke] send ok conversation=${conversationId} messages=${messages.length}`);
   return conversationId;
@@ -137,14 +151,14 @@ async function expectSendMessage(cookie: string) {
 
 async function expectOfflineSendRejected(cookie: string) {
   const conversationId = `web_offline_smoke_${Date.now()}_${nanoid(6)}`;
-  const res = await callApi(`/api/conversations/${conversationId}/messages`, {
+  const res = await callApi<{ ok?: boolean; data?: { ok?: boolean; error?: { code?: string } } }>(`/api/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { cookie },
     body: JSON.stringify({ text: "离线 smoke：这条消息应被拒绝。" })
   });
   const data = res.json?.data;
   if (res.status !== 200 || !res.json?.ok || data?.ok !== false || data?.error?.code !== "CONNECTOR_OFFLINE") {
-    throw new Error(`expectOfflineSendRejected: status=${res.status} body=${JSON.stringify(res.json)}`);
+    throw new Error(`expectOfflineSendRejected: status=${res.status} body=${res.body}`);
   }
   console.log("[smoke] offline send rejected ok");
 }
@@ -156,9 +170,9 @@ async function main() {
   const status = await expectAssistantStatus(cookie);
   const conversations = await expectConversations(cookie);
   if (conversations.length > 0) {
-    const id = conversations[0].conversationId;
-    const detail = await callApi(`/api/conversations/${id}`, { headers: { cookie } });
-    console.log(`[smoke] conversation ${id} messages=${detail.json.data.messages.length}`);
+    const id = conversations[0]?.conversationId;
+    const detail = await callApi<{ data: { messages: unknown[] } }>(`/api/conversations/${id}`, { headers: { cookie } });
+    console.log(`[smoke] conversation ${id} messages=${detail.json?.data.messages.length}`);
   } else {
     console.log("[smoke] empty conversations, skip detail");
   }

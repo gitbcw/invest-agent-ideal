@@ -78,7 +78,6 @@ console.log(`[fixture] 30 日 K 线,价格 ${closes[0]} → ${lastClose}`);
   assert(ma5.values[4] !== null, "MA5 第五日应有值");
   assert(ma5.last !== null && ma5.last > 13, `MA5 last 应 > 13,实际 ${ma5.last}`);
   // MA5 最后值 = (13.7+14.0+13.8+13.7+13.6)/5 ≈ 等
-  const expected = (13.7 + 14.0 + 13.8 + 13.7 + 13.6) / 5;
   // 注意:closes 最后 5 个是 13.4,13.6,13.8,13.7,14.0
   const actualLast5 = closes.slice(-5);
   const expectedMA5 = actualLast5.reduce((a, b) => a + b, 0) / 5;

@@ -12,7 +12,6 @@
  * --json 把解析出的契约与全部周期的结果另存一份 JSON（给 Portal 的 mock 与演示用），
  * 不含数据库写入之外的信息。
  */
-import { realpathSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
 import fs from "node:fs";

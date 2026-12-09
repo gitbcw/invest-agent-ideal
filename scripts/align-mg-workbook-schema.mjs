@@ -14,12 +14,10 @@
  *     [--tasks at_60d62fcb-5eb3-4e0e-b70b-6203680a750d,at_d64649ad-d96f-447b-a462-91d89c01de5d] \
  *     [--rules=at_60d62fcb-5eb3-4e0e-b70b-6203680a750d=./data/industry-column-rules.json]
  */
-import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { readFileSync } from "node:fs";
 
-const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const distArg = args.find((a) => a.startsWith("--dist="))?.slice(7) ?? (args.includes("--dist") ? args[args.indexOf("--dist") + 1] : "./dist");

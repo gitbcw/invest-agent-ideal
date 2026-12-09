@@ -4,7 +4,7 @@
  * Stage a production backup into a disposable tree for Mastra validation.
  * The backup source is never used as a writable runtime path.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { cp, lstat, mkdtemp, readFile, readlink, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

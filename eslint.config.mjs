@@ -3,9 +3,11 @@
  * 新增违规直接失败；修掉存量后跑 `npm run lint -- --prune-suppressions` 收紧基线。
  * 不要用手写 eslint-disable 掩盖新违规；确实需要豁免时写明原因（无用的豁免会报错）。
  *
- * 类型感知规则（文末“类型感知规则”一段）：需要类型信息才能判断的检查，开销约等于一次类型检查。
- * 开的是实测收益高的几条；风格类规则（require-await、no-unnecessary-type-assertion）与
- * no-unsafe-*、no-base-to-string 尚未开启，原因见 docs/quality/code-layers-2026-12-08.md。
+ * 类型感知规则（文末几段）：需要类型信息才能判断的检查，开销约等于一次类型检查。
+ * 分两类：一类存量已清零（await-thenable、no-misused-promises 等），开了就是零容忍；
+ * 另一类按棘轮方式开启（no-unsafe-*、no-base-to-string、set-state-in-effect），存量记在基线里不再增长。
+ * 风格类规则（require-await、no-unnecessary-type-assertion）与 exactOptionalPropertyTypes 未开，
+ * 原因见 docs/quality/code-layers-2026-12-08.md。
  */
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
@@ -62,10 +64,11 @@ export default tseslint.config(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
-      // react-hooks 推荐配置里的编译器规则（不开编译器也能用）：渲染必须是纯的，渲染期间不得读写引用。
-      // 同一推荐配置里的 set-state-in-effect 暂未开启：涉及 19 个组件的数据加载写法，另行安排。
+      // react-hooks 推荐配置里的编译器规则（不开编译器也能用）：渲染必须是纯的，渲染期间不得读写引用，
+      // 不得在副作用里直接更新状态。set-state-in-effect 的存量记在基线里（棘轮，见下）。
       "react-hooks/purity": "error",
       "react-hooks/refs": "error",
+      "react-hooks/set-state-in-effect": "error",
       // ECharts 只在 components/**/echarts.ts 装配，并经 next/dynamic 懒加载；
       // 其他模块静态导入会把图表运行时打进首屏包。
       "no-restricted-imports": [
@@ -104,6 +107,24 @@ export default tseslint.config(
     // 测试文件不开这条，改为查“不等待结果的异步断言”。
     files: ["src/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts"],
     rules: { "@typescript-eslint/no-floating-promises": "error" },
+  },
+  {
+    // 棘轮规则：对存量代码命中很多，但新代码不该再引入。现有的存量记在 eslint-suppressions.json 里
+    // （按文件、规则计数），只能减不能增；修掉一批后跑 `npm run lint -- --prune-suppressions`。
+    // - no-unsafe-*：值来自没有类型的地方（JSON.parse、未带类型的库、Array.isArray 收窄出的 any[]），
+    //   不经收窄就继续使用。
+    // - no-base-to-string：把可能是对象的值转成文本（String(x)、模板字符串），输出会成 [object Object]。
+    files: ["src/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts"],
+    rules: {
+      "@typescript-eslint/no-unsafe-argument": "error",
+      "@typescript-eslint/no-unsafe-assignment": "error",
+      "@typescript-eslint/no-unsafe-call": "error",
+      "@typescript-eslint/no-unsafe-enum-comparison": "error",
+      "@typescript-eslint/no-unsafe-member-access": "error",
+      "@typescript-eslint/no-unsafe-return": "error",
+      "@typescript-eslint/no-unsafe-unary-minus": "error",
+      "@typescript-eslint/no-base-to-string": "error",
+    },
   },
   {
     files: ["tests/**/*.ts", "apps/portal/tests/**/*.ts"],
