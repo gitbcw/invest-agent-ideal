@@ -26,9 +26,13 @@ export function RunListView({
   const [loading, setLoading] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
   const search = searchParams.get("query") || "";
-  const statuses = parseQueryList(searchParams.get("statuses"));
-  const origins = parseQueryList(searchParams.get("origins"));
-  const deliveryStatuses = parseQueryList(searchParams.get("deliveryStatuses"));
+  // 筛选项按地址栏里的原始串记忆：searchParams 每次渲染都是新对象，直接依赖它会失去记忆效果
+  const statusesParam = searchParams.get("statuses");
+  const originsParam = searchParams.get("origins");
+  const deliveryStatusesParam = searchParams.get("deliveryStatuses");
+  const statuses = useMemo(() => parseQueryList(statusesParam), [statusesParam]);
+  const origins = useMemo(() => parseQueryList(originsParam), [originsParam]);
+  const deliveryStatuses = useMemo(() => parseQueryList(deliveryStatusesParam), [deliveryStatusesParam]);
   const hasOutputParam = searchParams.get("hasOutput") || "";
   const from = searchParams.get("from") || "";
   const to = searchParams.get("to") || "";
@@ -54,9 +58,9 @@ export function RunListView({
     }),
     [
       search,
-      statuses.join(","),
-      origins.join(","),
-      deliveryStatuses.join(","),
+      statuses,
+      origins,
+      deliveryStatuses,
       hasOutputParam,
       from,
       to,

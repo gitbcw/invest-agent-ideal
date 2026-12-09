@@ -88,25 +88,28 @@ export function ReportLibrary() {
   useEffect(() => { void load(); }, [load]);
 
   // 预览：xlsx 走文件面板的工作簿预览，其余复用聊天右栏预览器。
-  const selectedKey = selected ? `${selected.assetId}:${selected.versionId ?? ""}:${selected.format}` : null;
+  // 选中的是哪一份用几个原始值表示：条目对象每次刷新列表都是新的，按对象依赖会反复重新预览。
+  const selectedAssetId = selected?.assetId ?? null;
+  const selectedVersionId = selected?.versionId ?? null;
+  const selectedFormat = selected?.format ?? null;
+  const selectedName = selected?.name ?? "";
   const openWorkbook = filePanel.openAssetPreview;
   useEffect(() => {
-    if (!selected || !selected.versionId) { setPayload(null); return; }
-    const current = selected;
-    if (current.format === "xlsx") {
-      openWorkbook({ kind: "asset", assetId: current.assetId, versionId: current.versionId, title: current.name });
+    if (!selectedAssetId || !selectedVersionId) { setPayload(null); return; }
+    if (selectedFormat === "xlsx") {
+      openWorkbook({ kind: "asset", assetId: selectedAssetId, versionId: selectedVersionId, title: selectedName });
       return;
     }
     let cancelled = false;
     setPreviewError(null);
     setPreviewLoading(true);
     setPayload(null);
-    void getAssetVersion(current.assetId, current.versionId!)
-      .then((version) => { if (!cancelled) setPayload(toArtifactPayload(version, current.name)); })
+    void getAssetVersion(selectedAssetId, selectedVersionId)
+      .then((version) => { if (!cancelled) setPayload(toArtifactPayload(version, selectedName)); })
       .catch((cause) => { if (!cancelled) setPreviewError(readError(cause)); })
       .finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedKey, openWorkbook]);
+  }, [selectedAssetId, selectedVersionId, selectedFormat, selectedName, openWorkbook]);
 
   const groups = useMemo(() => {
     const keyword = search.trim().toLowerCase();

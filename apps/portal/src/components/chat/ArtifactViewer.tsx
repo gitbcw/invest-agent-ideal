@@ -133,7 +133,7 @@ export function ArtifactViewer({ artifact, payload: initialPayload, embedded = f
           ? { ok: true, payload: initialPayload }
           : await fetchArtifact(artifact.artifactId);
         if (cancelled) return;
-        const next = await deriveLoadState(outcome, artifact);
+        const next = await deriveLoadState(outcome);
         if (cancelled) {
           if (next.kind === "ready") URL.revokeObjectURL(next.objectUrl);
           return;
@@ -548,10 +548,7 @@ function ErrorPanel({
   );
 }
 
-async function deriveLoadState(
-  outcome: ArtifactFetchOutcome,
-  _artifact: ArtifactCardView
-): Promise<LoadState> {
+async function deriveLoadState(outcome: ArtifactFetchOutcome): Promise<LoadState> {
   if (!outcome.ok) {
     if (outcome.code === "ARTIFACT_NOT_FOUND") return { kind: "missing", reason: "该制品可能已被删除或下线" };
     if (outcome.code === "ARTIFACT_SCOPE_MISMATCH") return { kind: "missing", reason: "该制品不属于当前账号或助手" };

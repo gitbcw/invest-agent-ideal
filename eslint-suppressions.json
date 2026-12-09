@@ -4,46 +4,6 @@
       "count": 2
     }
   },
-  "apps/portal/src/components/assets/AssetLibraryShell.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/chat/ArtifactViewer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/chat/ChatShell.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "apps/portal/src/components/chat/DocumentWorkspace.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/chat/MessageComposer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/chat/Sidebar.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/reports/ReportLibrary.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/portal/src/components/review/method/ReviewLibrary.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "scripts/align-mg-workbook-schema.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -87,6 +47,16 @@
   "src/channels/qq-gateway.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
+    }
+  },
+  "src/db/connection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/db/schema-utils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/lib/mastra-portfolio-backend.ts": {
@@ -154,6 +124,31 @@
       "count": 1
     }
   },
+  "src/routes/platform.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/routes/platform/audit.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 13
+    }
+  },
+  "src/routes/platform/http.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/routes/platform/partner.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/routes/platform/telemetry-routes.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/routes/portal.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
@@ -212,24 +207,11 @@
   "tests/automation-generic-tasks.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "tests/automation-notify.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "tests/automation-portal-contract.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
-    }
-  },
-  "tests/automation-scheduler-reliability.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "tests/backtest-notify.test.ts": {
@@ -245,19 +227,6 @@
   "tests/backtest-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 51
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/confirmation-reuse-recovery.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/conversation-artifacts.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "tests/conversation-workbook-bridge.test.ts": {
@@ -270,16 +239,8 @@
       "count": 1
     }
   },
-  "tests/external-evidence-search.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/file-retention.test.ts": {
     "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -293,19 +254,9 @@
       "count": 2
     }
   },
-  "tests/mastra-spreadsheet-delivery-guidance.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "tests/mcp-automation-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 21
-    }
-  },
-  "tests/mcp-control-plane.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/mcp-skill-tools.test.ts": {
@@ -326,39 +277,14 @@
       "count": 2
     }
   },
-  "tests/preferences-apply.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/qq-binding.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/qq-gateway.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
     }
   },
-  "tests/qq-inbound.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
   "tests/rule-price-facts.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
-    }
-  },
-  "tests/run-diagnostic-chain.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/user-asset-legacy-formats.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/user-assets-mcp.test.ts": {
@@ -369,56 +295,6 @@
   "tests/user-assets-portal-contract.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 43
-    }
-  },
-  "tests/weixin-artifact-card-binding.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/routes/platform.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/routes/platform/audit.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 13
-    }
-  },
-  "src/routes/platform/http.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "src/routes/platform/partner.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/routes/platform/telemetry-routes.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "apps/portal/src/components/automation/workspace/RunListView.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    }
-  },
-  "apps/portal/src/components/automation/workspace/TaskListView.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    }
-  },
-  "src/db/connection.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/db/schema-utils.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   }
 }

@@ -55,8 +55,8 @@ export function DocumentWorkspace({
 
   // Open / activate a tab when the parent asks for an artifact.
   useEffect(() => {
-    if (!activeRequest) return;
-    const view = activeRequest.view;
+    const view = activeRequest?.view;
+    if (!view) return;
     const tabId = view.artifactId;
     setTabs((prev) => openPinnedTab(prev, {
       tabId,

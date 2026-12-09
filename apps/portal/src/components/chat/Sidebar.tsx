@@ -95,11 +95,13 @@ export function Sidebar({
   useEffect(() => {
     if (!searchOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") handleCloseSearch();
+      if (event.key !== "Escape") return;
+      setSearchOpen(false);
+      onSearchChange("");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen]);
+  }, [searchOpen, onSearchChange]);
 
   function handleOpenSearch() {
     setSearchOpen(true);

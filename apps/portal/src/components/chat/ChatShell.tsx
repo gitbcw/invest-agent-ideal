@@ -70,7 +70,7 @@ interface ChatShellProps {
   };
 }
 
-function buildComposerDraftKey(user: ChatShellProps["initialUser"], conversationId: string | null) {
+function buildComposerDraftKey(user: Pick<ChatShellProps["initialUser"], "id" | "assistantId" | "instanceId">, conversationId: string | null) {
   return [user.instanceId, user.id, user.assistantId, conversationId ?? "new-conversation"].join(":");
 }
 
@@ -221,10 +221,12 @@ export function ChatShell({ initialUser }: ChatShellProps) {
   const waiting = activeView.waiting || Boolean(activeId && processingConversations[activeId]);
   const waitingStartedAt = activeView.waitingStartedAt;
   const animatingAssistantMessageId = activeView.animatingAssistantMessageId;
-  const composerDraftKey = useMemo(
-    () => buildComposerDraftKey(initialUser, activeId),
-    [activeId, initialUser.assistantId, initialUser.id, initialUser.instanceId]
+  // 草稿键只由这三个字段决定；initialUser 每次渲染可能是新对象，按字段记一个稳定的作用域对象
+  const draftScope = useMemo(
+    () => ({ id: initialUser.id, assistantId: initialUser.assistantId, instanceId: initialUser.instanceId }),
+    [initialUser.assistantId, initialUser.id, initialUser.instanceId]
   );
+  const composerDraftKey = useMemo(() => buildComposerDraftKey(draftScope, activeId), [activeId, draftScope]);
 
   const clampRightPanelWidth = useCallback((requested: number) => {
     // PortalNav 56 + 对话历史 268。
@@ -728,7 +730,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         text = `${GUIDE_SEND_PREFIXES[guidedStart] ?? ""}${text}`;
       }
       const offline = status && !status.online;
-      if (offline) return { ok: false, draftKey: buildComposerDraftKey(initialUser, activeId) };
+      if (offline) return { ok: false, draftKey: buildComposerDraftKey(draftScope, activeId) };
       const conversationId = activeId ?? `web_${nanoid(16)}`;
       // T-828：本轮新产出的文件落定后自动在右栏打开。
       autoOpenRef.current.armed.add(conversationId);
@@ -872,7 +874,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
             updatedAt: result.assistantMessage?.createdAt ?? clientSentAt
           }, ...next];
         });
-        return { ok: result.ok, draftKey: buildComposerDraftKey(initialUser, conversationId) };
+        return { ok: result.ok, draftKey: buildComposerDraftKey(draftScope, conversationId) };
       } catch (err) {
         writeProcessingStartedAt(conversationId, null);
         setConversationProcessing(conversationId, false);
@@ -896,7 +898,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           })
         }));
         setFatalError((err as Error).message);
-        return { ok: false, draftKey: buildComposerDraftKey(initialUser, conversationId) };
+        return { ok: false, draftKey: buildComposerDraftKey(draftScope, conversationId) };
       } finally {
         setStoppingConversations((current) => {
           if (!current[conversationId]) return current;
@@ -919,7 +921,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
         }, 1200);
       }
     },
-    [activeId, guidedStart, initialUser.assistantId, initialUser.id, initialUser.instanceId, setConversationProcessing, status, syncConversationNavigation, updateConversationView, writeProcessingStartedAt]
+    [activeId, draftScope, guidedStart, setConversationProcessing, status, syncConversationNavigation, updateConversationView, writeProcessingStartedAt]
   );
 
   useEffect(() => {

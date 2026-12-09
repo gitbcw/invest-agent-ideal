@@ -94,6 +94,11 @@ export function MessageComposer({
     if (!clearedDraftKeysRef.current.has(key)) writeDraft(key, text);
   };
 
+  // 切换会话那一刻要存走“此刻”的输入内容与附件。它们不是这个副作用的触发条件，放进依赖会让它
+  // 每敲一个字就跑一遍，所以每次提交时先记到引用里，切换时读引用。
+  const latestInputRef = useRef({ value, attachments });
+  useLayoutEffect(() => { latestInputRef.current = { value, attachments }; });
+
   useLayoutEffect(() => {
     const nextKey = draftKey ?? null;
     const previousKey = draftKeyRef.current;
@@ -107,8 +112,9 @@ export function MessageComposer({
       return;
     }
     if (previousKey && previousKey !== nextKey) {
-      mirrorDraft(previousKey, value);
-      attachments.forEach((item) => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+      const currentInput = latestInputRef.current;
+      mirrorDraft(previousKey, currentInput.value);
+      currentInput.attachments.forEach((item) => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
       setAttachments([]);
       setError(null);
     }

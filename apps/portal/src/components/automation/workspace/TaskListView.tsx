@@ -57,8 +57,11 @@ export function TaskListView({
   ].includes(rawStatus)
     ? (rawStatus as TaskFilter)
     : "all";
-  const frequencies = parseQueryList(searchParams.get("frequencies"));
-  const deliveryModes = parseQueryList(searchParams.get("deliveryModes"));
+  // 筛选项按地址栏里的原始串记忆：searchParams 每次渲染都是新对象，直接依赖它会失去记忆效果
+  const frequenciesParam = searchParams.get("frequencies");
+  const deliveryModesParam = searchParams.get("deliveryModes");
+  const frequencies = useMemo(() => parseQueryList(frequenciesParam), [frequenciesParam]);
+  const deliveryModes = useMemo(() => parseQueryList(deliveryModesParam), [deliveryModesParam]);
   const includeArchived = searchParams.get("archived") === "1";
 
   const query = useMemo<AutomationListQuery>(
@@ -82,8 +85,8 @@ export function TaskListView({
       filter,
       includeArchived,
       search,
-      frequencies.join(","),
-      deliveryModes.join(","),
+      frequencies,
+      deliveryModes,
     ],
   );
 

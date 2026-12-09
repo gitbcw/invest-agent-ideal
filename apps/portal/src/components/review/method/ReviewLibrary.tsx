@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Play, X } from "lucide-react";
 
-import type { ReviewColumnSpec, ReviewItem, ReviewMethodGetResult, ReviewMethodSummary, ReviewPreset, ReviewPresetAdoptResult, ReviewResultEntry, ReviewResultView, ReviewSeries, ReviewTableRow } from "@/lib/protocol";
+import type { ReviewColumnSpec, ReviewItem, ReviewMethodGetResult, ReviewResultItem, ReviewMethodSummary, ReviewPreset, ReviewPresetAdoptResult, ReviewResultEntry, ReviewResultView, ReviewSeries, ReviewTableRow } from "@/lib/protocol";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { activateAutomation, pauseAutomation, runAutomationNow } from "@/components/automation/api";
 import { buildSampleStore } from "@/components/review/method/sample";
@@ -27,6 +27,7 @@ const CHART_LABEL: Record<ChartType, string> = { trend: "趋势", rank: "排行"
 /** 趋势线默认只画本期数值最大的几个实体，再多就分不清了；被选中的实体一定在画面里。 */
 const TREND_FOCUS_COUNT = 6;
 const SELECTED_COLOR = "#b7791f";
+const NO_ROWS: ReviewResultItem["rows"] = [];
 const NEW_METHOD_PROMPT = "帮我建一个复盘方法：每个交易日复盘一次，按我自己的做法来。先问我复盘哪些对象、每期要回答哪些问题，再整理成契约给我确认。";
 
 interface DisplayPrefs { chartType: ChartType; metricKey: string | null }
@@ -551,7 +552,8 @@ export function ReviewLibrary() {
   const gallery = !preview && !method && (templates || (methods.length === 0 && !loading && presets.length > 0));
   const periodIndex = view ? view.periods.indexOf(view.periodKey) : -1;
   const seriesData = seriesKey ? series[seriesKey] : undefined;
-  const chartRows = chartItem && view ? (view.items.find((item) => item.itemId === chartItem.itemId)?.rows ?? []) : [];
+  // 没有选中图表项时复用同一个空数组：每次渲染新建空数组会让依赖它的记忆组件失效
+  const chartRows = chartItem && view ? (view.items.find((item) => item.itemId === chartItem.itemId)?.rows ?? NO_ROWS) : NO_ROWS;
   // 趋势图里显示的实体：本期主指标最大的几个，外加被选中的那个；顺序按本期排名，颜色才稳定。
   const trendSeries = useMemo(() => {
     if (!seriesData || !metric || !chartItem) return null;

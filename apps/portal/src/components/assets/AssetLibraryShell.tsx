@@ -30,6 +30,7 @@ export function AssetLibraryShell() {
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [folderId, setFolderId] = useState<string | null>(null);
   const filePanel = useFilePanel();
+  const { openAssetPreview } = filePanel;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [source, setSource] = useState<SourceFilter>("all");
   const [search, setSearch] = useState("");
@@ -79,20 +80,19 @@ export function AssetLibraryShell() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  const openFile = useCallback((asset: UserAsset) => {
+    setSelectedId(asset.assetId);
+    setError(null);
+    if (asset.currentVersionId) openAssetPreview({ kind: "asset", assetId: asset.assetId, versionId: asset.currentVersionId, title: asset.name });
+  }, [openAssetPreview]);
+
   useEffect(() => {
     if (!requestedAssetId || loading || selectedId === requestedAssetId) return;
     const requested = assets.find((asset) => asset.assetId === requestedAssetId);
     if (requested) {
       void openFile(requested);
-      return;
     }
-  }, [assets, loading, requestedAssetId, selectedId]);
-
-  async function openFile(asset: UserAsset) {
-    setSelectedId(asset.assetId);
-    setError(null);
-    if (asset.currentVersionId) filePanel.openAssetPreview({ kind: "asset", assetId: asset.assetId, versionId: asset.currentVersionId, title: asset.name });
-  }
+  }, [assets, loading, requestedAssetId, selectedId, openFile]);
 
   function continueWithAsset(asset: UserAsset) {
     if (!asset.currentVersionId) return;
