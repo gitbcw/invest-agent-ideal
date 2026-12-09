@@ -13,7 +13,6 @@ const LAYERS = [
   "query",
   "editor-state",
   "Primitives",
-  "use-dialog-interactions",
   "AttachmentPickerDialog",
   "TaskRow",
   "RunRow",

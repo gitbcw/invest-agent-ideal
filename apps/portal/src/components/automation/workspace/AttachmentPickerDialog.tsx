@@ -4,7 +4,7 @@ import { useMemo, useRef } from "react";
 import { FileSpreadsheet, FolderOpen, Loader2, Search, Upload, X } from "lucide-react";
 import type { UserAsset } from "@/lib/protocol";
 import { type AttachmentFileCategory, assetFileCategory, formatAutomationInput } from "./format";
-import { useDialogInteractions } from "./use-dialog-interactions";
+import { useDialogInteractions } from "@/lib/use-dialog-interactions";
 
 export function AttachmentPickerDialog({
   files,

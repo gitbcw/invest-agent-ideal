@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight, Download, File, FileImage, FileText, Folder, FolderInput, FolderOpen, Link2, Loader2, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import type { ReportAssetMapping, StorageUsage, UserAsset, UserAssetCatalogItem } from "@/lib/protocol";
@@ -10,6 +10,7 @@ import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { useFilePanel } from "@/components/file-panel/FilePanelProvider";
 import { AssetLinksDialog } from "./AssetLinksDialog";
 import { useAppNavigate } from "@/lib/app-navigation";
+import { useDialogInteractions } from "@/lib/use-dialog-interactions";
 import { semanticContextChatUrl } from "@/lib/semantic-context";
 
 type SourceFilter = "all" | "upload" | "conversation" | "automation" | "report";
@@ -478,49 +479,7 @@ function UploadDialog({ busy, destination, optimizationMessage, onClose, onSubmi
   return <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/25 p-3 sm:items-center"><form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="upload-dialog-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-7" onSubmit={(event) => { event.preventDefault(); if (files.length) onSubmit(files, name); }}><div className="flex items-start justify-between"><div><h2 id="upload-dialog-title" className="text-lg font-semibold">上传文件</h2><p className="mt-1 text-xs text-[#7a827c]">目标位置：<span className="font-medium text-[#526058]">{destination}</span></p><p className="mt-1 text-xs text-[#7a827c]">单个文件 10MB，同次上传合计 20MB。</p></div><button ref={closeButtonRef} type="button" className="rounded-md p-1.5 hover:bg-[#f1f5f1]" onClick={onClose} aria-label="关闭上传"><X size={17} /></button></div><label className="mt-5 block"><span className="text-sm font-medium">文件名称（单文件可选）</span><input className="input-base mt-1" value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：行业跟踪表" /></label><label className="mt-4 block"><span className="text-sm font-medium">选择文件</span><span className="mt-1 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#becabf] bg-[#fbfcfb] px-3 py-3 text-sm text-[#667169] hover:bg-[#f4f8f4]"><Upload size={16} /><span className="min-w-0 flex-1 truncate">{files.length ? files.map((file) => `${file.name} · ${formatBytes(file.size)}`).join("、") : "选择一个或多个文件"}</span><input type="file" multiple className="sr-only" onChange={(event) => setFiles(Array.from(event.target.files || []))} /></span></label>{busy === "optimizing" ? <p className="mt-3 text-xs text-[#52705f]">正在优化图片</p> : null}{optimizationMessage ? <p className="mt-2 text-xs text-[#68726b]">{optimizationMessage}</p> : null}<div className="mt-6 flex justify-end gap-2"><button type="button" className="btn-secondary px-4 py-2" onClick={onClose}>取消</button><button type="submit" className="btn-primary px-4 py-2" disabled={!files.length || Boolean(busy)}>{busy === "optimizing" ? "正在优化图片" : busy ? <><Loader2 size={15} className="animate-spin" />上传中</> : <><Upload size={15} />上传文件</>}</button></div></form></div>;
 }
 
-const FOCUSABLE_SELECTOR = "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"])";
 
-function useDialogInteractions<T extends HTMLElement>(onClose: () => void, initialFocusRef: RefObject<HTMLElement | null>) {
-  const dialogRef = useRef<T | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let mounted = true;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => element.offsetParent !== null);
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    requestAnimationFrame(() => {
-      if (mounted) initialFocusRef.current?.focus();
-    });
-    return () => {
-      mounted = false;
-      document.removeEventListener("keydown", handleKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [initialFocusRef]);
-
-  return dialogRef;
-}
 
 function EmptyFiles({ folderName, canCreateFolder, onUpload, onCreateFolder }: { folderName: string; canCreateFolder: boolean; onUpload: () => void; onCreateFolder: () => void }) {
   return <div className="flex min-h-[420px] flex-col items-center justify-center px-6 py-16 text-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#edf6ef] text-[#7fa18a]"><FolderOpen size={28} /></div><h3 className="mt-5 text-lg font-semibold">“{folderName}”中还没有文件</h3><p className="mt-2 max-w-sm text-sm leading-6 text-[#7a827c]">上传文件后，它们会显示在这里，方便你随时浏览和管理。</p><div className="mt-5 flex flex-wrap justify-center gap-2"><button type="button" className="btn-primary px-4 py-2" onClick={onUpload}><Upload size={15} />上传文件</button><button type="button" className="btn-secondary px-4 py-2" onClick={onCreateFolder} disabled={!canCreateFolder} title={!canCreateFolder ? "最多支持两层文件夹" : undefined}><Folder size={15} />新建文件夹</button></div></div>;

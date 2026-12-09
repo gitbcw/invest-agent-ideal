@@ -587,10 +587,12 @@ function AttachmentCard({
   // in the past, without round-tripping. The first click confirms the real
   // status via attachment.get. Once confirmed active/expired/deleted the
   // state sticks.
-  const initiallyExpired = Boolean(
+  // 初始状态只在首次渲染时按当时的时刻算一次，所以放进 useState 的初始化函数里
+  const [state, setState] = useState<CardState>(() =>
     attachment.expiresAt && Date.parse(attachment.expiresAt) <= Date.now()
+      ? { kind: "expired" }
+      : { kind: "idle" }
   );
-  const [state, setState] = useState<CardState>(initiallyExpired ? { kind: "expired" } : { kind: "idle" });
 
   const handleOpen = useCallback(async () => {
     if (!clickable || !attachment.attachmentId) return;

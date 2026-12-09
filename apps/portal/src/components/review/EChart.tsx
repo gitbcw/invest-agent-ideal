@@ -31,8 +31,9 @@ export function EChart({ option, height, width, ariaLabel, onSelect }: EChartPro
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof echarts.init> | null>(null);
+  // 点击回调每次提交后更新到引用里：图表只绑定一次点击处理器，不必随回调变化而重新绑定
   const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
+  useEffect(() => { onSelectRef.current = onSelect; });
 
   useEffect(() => {
     const wrapper = wrapperRef.current;

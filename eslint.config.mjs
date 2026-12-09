@@ -58,6 +58,10 @@ export default tseslint.config(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
+      // react-hooks 推荐配置里的编译器规则（不开编译器也能用）：渲染必须是纯的，渲染期间不得读写引用。
+      // 同一推荐配置里的 set-state-in-effect 暂未开启：涉及 19 个组件的数据加载写法，另行安排。
+      "react-hooks/purity": "error",
+      "react-hooks/refs": "error",
       // ECharts 只在 components/**/echarts.ts 装配，并经 next/dynamic 懒加载；
       // 其他模块静态导入会把图表运行时打进首屏包。
       "no-restricted-imports": [
