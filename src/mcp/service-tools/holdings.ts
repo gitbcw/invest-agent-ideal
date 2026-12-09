@@ -149,7 +149,7 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
   const confirmationId = stringInput(input?.confirmationId)!;
   if (existing?.last_confirmation_id === confirmationId) {
     await confirmation.consume();
-    return portfolioChangeResult(context, existing, [], [], [], []);
+    return portfolioChangeResult(context, existing, getMastraPortfolioRevision(context.userId, context.instanceId), [], [], [], []);
   }
 
   const plan = await planPortfolioChanges(confirmation.payload, context);
@@ -162,7 +162,9 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
   };
   // E8: mastra projection is the only portfolio write path; the workspace
   // change-log append retired with the backend (audit entry below is the record).
-  replaceMastraPortfolioProjection(context.userId, context.instanceId, saved, plan.expectedLastConfirmedAt);
+  // 返回的修订号取落库的那一个：它与 last_confirmed_at 是两次取时，跨毫秒时会差 1 毫秒，
+  // 调用方下次拿它做乐观并发校验就会被误判为“持仓已被修改”。
+  const storedRevision = replaceMastraPortfolioProjection(context.userId, context.instanceId, saved, plan.expectedLastConfirmedAt);
   await confirmation.consume();
   await audit(context, {
     operation: "portfolio.apply_changes",
@@ -174,6 +176,7 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
   return portfolioChangeResult(
     context,
     saved,
+    storedRevision,
     plan.removedHoldings,
     plan.upsertedHoldings,
     plan.removedWatchlist,
@@ -184,6 +187,7 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
 function portfolioChangeResult(
   context: ServiceToolContext,
   portfolio: PortfolioYaml,
+  revision: string | null,
   removedHoldings: PortfolioHolding[],
   upsertedHoldings: PortfolioHolding[],
   removedWatchlist: PortfolioWatchItem[],
@@ -203,7 +207,7 @@ function portfolioChangeResult(
     ok: true,
     userId: context.userId,
     instanceId: context.instanceId,
-    revision: portfolio.last_confirmed_at ?? null,
+    revision,
     holdings: portfolio.holdings ?? [],
     watchlist: portfolio.watchlist ?? [],
     cash: portfolio.cash ?? null,

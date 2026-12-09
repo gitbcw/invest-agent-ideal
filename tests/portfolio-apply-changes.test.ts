@@ -23,7 +23,7 @@ test("portfolio.apply_changes applies one confirmed, revision-bound portfolio tr
     } = await import("../src/db/schema.js");
     const { ensureWorkspace, resolveWorkspacePath } = await import("../src/lib/workspace.js");
     const { WorkspaceStore } = await import("../src/lib/workspace-store.js");
-    const { readMastraPortfolioProjection, replaceMastraPortfolioProjection } = await import("../src/lib/mastra-portfolio-backend.js");
+    const { getMastraPortfolioRevision, readMastraPortfolioProjection, replaceMastraPortfolioProjection } = await import("../src/lib/mastra-portfolio-backend.js");
     const { callServiceTool } = await import("../src/mcp/service-tools-core.js");
     const { markTurnStart, markTurnEnd } = await import("../src/services/conversation-turns.js");
 
@@ -171,6 +171,8 @@ test("portfolio.apply_changes applies one confirmed, revision-bound portfolio tr
     assert.equal(result.cash.ratio_percent, 55);
     assert.equal((result.cash as { notes?: string }).notes, "现金仓位约 55%", "cash display note must not retain the old ratio");
     assert.notEqual(result.revision, revision);
+    // 返回的修订号就是落库的修订号：调用方下次拿它做乐观并发校验，两者必须一致。
+    assert.equal(result.revision, getMastraPortfolioRevision(userId, instanceId));
     // G17 (E8): the portfolio.yaml snapshot artifact delivery retired with the
     // workspace backend — result.artifact is intentionally undefined now.
 
