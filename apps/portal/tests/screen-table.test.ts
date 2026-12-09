@@ -17,8 +17,10 @@ test("表头在第 1 行：正常读成候选", () => {
   assert.deepEqual(table?.header, HEADER);
   const { candidates, notes } = splitScreenTable(table);
   assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].name, "湖南发展");
-  assert.equal(candidates[0].change, -4.34);
+  const [candidate] = candidates;
+  assert.ok(candidate);
+  assert.equal(candidate.name, "湖南发展");
+  assert.equal(candidate.change, -4.34);
   assert.deepEqual(notes, []);
 });
 
@@ -40,6 +42,8 @@ test("无候选时备注写进了数据行：不算候选，相同单元格只�
 test("表头与约定列名对不上时按第一行和固定列顺序", () => {
   const table = sheetToScreenTable(workbook([["A", "B", "C"], ROW("600519", "贵州茅台")]));
   assert.deepEqual(table?.header, ["A", "B", "C"]);
-  assert.equal(splitScreenTable(table).candidates[0].name, "贵州茅台");
+  const [candidate] = splitScreenTable(table).candidates;
+  assert.ok(candidate);
+  assert.equal(candidate.name, "贵州茅台");
   assert.equal(sheetToScreenTable(null), null);
 });

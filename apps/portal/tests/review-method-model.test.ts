@@ -37,11 +37,17 @@ test("原始结果经契约分列：数值进 values、文本进 texts，解析�
     { itemId: "risks", entries: [{ id: "a", fields: { 行业: "传媒", 条件: "维持" }, status: "待验证" }] },
   ]);
   const rows = items.find((entry) => entry.itemId === "industries")!.rows;
-  assert.deepEqual(rows[0].entity, { industry: "传媒" });
-  assert.deepEqual(rows[0].values, { change: 7.77, net_inflow: 55.19, net_inflow_5d: null, turnover: null });
-  assert.equal(rows[0].texts.judgment, "放量急涨");
+  const [row] = rows;
+  assert.ok(row);
+  assert.deepEqual(row.entity, { industry: "传媒" });
+  assert.deepEqual(row.values, { change: 7.77, net_inflow: 55.19, net_inflow_5d: null, turnover: null });
+  assert.equal(row.texts.judgment, "放量急涨");
   assert.equal(items.find((entry) => entry.itemId === "summary")!.text, "结论");
-  assert.equal(items.find((entry) => entry.itemId === "risks")!.entries[0].status, "待验证");
+  const risks = items.find((candidate) => candidate.itemId === "risks");
+  assert.ok(risks);
+  const [entry] = risks.entries;
+  assert.ok(entry);
+  assert.equal(entry.status, "待验证");
 });
 
 test("数字格式：带单位、正数带加号、空值显示为「—」", () => {
@@ -60,24 +66,34 @@ test("状态着色来自契约：命中绿、证伪红、未决琥珀、未跟�
 });
 
 test("排行：按数值降序，有正有负时红涨绿跌，全正时用单一颜色；空值排在最后", () => {
-  const rows = toReviewResultItems(contract, [{ itemId: "industries", rows: [
+  const [result] = toReviewResultItems(contract, [{ itemId: "industries", rows: [
     { industry: "甲", date: "2026-11-02", change: 2, net_inflow: 30 }, { industry: "乙", date: "2026-11-02", change: -1, net_inflow: -20 }, { industry: "丙", date: "2026-11-02", change: 1 },
-  ] }])[0].rows;
+  ] }]);
+  assert.ok(result);
+  const rows = result.rows;
   const option = rankOption({ rows, metric }) as { yAxis: { data: string[] }; series: Array<{ data: Array<{ value: number | null; itemStyle: { color: string } }> }> };
   assert.deepEqual(option.yAxis.data, ["甲", "乙", "丙"]);
-  const colors = option.series[0].data.map((entry) => entry.itemStyle.color);
+  const ranked = option.series[0];
+  assert.ok(ranked);
+  const colors = ranked.data.map((entry) => entry.itemStyle.color);
   assert.deepEqual(colors, ["#d64545", "#2f9e6e", "#3b6ea5"]);
   const allPositive = rankOption({ rows: rows.filter((row) => (row.values.net_inflow ?? 0) >= 0), metric }) as { series: Array<{ data: Array<{ itemStyle: { color: string } }> }> };
-  assert.ok(allPositive.series[0].data.every((entry) => entry.itemStyle.color === "#3b6ea5"));
+  const allPositiveSeries = allPositive.series[0];
+  assert.ok(allPositiveSeries);
+  assert.ok(allPositiveSeries.data.every((entry) => entry.itemStyle.color === "#3b6ea5"));
 });
 
 test("趋势与热度：缺失的日期留空不补位，色标竖放在右侧", () => {
   const series = seriesOf({ 甲: [1, null, 3], 乙: [null, 2, null] });
   const trend = trendOption({ series }) as { series: Array<{ name: string; data: Array<number | null> }> };
-  assert.deepEqual(trend.series[0].data, [1, null, 3]);
-  assert.deepEqual(trend.series[1].data, [null, 2, null]);
+  const [firstLine, secondLine] = trend.series;
+  assert.ok(firstLine && secondLine);
+  assert.deepEqual(firstLine.data, [1, null, 3]);
+  assert.deepEqual(secondLine.data, [null, 2, null]);
   const { option, height } = heatmapOption({ series, entityCount: 12 });
-  const cells = (option.series as Array<{ data: unknown[] }>)[0].data.length;
+  const heat = (option.series as Array<{ data: unknown[] }>)[0];
+  assert.ok(heat);
+  const cells = heat.data.length;
   assert.equal(cells, 3, "只有取到数值的格子才画出来");
   assert.equal((option.visualMap as { orient: string }).orient, "vertical");
   assert.ok(height >= 2 * 26 + 56);

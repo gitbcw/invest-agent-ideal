@@ -49,6 +49,7 @@ test("workspace modules only import from the same or lower layers and never the 
     const self = moduleOf(file);
     for (const match of source.matchAll(/from\s+"\.\/([A-Za-z-]+)"/g)) {
       const target = match[1];
+      assert.ok(target, `${file} has an import without a module name`);
       assert.notEqual(target, self, `${file} imports itself`);
       assert.ok(rankOf(target) <= rankOf(self), `${file} (rank ${rankOf(self)}) imports ${target} (rank ${rankOf(target)}): lower layers must not depend on higher ones`);
     }

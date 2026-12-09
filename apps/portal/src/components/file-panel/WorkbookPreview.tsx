@@ -30,10 +30,12 @@ function mergeLayout(ranges: string[]) {
   for (const range of ranges) {
     const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i.exec(range);
     if (!match) continue;
-    const startColumn = columnNumber(match[1]); const startRow = Number(match[2]);
-    const endColumn = columnNumber(match[3]); const endRow = Number(match[4]);
-    result.set(`${startRow}:${startColumn}`, { rowSpan: endRow - startRow + 1, colSpan: endColumn - startColumn + 1 });
-    for (let row = startRow; row <= endRow; row += 1) for (let column = startColumn; column <= endColumn; column += 1) if (row !== startRow || column !== startColumn) result.set(`${row}:${column}`, { hidden: true });
+    const [, startColumn, startRow, endColumn, endRow] = match;
+    if (!startColumn || !startRow || !endColumn || !endRow) continue;
+    const startColumnNumber = columnNumber(startColumn); const startRowNumber = Number(startRow);
+    const endColumnNumber = columnNumber(endColumn); const endRowNumber = Number(endRow);
+    result.set(`${startRowNumber}:${startColumnNumber}`, { rowSpan: endRowNumber - startRowNumber + 1, colSpan: endColumnNumber - startColumnNumber + 1 });
+    for (let row = startRowNumber; row <= endRowNumber; row += 1) for (let column = startColumnNumber; column <= endColumnNumber; column += 1) if (row !== startRowNumber || column !== startColumnNumber) result.set(`${row}:${column}`, { hidden: true });
   }
   return result;
 }

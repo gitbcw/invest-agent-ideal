@@ -109,15 +109,15 @@ export function AssetLibraryShell() {
     setOptimizationMessage(null);
     try {
       const payloads = [];
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index];
+      for (const [index, file] of files.entries()) {
         if (file.type.startsWith("image/") && file.size > 1024 * 1024) setBusy("optimizing");
         const prepared = await prepareImageUpload(file);
         if (prepared.optimized) setOptimizationMessage(`${file.name}: ${formatBytes(prepared.originalBytes)} → ${formatBytes(prepared.candidateBytes)}`);
         payloads.push({ ...prepared, name: files.length === 1 ? (name.trim() || undefined) : undefined, folderId, idempotencyKey: `portal:upload:${createClientId()}:${index}` });
       }
       setBusy("upload");
-      const result = files.length === 1 ? await uploadAsset(payloads[0]) : await uploadAssets(payloads);
+      const [single] = payloads;
+      const result = files.length === 1 && single ? await uploadAsset(single) : await uploadAssets(payloads);
       const failed = "items" in result ? result.items.filter((item) => !item.ok) : [];
       if (failed.length) setError(failed.map((item) => `${item.fileName}: ${item.ok ? "" : item.error.message}`).join("；"));
       const optimized = payloads.filter((item) => item.optimized);
@@ -499,6 +499,7 @@ function useDialogInteractions<T extends HTMLElement>(onClose: () => void, initi
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();

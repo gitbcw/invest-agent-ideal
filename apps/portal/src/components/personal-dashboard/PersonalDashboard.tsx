@@ -340,7 +340,7 @@ export function PersonalDashboard({ profile }: { profile: DashboardProfile }) {
           ) : null}
         </div>
 
-        {visible("signals") ? (
+        {visible("signals") && selectedStrategy ? (
           <Panel id="signals" title="信号记录" aside={<span>{filteredSignals.length} 条样例 · 全量 {profile.summary.signalCount}</span>} className="mt-3">
             <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1 text-[10px]">
               <ListFilter size={13} className="shrink-0 text-[#7696b8]" aria-hidden="true" />

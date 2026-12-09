@@ -41,11 +41,13 @@ test("drawdownSeries 跟踪 running peak，回撤 ≤ 0", () => {
   const rows = parseNavRows({ nav: NAV_ROWS });
   const drawdown = drawdownSeries(rows);
   assert.deepEqual(drawdown.map((item) => item.date), ["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08"]);
-  assert.equal(drawdown[0].drawdown, 0);
-  assert.ok(drawdown[1].drawdown === 0, "peak day has no drawdown");
-  assert.ok(drawdown[2].drawdown < 0);
-  assert.ok(Math.abs(drawdown[2].drawdown - (1.02 / 1.05 - 1) * 100) < 1e-9);
-  assert.ok(drawdown[3].drawdown === 0, "new peak resets drawdown");
+  const [peakDay, peakFollow, dropDay, newPeak] = drawdown;
+  assert.ok(peakDay && peakFollow && dropDay && newPeak);
+  assert.equal(peakDay.drawdown, 0);
+  assert.ok(peakFollow.drawdown === 0, "peak day has no drawdown");
+  assert.ok(dropDay.drawdown < 0);
+  assert.ok(Math.abs(dropDay.drawdown - (1.02 / 1.05 - 1) * 100) < 1e-9);
+  assert.ok(newPeak.drawdown === 0, "new peak resets drawdown");
 });
 
 test("summaryMetricCards：比例口径按量级换算，null 胜率给占位与口径说明", () => {
@@ -106,15 +108,22 @@ test("图表 option：基准线只在有基准数据时出现，着色按红涨�
   const navOption = navChartOption(rows, "基准 SH000300");
   const navSeries = navOption.series as Array<{ name: string }>;
   assert.equal(navSeries.length, 2);
-  assert.equal(navSeries[1].name, "基准 SH000300");
+  const benchmark = navSeries[1];
+  assert.ok(benchmark);
+  assert.equal(benchmark.name, "基准 SH000300");
   const navOptionNoBenchmark = navChartOption(rows.map((row) => ({ ...row, benchmark_nav: null })), null);
   assert.equal(((navOptionNoBenchmark.series as unknown[]).length), 1);
 
   const daily = dailyReturnChartOption(rows) as { series: Array<{ data: Array<{ value: number; itemStyle: { color: string } } | null> }> };
-  const points = daily.series[0].data.filter(Boolean) as Array<{ value: number; itemStyle: { color: string } }>;
+  const dailySeries = daily.series[0];
+  assert.ok(dailySeries);
+  const points = dailySeries.data.filter(Boolean) as Array<{ value: number; itemStyle: { color: string } }>;
   assert.equal(points.length, 4);
-  assert.equal(points[0].itemStyle.color, "#c0392b", "上涨为红");
-  assert.equal(points[2].itemStyle.color, "#1e8449", "下跌为绿");
+  const firstPoint = points[0];
+  const thirdPoint = points[2];
+  assert.ok(firstPoint && thirdPoint);
+  assert.equal(firstPoint.itemStyle.color, "#c0392b", "上涨为红");
+  assert.equal(thirdPoint.itemStyle.color, "#1e8449", "下跌为绿");
 
   const drawdown = drawdownChartOption(rows);
   assert.ok(drawdown.series);
@@ -124,8 +133,12 @@ test("图表 option：基准线只在有基准数据时出现，着色按红涨�
     { trade_id: 2, symbol: "SZ000858", open_date: "2026-10-06", close_date: "2026-10-20", net_pnl: -9145.5 },
   ] });
   const tradeOption = closedTradeChartOption(trades) as { series: Array<{ data: Array<{ value: number | null; itemStyle: { color: string } }> }> };
-  assert.equal(tradeOption.series[0].data[0].itemStyle.color, "#1e8449", "亏损为绿（y 轴反转后第一位是最后一条交易）");
-  assert.equal(tradeOption.series[0].data[1].itemStyle.color, "#c0392b");
+  const tradeSeries = tradeOption.series[0];
+  assert.ok(tradeSeries);
+  const [firstTrade, secondTrade] = tradeSeries.data;
+  assert.ok(firstTrade && secondTrade);
+  assert.equal(firstTrade.itemStyle.color, "#1e8449", "亏损为绿（y 轴反转后第一位是最后一条交易）");
+  assert.equal(secondTrade.itemStyle.color, "#c0392b");
 });
 
 test("格式化：比例/金额/符号", () => {

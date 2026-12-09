@@ -108,7 +108,8 @@ export function rankOption(input: { rows: ReviewTableRow[]; metric: ReviewColumn
   };
 }
 
-export function trendOption(input: { series: ReviewSeries; colorOf?: (entity: string) => string }): ReviewChartOption {
+/** colorOf 取不到颜色时返回 undefined，由这里按序号退回调色板。 */
+export function trendOption(input: { series: ReviewSeries; colorOf?: (entity: string) => string | undefined }): ReviewChartOption {
   const rule = toneRule(input.series.series.flatMap((line) => line.points.map((point) => point.value)));
   return {
     grid: { left: 8, right: 16, top: 36, bottom: 8, containLabel: true },
@@ -265,7 +266,11 @@ export function childTitle(parent: ReviewItem, child: ReviewItem): string {
 /** 下钻面板里各小节的标题：从属项的短标签彼此重名时（两个都叫「公司」），改用它的问题前半句。 */
 export function childTitles(parent: ReviewItem, children: ReviewItem[]): string[] {
   const labels = children.map((child) => childTitle(parent, child));
-  return children.map((child, index) => labels.filter((label) => label === labels[index]).length > 1 ? child.question.slice(0, 16) : labels[index]);
+  return children.map((child, index) => {
+    const label = labels[index];
+    // 取不到短标签时退回 itemId，与 childTitle 自己的兜底一致。
+    return label && labels.filter((candidate) => candidate === label).length > 1 ? child.question.slice(0, 16) : label ?? child.itemId;
+  });
 }
 
 export const REVIEW_FREQUENCY_LABEL: Record<ReviewMethodContract["schedule"]["frequency"], string> = {

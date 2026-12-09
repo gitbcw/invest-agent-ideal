@@ -121,7 +121,7 @@ export function ReportLibrary() {
       group.entries.push(entry);
       map.set(object.key, group);
     }
-    return [...map.values()].sort((a, b) => b.entries[0].updatedAt.localeCompare(a.entries[0].updatedAt));
+    return [...map.values()].sort((a, b) => (b.entries[0]?.updatedAt ?? "").localeCompare(a.entries[0]?.updatedAt ?? ""));
   }, [entries, search]);
 
   function select(entry: ReportEntry) {

@@ -109,17 +109,18 @@ export const MOCK_REVIEW_CONTRACT: ReviewMethodContract = {
 function buildMockFixture(): ReviewFixture {
   const random = seeded(20261127);
   const dates = tradingDates(20);
-  const flow = NAMES.map(() => (random() - 0.5) * 40);
+  const flows = NAMES.map((name) => ({ name, flow: (random() - 0.5) * 40 }));
   const periods: ReviewFixturePeriod[] = dates.map((date, dayIndex) => {
-    const order = NAMES.map((name, index) => ({ name, index })).sort((a, b) => flow[b.index] - flow[a.index]);
+    const order = [...flows].sort((a, b) => b.flow - a.flow);
     const top = order.slice(0, 8);
+    const [lead] = top;
     return {
       periodKey: date,
       items: [
-        { itemId: "industries", rows: top.map(({ name, index }, rank) => ({
+        { itemId: "industries", rows: top.map(({ name, flow }, rank) => ({
           industry: name, date,
-          change: +(flow[index] / 8).toFixed(2), net_inflow: +flow[index].toFixed(2),
-          net_inflow_5d: +(flow[index] * 0.6 + (random() - 0.5) * 10).toFixed(2), turnover: +(120 + random() * 900).toFixed(1),
+          change: +(flow / 8).toFixed(2), net_inflow: +flow.toFixed(2),
+          net_inflow_5d: +(flow * 0.6 + (random() - 0.5) * 10).toFixed(2), turnover: +(120 + random() * 900).toFixed(1),
           judgment: rank === 0 ? "主力净流入居首，量价同向" : rank < 3 ? "资金靠前，结构性行情" : "涨幅居前但资金一般",
           reason: `${name}方向的催化因素属待验证推断`,
         })) },
@@ -132,7 +133,7 @@ function buildMockFixture(): ReviewFixture {
           const status = age < 2 ? "待验证" : (index + dayIndex) % 3 === 0 ? "证伪" : "已验证";
           return { id: `${date}|${name}`, fields: { 行业: name, 条件: `${name}：${CONDITIONS[index % CONDITIONS.length]}` }, status, date, verifiedAt: status === "待验证" ? null : dates[Math.min(dates.length - 1, dayIndex + 2)] };
         }) },
-        { itemId: "summary", text: `今日主线是${top[0].name}，共 ${top.length} 个行业上榜。当前行动状态：继续观察；触发条件是主力净流入连续两日为正，失效条件是明日转为净流出。` },
+        { itemId: "summary", text: `今日主线是${lead?.name ?? "无"}，共 ${top.length} 个行业上榜。当前行动状态：继续观察；触发条件是主力净流入连续两日为正，失效条件是明日转为净流出。` },
       ],
     };
   });

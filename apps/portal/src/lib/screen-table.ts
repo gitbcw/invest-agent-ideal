@@ -36,7 +36,9 @@ export function sheetToScreenTable(workbook: WorkbookPreviewData | null): Screen
     if (matches > best) { best = matches; headerIndex = index; }
   });
   if (best < HEADER_MIN_MATCHES) headerIndex = 0;
-  return { header: grid[headerIndex], rows: grid.slice(headerIndex + 1) };
+  const header = grid[headerIndex];
+  if (!header) return null;
+  return { header, rows: grid.slice(headerIndex + 1) };
 }
 
 /** 按表头把候选表读成结构化候选；表头对不上时按固定列顺序。备注行里相同的单元格只留一个。 */
@@ -44,16 +46,21 @@ export function splitScreenTable(table: ScreenTable | null): { candidates: Scree
   if (!table) return { candidates: [], notes: [] };
   const index = SCREEN_COLUMNS.map((name, fallback) => screenColumnIndex(table.header, name, fallback));
   const rows = table.rows.filter((row) => row.some((cell) => cell.trim()));
-  const isCandidate = (row: string[]) => CANDIDATE_CODE.test(row[index[0]] ?? "");
+  // index 与 SCREEN_COLUMNS 同序；取不到列或单元格为空都读成空串。
+  const cell = (row: string[], column: number): string => {
+    const at = index[column];
+    return at === undefined ? "" : row[at] ?? "";
+  };
+  const isCandidate = (row: string[]) => CANDIDATE_CODE.test(cell(row, 0));
   const candidates = rows.filter(isCandidate).map((row) => ({
-    code: row[index[0]] ?? "",
-    name: row[index[1]] ?? "",
-    industry: row[index[2]] ?? "",
-    price: row[index[3]] ?? "",
-    change: parsePercent(row[index[4]] ?? ""),
-    rules: row[index[5]] ?? "",
-    verdict: row[index[6]] ?? "",
-    next: row[index[7]] ?? "",
+    code: cell(row, 0),
+    name: cell(row, 1),
+    industry: cell(row, 2),
+    price: cell(row, 3),
+    change: parsePercent(cell(row, 4)),
+    rules: cell(row, 5),
+    verdict: cell(row, 6),
+    next: cell(row, 7),
   }));
   const notes = rows.filter((row) => !isCandidate(row)).map((row) => Array.from(new Set(row.map((cell) => cell.trim()).filter(Boolean))).join(" ｜ "));
   return { candidates, notes };

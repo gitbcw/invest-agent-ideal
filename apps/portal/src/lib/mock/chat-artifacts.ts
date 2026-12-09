@@ -134,7 +134,9 @@ export interface MockChatArtifact {
 export function mockChatArtifacts(userText: string, createdAt: string): MockChatArtifact[] {
   const match = MARKER.exec(userText);
   if (!match) return [];
-  return match[1].split(",").flatMap((raw): MockChatArtifact[] => {
+  const modes = match[1];
+  if (!modes) return [];
+  return modes.split(",").flatMap((raw): MockChatArtifact[] => {
     if (!(MODES as readonly string[]).includes(raw)) return [];
     const { body, ...spec } = SPECS[raw as Mode];
     if (!body.length) throw new Error(`mock chat artifact "${raw}" is not ready: call warmMockChatArtifacts() first`);

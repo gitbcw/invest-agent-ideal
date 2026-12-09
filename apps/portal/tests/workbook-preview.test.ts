@@ -28,13 +28,18 @@ test("workbook preview preserves safe workbook layout without executing formulas
   const bytes = await workbook.xlsx.writeBuffer();
   const preview = await parseWorkbookPreview(new Uint8Array(bytes));
   assert.equal(preview.sheets.length, 2);
-  assert.equal(preview.sheets[0].name, "跟踪表");
-  assert.equal(preview.sheets[0].rows[1].cells[1].text, "3");
-  assert.equal(preview.sheets[0].rows[0].cells[0].style?.bold, true);
-  assert.equal(preview.sheets[0].rows[0].cells[0].style?.fillColor, "#E8F2EA");
-  assert.equal(preview.sheets[0].columnWidths[0], 24);
-  assert.deepEqual(preview.sheets[0].frozen, { xSplit: 0, ySplit: 1 });
-  assert.deepEqual(preview.sheets[0].mergedRanges, ["A3:B3"]);
+  const previewSheet = preview.sheets[0];
+  assert.ok(previewSheet, "第一张工作表存在");
+  assert.equal(previewSheet.name, "跟踪表");
+  const header = previewSheet.rows[0];
+  const data = previewSheet.rows[1];
+  assert.ok(header && data, "表头行和数据行都存在");
+  assert.equal(data.cells[1]?.text, "3");
+  assert.equal(header.cells[0]?.style?.bold, true);
+  assert.equal(header.cells[0]?.style?.fillColor, "#E8F2EA");
+  assert.equal(previewSheet.columnWidths[0], 24);
+  assert.deepEqual(previewSheet.frozen, { xSplit: 0, ySplit: 1 });
+  assert.deepEqual(previewSheet.mergedRanges, ["A3:B3"]);
 });
 
 test("workbook preview rejects invalid XLSX bytes", async () => {

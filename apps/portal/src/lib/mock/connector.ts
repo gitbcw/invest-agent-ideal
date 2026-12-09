@@ -360,7 +360,7 @@ export class MockConnector {
       .slice(0, limit);
     const result: ConversationListResult = {
       items,
-      nextCursor: items.length === limit ? items[items.length - 1].updatedAt : undefined
+      nextCursor: items.length === limit ? items.at(-1)?.updatedAt : undefined
     };
     this.sendResponse(PORTAL_TYPES.CONVERSATION_LIST, env.requestId, result);
   }
@@ -377,7 +377,7 @@ export class MockConnector {
       conversationId: req.conversationId,
       title: conv?.title ?? "新的对话",
       messages: filtered,
-      nextCursor: filtered.length === limit ? filtered[filtered.length - 1].createdAt : undefined
+      nextCursor: filtered.length === limit ? filtered.at(-1)?.createdAt : undefined
     };
     this.sendResponse(PORTAL_TYPES.CONVERSATION_GET, env.requestId, result);
   }
@@ -624,7 +624,7 @@ export class MockConnector {
       this.mockAssets.set(assetId, { asset, base64 });
       return { index, fileName, ok: true, asset };
     });
-    this.sendResponse(env.type, env.requestId, Array.isArray((env.payload as { files?: unknown[] })?.files) ? { items: results } : results[0].asset);
+    this.sendResponse(env.type, env.requestId, Array.isArray((env.payload as { files?: unknown[] })?.files) ? { items: results } : results[0]?.asset);
   }
 
   private handleConversationSave(env: PortalEnvelope) {

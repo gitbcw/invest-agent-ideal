@@ -35,6 +35,7 @@ test("每个模板都能生成一份过得了读形状的样例，三种形态�
 
 test("样例是确定性的，且结论里写明了行动状态", () => {
   const [preset] = MOCK_REVIEW_PRESETS;
+  assert.ok(preset);
   const view = buildSampleStore(preset).result(null);
   assert.deepEqual(buildSamplePeriods(preset), buildSamplePeriods(preset));
   assert.equal(view?.actionState, "继续观察");
@@ -42,10 +43,14 @@ test("样例是确定性的，且结论里写明了行动状态", () => {
 
 test("读形状按契约分列，数字字符串可解析，缺的留空", () => {
   const [preset] = MOCK_REVIEW_PRESETS;
+  assert.ok(preset);
   const table = preset.contract.items.find((item) => item.shape === "table")!;
   const [items] = toReviewResultItems(preset.contract, [{ itemId: table.itemId, rows: [{ name: "甲", date: "2026-12-04", change: "1.5", judgment: "走强" }] }]);
-  assert.deepEqual(items.rows[0].entity, { name: "甲" });
-  assert.equal(items.rows[0].values.change, 1.5);
-  assert.equal(items.rows[0].values.turnover_rate, null);
-  assert.equal(items.rows[0].texts.judgment, "走强");
+  assert.ok(items);
+  const [row] = items.rows;
+  assert.ok(row);
+  assert.deepEqual(row.entity, { name: "甲" });
+  assert.equal(row.values.change, 1.5);
+  assert.equal(row.values.turnover_rate, null);
+  assert.equal(row.texts.judgment, "走强");
 });

@@ -109,8 +109,10 @@ function bounded(value: number | undefined, min: number, max: number): number | 
 function mergeFits(range: string, rowCount: number, columnCount: number): boolean {
   const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i.exec(range);
   if (!match) return false;
-  return Number(match[2]) <= rowCount && Number(match[4]) <= rowCount
-    && columnNumber(match[1]) <= columnCount && columnNumber(match[3]) <= columnCount;
+  const [, startColumn, startRow, endColumn, endRow] = match;
+  if (!startColumn || !startRow || !endColumn || !endRow) return false;
+  return Number(startRow) <= rowCount && Number(endRow) <= rowCount
+    && columnNumber(startColumn) <= columnCount && columnNumber(endColumn) <= columnCount;
 }
 
 function columnNumber(label: string): number {

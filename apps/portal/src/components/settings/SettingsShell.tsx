@@ -35,7 +35,7 @@ const PUSH_TASK_DEFS = [
 
 function toMinutes(slot: string): number {
   const [h, m] = slot.split(":").map(Number);
-  return h * 60 + (m ?? 0);
+  return (h ?? 0) * 60 + (m ?? 0);
 }
 
 function TimeSelect({ value, onChange, ariaLabel, disabled, emptyLabel }: { value: string | null; onChange: (value: string) => void; ariaLabel: string; disabled?: boolean; /** 提供时允许「未设置」空选项，onChange 收到空串。 */ emptyLabel?: string }) {
@@ -48,7 +48,8 @@ function TimeSelect({ value, onChange, ariaLabel, disabled, emptyLabel }: { valu
   const current = value && slots.includes(value) ? value : (() => {
     if (!value) return "";
     const [h, m] = value.split(":").map(Number);
-    const nearest = slots.reduce((best, slot) => Math.abs(toMinutes(slot) - (h * 60 + (m ?? 0))) < Math.abs(toMinutes(best) - (h * 60 + (m ?? 0))) ? slot : best, slots[0]!);
+    const target = (h ?? 0) * 60 + (m ?? 0);
+    const nearest = slots.reduce((best, slot) => Math.abs(toMinutes(slot) - target) < Math.abs(toMinutes(best) - target) ? slot : best, slots[0] ?? "");
     return nearest;
   })();
   return (

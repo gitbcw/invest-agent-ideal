@@ -78,8 +78,8 @@ function sampleNumber(column: ReviewColumnSpec, entity: string, dateIndex: numbe
 
 function sampleText(column: ReviewColumnSpec, entity: string, date: string): string {
   const pool = TEXT_POOLS.find(([pattern]) => pattern.test(column.key))?.[1];
-  if (!pool) return `${column.label}（样例）`;
-  return pool[hash(`${column.key}|${entity}|${date}`) % pool.length];
+  const picked = pool ? pool[hash(`${column.key}|${entity}|${date}`) % pool.length] : undefined;
+  return picked ?? `${column.label}（样例）`;
 }
 
 const PLACEHOLDER_ENTITIES = ["示例对象一", "示例对象二", "示例对象三", "示例对象四"];
@@ -123,7 +123,9 @@ export function buildSamplePeriods(preset: ReviewPreset): Array<{ periodKey: str
         const parentItem = contract.items.find((candidate) => candidate.itemId === item.table?.parent);
         const parents = parentItem ? parentsByItem.get(parentItem.itemId) : undefined;
         const rows = sampleRows(item, seed, date, dates.indexOf(date), parents);
-        if (!item.table?.parent) parentsByItem.set(item.itemId, [...new Set((rows ?? []).map((row) => String(row[item.table!.entityKey[0]])))]);
+        // 根表没有对象列时登记不出父对象名，挂载它的条目退回占位名。
+        const entityKey = item.table?.entityKey[0];
+        if (!item.table?.parent && entityKey) parentsByItem.set(item.itemId, [...new Set((rows ?? []).map((row) => String(row[entityKey])))]);
         return { itemId: item.itemId, rows };
       }
       if (item.shape === "entries") {

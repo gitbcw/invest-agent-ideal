@@ -26,7 +26,8 @@ function TimeSelect({ value, onChange, ariaLabel }: { value: string; onChange: (
   }
   const current = slots.includes(value) ? value : (() => {
     const [h, m] = value.split(":").map(Number);
-    const nearest = slots.reduce((best, slot) => Math.abs(toMinutes(slot) - (h * 60 + (m ?? 0))) < Math.abs(toMinutes(best) - (h * 60 + (m ?? 0))) ? slot : best, slots[0]!);
+    const target = (h ?? 0) * 60 + (m ?? 0);
+    const nearest = slots.reduce((best, slot) => Math.abs(toMinutes(slot) - target) < Math.abs(toMinutes(best) - target) ? slot : best, slots[0] ?? "");
     return nearest;
   })();
   return (
@@ -45,7 +46,7 @@ function TimeSelect({ value, onChange, ariaLabel }: { value: string; onChange: (
 
 function toMinutes(slot: string): number {
   const [h, m] = slot.split(":").map(Number);
-  return h * 60 + (m ?? 0);
+  return (h ?? 0) * 60 + (m ?? 0);
 }
 
 export default function OnboardingWizardPage() {

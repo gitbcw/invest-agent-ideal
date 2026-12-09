@@ -55,6 +55,7 @@ export function BacktestLibrary() {
   const selected = visible.find((run) => run.runId === requestedId) ?? runs.find((run) => run.runId === requestedId) ?? null;
   const withReport = visible.filter((run) => run.artifactId && RESULT_STATUSES.has(run.status));
   const others = visible.filter((run) => !(run.artifactId && RESULT_STATUSES.has(run.status)));
+  const latestRun = runs[0];
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -173,7 +174,7 @@ export function BacktestLibrary() {
             <button type="button" className="btn-primary mt-4 px-3 py-1.5 text-xs" onClick={() => appNavigate(`/chat?new=1&prompt=${encodeURIComponent(START_PROMPT)}`)}>
               <Plus size={14} aria-hidden="true" />发起回测
             </button>
-            {runs.length ? <button type="button" className="mt-2 flex items-center text-xs text-[#365b40] hover:underline" onClick={() => appNavigate(`/backtest?run=${encodeURIComponent(runs[0].runId)}`)}>打开最近一次运行<ChevronRight size={14} aria-hidden="true" /></button> : null}
+            {latestRun ? <button type="button" className="mt-2 flex items-center text-xs text-[#365b40] hover:underline" onClick={() => appNavigate(`/backtest?run=${encodeURIComponent(latestRun.runId)}`)}>打开最近一次运行<ChevronRight size={14} aria-hidden="true" /></button> : null}
           </div>
         )}
       </main>

@@ -98,7 +98,8 @@ function text(value: unknown, max: number): string {
 export function readScreenParams(instruction: string | null | undefined): ScreenSchemeParams | null {
   if (!instruction?.startsWith(SCREEN_PARAMS_MARKER)) return null;
   try {
-    const raw = JSON.parse(instruction.slice(SCREEN_PARAMS_MARKER.length).split("\n", 1)[0]) as Partial<ScreenSchemeParams> | null;
+    const head = instruction.slice(SCREEN_PARAMS_MARKER.length).split("\n", 1)[0] ?? "";
+    const raw = JSON.parse(head) as Partial<ScreenSchemeParams> | null;
     if (!raw || raw.v !== 1) return null;
     const scope: ScreenScope = raw.scope === "holding" || raw.scope === "industry" || raw.scope === "custom" ? raw.scope : "watchlist";
     const title = text(raw.title, 40) || DEFAULT_SCREEN_PARAMS.title;
@@ -196,7 +197,9 @@ export function parseScreenPrecheck(summary: string | null | undefined): ScreenP
   if (!summary) return { ...result, verdict: "unknown" };
   const matches = Array.from(summary.matchAll(/【([^【】]+)】/g));
   matches.forEach((match, index) => {
-    const name = SCREEN_PRECHECK_SECTIONS.find((item) => match[1].replace(/\s/g, "").includes(item));
+    const title = match[1];
+    if (!title) return;
+    const name = SCREEN_PRECHECK_SECTIONS.find((item) => title.replace(/\s/g, "").includes(item));
     if (!name) return;
     result[name] = summary.slice(match.index! + match[0].length, matches[index + 1]?.index ?? summary.length).trim();
   });

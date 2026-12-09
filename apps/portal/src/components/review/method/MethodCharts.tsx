@@ -24,7 +24,7 @@ export function MethodRankChart({ rows, metric, onSelect }: SelectProps & { rows
 }
 
 /** 趋势：同一实体的某个数值列跨周期累积。点一条线选中该实体。 */
-export function MethodTrendChart({ series, colorOf, onSelect }: SelectProps & { series: ReviewSeries; colorOf: (entity: string) => string }) {
+export function MethodTrendChart({ series, colorOf, onSelect }: SelectProps & { series: ReviewSeries; colorOf: (entity: string) => string | undefined }) {
   const option = useMemo(() => trendOption({ series, colorOf }), [series, colorOf]);
   const handleClick = (click: ChartClick) => {
     if (click.seriesName) onSelect(click.seriesName);

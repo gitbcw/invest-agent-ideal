@@ -384,7 +384,8 @@ function ReadyPanel({ state }: { state: Extract<LoadState, { kind: "ready" }> })
 
 function CsvTable({ text }: { text: string }) {
   const rows = useMemo(() => parseCsv(text), [text]);
-  if (rows.length === 0) {
+  const [header] = rows;
+  if (!header) {
     return (
       <NoticePanel
         tone="info"
@@ -398,7 +399,7 @@ function CsvTable({ text }: { text: string }) {
       <table className="responsive-data-table border-collapse text-left text-xs">
         <thead className="bg-[#f4f4f4]">
           <tr>
-            {rows[0].map((cell, idx) => (
+            {header.map((cell, idx) => (
               <th key={idx} className="break-words border border-black/5 px-2 py-1 font-semibold">
                 {cell}
               </th>

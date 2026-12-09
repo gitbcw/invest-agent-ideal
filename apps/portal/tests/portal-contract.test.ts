@@ -102,9 +102,12 @@ test("conversation view updates keep parallel task state isolated", () => {
     waitingStartedAt: null
   }));
 
-  assert.equal(firstCompleted["conversation-a"].waiting, false);
-  assert.equal(firstCompleted["conversation-b"].waiting, true);
-  assert.equal(firstCompleted["conversation-b"].waitingStartedAt, 200);
+  const firstView = firstCompleted["conversation-a"];
+  const secondView = firstCompleted["conversation-b"];
+  assert.ok(firstView && secondView);
+  assert.equal(firstView.waiting, false);
+  assert.equal(secondView.waiting, true);
+  assert.equal(secondView.waitingStartedAt, 200);
 });
 
 test("opening a completed conversation consumes its reply animation", () => {
@@ -118,7 +121,9 @@ test("opening a completed conversation consumes its reply animation", () => {
     consumeConversationAnimation
   );
 
-  assert.equal(reopened["conversation-a"].animatingAssistantMessageId, null);
+  const reopenedView = reopened["conversation-a"];
+  assert.ok(reopenedView);
+  assert.equal(reopenedView.animatingAssistantMessageId, null);
 });
 
 test("automation conversation links are consumed without dropping other URL state", () => {
@@ -559,7 +564,9 @@ test("fetchConversationMessagesBefore pages towards older messages", async () =>
   try {
     const result = await fetchConversationMessagesBefore("conversation-a", "before-cursor-a");
     assert.equal(result.items.length, 20);
-    assert.equal(result.items[0].messageId, "message-000");
+    const firstItem = result.items[0];
+    assert.ok(firstItem);
+    assert.equal(firstItem.messageId, "message-000");
     assert.equal(result.items.at(-1)?.messageId, "message-019");
     assert.equal(result.beforeCursor, null);
   } finally {

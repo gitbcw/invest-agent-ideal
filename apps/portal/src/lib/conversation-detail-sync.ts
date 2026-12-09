@@ -1,6 +1,7 @@
 import type { ConversationGetResult } from "@/lib/protocol";
 import {
   ConversationScopeMismatchError,
+  mapConversationRow,
   type ConversationMirrorRepository
 } from "@/lib/db/conversations";
 
@@ -116,13 +117,15 @@ export async function syncConversationDetail(input: {
     const firstMessage = remote.data.messages[0];
     const lastMessage = remote.data.messages[remote.data.messages.length - 1];
     if (page === 0) {
+      // 镜像行里的渠道是未经收窄的字符串，沿用仓库自己的行映射拿到合法的渠道值。
+      const mirroredChannel = existing ? mapConversationRow(existing).channel : undefined;
       try {
         input.repo.upsertConversation({
           conversationId: remote.data.conversationId,
           userId: input.userId,
           assistantId: input.assistantId,
           instanceId: input.instanceId,
-          channel: firstMessage?.channel ?? existing?.channel ?? "web",
+          channel: firstMessage?.channel ?? mirroredChannel ?? "web",
           title: remote.data.title || existing?.title || "新对话",
           createdAt: firstMessage?.createdAt ?? existing?.created_at,
           updatedAt: lastMessage?.createdAt ?? existing?.updated_at

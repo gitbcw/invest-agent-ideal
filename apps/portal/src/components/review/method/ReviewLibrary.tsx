@@ -462,14 +462,16 @@ export function ReviewLibrary() {
     if (series[seriesKey]) return;
     if (preview && sampleStore) {
       const [id, key] = seriesKey.split(":");
+      if (!id || !key) return;
       const sample = sampleStore.series(id, key);
       if (sample) setSeries((current) => ({ ...current, [seriesKey]: sample }));
       return;
     }
     if (!methodId) return;
     let cancelled = false;
-    setSeriesLoading(true);
     const [itemId, metricKey] = seriesKey.split(":");
+    if (!itemId || !metricKey) return;
+    setSeriesLoading(true);
     fetchJson<ReviewSeries>(`/api/review-methods/${encodeURIComponent(methodId)}/series?itemId=${encodeURIComponent(itemId)}&metric=${encodeURIComponent(metricKey)}`)
       .then((result) => { if (!cancelled) setSeries((current) => ({ ...current, [seriesKey]: result })); })
       .catch((cause) => { if (!cancelled) setNotice(cause instanceof Error ? cause.message : "走势加载失败"); })

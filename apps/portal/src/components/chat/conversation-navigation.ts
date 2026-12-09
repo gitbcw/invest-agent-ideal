@@ -28,7 +28,7 @@ export function hasTerminalReplyAfterLatestUser(
 ): boolean {
   let latestUserIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index].role !== "user") continue;
+    if (messages[index]?.role !== "user") continue;
     latestUserIndex = index;
     break;
   }

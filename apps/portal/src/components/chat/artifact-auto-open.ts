@@ -81,6 +81,7 @@ export function newlySettledAssistants(
   const settled: ChatMessageView[] = [];
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
+    if (!message) break;
     if (message.role === "assistant" && isSettled(message) && !previous.terminalAssistantIds.has(message.messageId)) {
       settled.unshift(message);
     } else if (previous.messageIds.has(message.messageId)) {

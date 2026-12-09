@@ -460,8 +460,9 @@ export function ChatShell({ initialUser }: ChatShellProps) {
           processing
         );
         const freshIds = new Set(freshMessages.map((message) => message.messageId));
-        const freshEarliest = freshMessages.length > 0
-          ? new Date(freshMessages[0].createdAt).getTime()
+        const earliest = freshMessages[0];
+        const freshEarliest = earliest
+          ? new Date(earliest.createdAt).getTime()
           : Number.POSITIVE_INFINITY;
         const earlierMessages = current.messages.filter((message) =>
           !freshIds.has(message.messageId)
@@ -976,7 +977,7 @@ export function ChatShell({ initialUser }: ChatShellProps) {
       let userContextRefs: ConversationContextRef[] = [];
       for (let i = idx - 1; i >= 0; i--) {
         const candidate = messages[i];
-        if (candidate.role === "user") {
+        if (candidate?.role === "user") {
           userText = candidate.content;
           userContextRefs = "contextRefs" in candidate ? candidate.contextRefs ?? [] : [];
           break;
@@ -1308,8 +1309,9 @@ export function ChatShell({ initialUser }: ChatShellProps) {
                     isLast &&
                     waiting &&
                     (message.status === "pending" || message.content === "");
-                  const showDateDivider = idx === 0
-                    || localDayKey(messages[idx - 1].createdAt) !== localDayKey(message.createdAt);
+                  const previous = messages[idx - 1];
+                  const showDateDivider = !previous
+                    || localDayKey(previous.createdAt) !== localDayKey(message.createdAt);
                   return (
                     <Fragment key={message.messageId}>
                       {showDateDivider ? (
@@ -1509,12 +1511,13 @@ function localDayKey(iso: string): string {
 function localDayLabel(iso: string): string {
   const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const d = new Date(iso);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()]}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()] ?? ""}`;
 }
 
 function latestUserTimestamp(messages: Array<{ role: string; createdAt: string }>): number | null {  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index].role !== "user") continue;
-    const timestamp = Date.parse(messages[index].createdAt);
+    const message = messages[index];
+    if (!message || message.role !== "user") continue;
+    const timestamp = Date.parse(message.createdAt);
     return Number.isFinite(timestamp) ? timestamp : null;
   }
   return null;

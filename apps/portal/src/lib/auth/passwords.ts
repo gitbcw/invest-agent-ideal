@@ -48,23 +48,36 @@ export function generateTemporaryPassword(): string {
   const digits = "23456789";
   const all = alphabet + digits;
   let pw = "";
-  for (let i = 0; i < 4; i++) pw += alphabet[cryptoRandomInt(alphabet.length)];
-  for (let i = 0; i < 4; i++) pw += digits[cryptoRandomInt(digits.length)];
-  for (let i = 0; i < 4; i++) pw += all[cryptoRandomInt(all.length)];
+  for (let i = 0; i < 4; i++) pw += randomChar(alphabet);
+  for (let i = 0; i < 4; i++) pw += randomChar(digits);
+  for (let i = 0; i < 4; i++) pw += randomChar(all);
   return shuffle(pw);
 }
 
 function cryptoRandomInt(maxExclusive: number): number {
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
-  return buf[0] % maxExclusive;
+  const value = buf[0];
+  if (value === undefined) throw new Error("生成随机数失败");
+  return value % maxExclusive;
+}
+
+/** 从字符集里取一个字符；取不到就报错，不能把空位或 undefined 拼进密码。 */
+function randomChar(chars: string): string {
+  const char = chars[cryptoRandomInt(chars.length)];
+  if (char === undefined) throw new Error("生成随机密码失败");
+  return char;
 }
 
 function shuffle(input: string): string {
   const arr = Array.from(input);
   for (let i = arr.length - 1; i > 0; i--) {
     const j = cryptoRandomInt(i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+    const current = arr[i];
+    const other = arr[j];
+    if (current === undefined || other === undefined) continue;
+    arr[i] = other;
+    arr[j] = current;
   }
   return arr.join("");
 }

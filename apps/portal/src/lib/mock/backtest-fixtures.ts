@@ -15,9 +15,9 @@ function buildNavRows(): Array<Record<string, unknown>> {
     0.007, -0.012, -0.008, 0.004, -0.01, 0.013, 0.006, 0.009, -0.003, 0.011,
     0.008, 0.005, -0.007, 0.012, 0.004, -0.005, 0.01, 0.007, -0.002, 0.013,
     0.006, -0.004, 0.009, 0.011, 0.003, -0.006, 0.008, 0.005, 0.012, 0.007];
-  for (let index = 0; index < daily.length; index += 1) {
-    nav *= 1 + daily[index];
-    benchmark *= 1 + daily[index] * 0.6 + 0.0004;
+  for (const [index, change] of daily.entries()) {
+    nav *= 1 + change;
+    benchmark *= 1 + change * 0.6 + 0.0004;
     const date = new Date(Date.UTC(2026, 9, 5) + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     rows.push({
       date,
@@ -25,7 +25,7 @@ function buildNavRows(): Array<Record<string, unknown>> {
       cash: Number((1000000 * nav * 0.08).toFixed(2)),
       stock_value: Number((1000000 * nav * 0.92).toFixed(2)),
       nav: Number(nav.toFixed(6)),
-      return: daily[index],
+      return: change,
       turnover: Number((0.35 + (index % 7) * 0.05).toFixed(3)),
       cost: Number((nav * 40).toFixed(2)),
       benchmark_close: null,
