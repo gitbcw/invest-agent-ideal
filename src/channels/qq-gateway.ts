@@ -165,6 +165,8 @@ function startQqGatewayConnection(
       } catch {
         return;
       }
+      // JSON 文本 "null" 能解析成功但不是帧对象；这里的异常没人接住，不能让它抛出去。
+      if (!frame || typeof frame !== "object") return;
       if (typeof frame.s === "number") lastSeq = frame.s;
       if (frame.op === 10 && frame.d?.heartbeat_interval) {
         const identified = sendFrame({

@@ -187,3 +187,38 @@ test("绑定删除后 refresh 下线连接，stop 收尾全部连接", async () 
   }
 });
 
+test("服务端下发字面量 null 的帧时丢弃，不让监听器抛错", async () => {
+  // JSON.parse("null") 不抛错，结果是 null；监听器若直接读它的字段会抛 TypeError，
+  // 而事件监听器里的异常没有人接住，会让整个进程退出。
+  const { QqGatewayManager } = await import("../src/channels/qq-gateway.js");
+  writeBindingFile();
+  const received: Array<{ event: { id: string } }> = [];
+  const manager = new QqGatewayManager({
+    webSocketImpl: fakeWebSocketCtor,
+    fetchImpl: fakeFetch(),
+    onMessage: async (input) => {
+      received.push({ event: input.event });
+    },
+  });
+
+  try {
+    await manager.refresh();
+    await waitFor(() => FakeWebSocket.instances.length === 1);
+    const ws = FakeWebSocket.instances[0]; assert.ok(ws, "refresh 应为已绑定实例建一条连接");
+    ws.simulateOpen();
+    ws.serverSend({ op: 10, d: { heartbeat_interval: 600_000 } });
+
+    assert.doesNotThrow(() => ws.serverSend(null));
+
+    // 丢弃无效帧之后，连接照常工作。
+    ws.serverSend({
+      op: 0, t: "C2C_MESSAGE_CREATE", s: 2,
+      d: { id: "m-after-null", author: { id: "openid-1" }, content: "空帧之后的消息" },
+    });
+    await waitFor(() => received.length === 1);
+    assert.equal(received[0]?.event.id, "m-after-null");
+  } finally {
+    manager.stop();
+    removeBindingFile();
+  }
+});
