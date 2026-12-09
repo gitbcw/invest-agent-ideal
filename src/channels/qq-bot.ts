@@ -35,7 +35,7 @@ function parseCredentialFile(text: string): { appId?: string; appSecret?: string
       inRecord = false;
       continue;
     }
-    const key = line.trim().split(":")[0];
+    const key = line.trim().split(":")[0] ?? "";
     if (indent === 2 && key.startsWith("dsh-qq-plugin/app-")) {
       inRecord = true;
       recordIndent = indent;
@@ -43,7 +43,9 @@ function parseCredentialFile(text: string): { appId?: string; appSecret?: string
     }
     if (inRecord && indent > recordIndent) {
       const match = line.trim().match(/^(\w+):\s*(.*)$/);
-      if (match?.[2]) fields[match[1]] = match[2].replace(/^["']|["']$/g, "");
+      if (!match) continue;
+      const [, field, value] = match;
+      if (field && value) fields[field] = value.replace(/^["']|["']$/g, "");
     }
   }
   return fields;

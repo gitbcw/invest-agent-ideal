@@ -384,16 +384,21 @@ test("concurrent confirmed applies serialize on the resource lock; the stale rev
     }
     await holder;
 
+    const [outcomeA, outcomeB] = outcomes;
+    assert.ok(outcomeA && outcomeB, "both concurrent applies must settle");
     const byConfirmation = [
-      { confirmationId: requestA.confirmationId, outcome: outcomes[0] },
-      { confirmationId: requestB.confirmationId, outcome: outcomes[1] },
+      { confirmationId: requestA.confirmationId, outcome: outcomeA },
+      { confirmationId: requestB.confirmationId, outcome: outcomeB },
     ];
     const winners = byConfirmation.filter((entry) => entry.outcome.status === "fulfilled");
     const losers = byConfirmation.filter((entry) => entry.outcome.status === "rejected");
     assert.equal(winners.length, 1, "exactly one concurrent apply may win the resource lock and write");
     assert.equal(losers.length, 1, "the second apply must re-validate revision inside the lock and fail");
+    const [winner] = winners;
+    const [loser] = losers;
+    assert.ok(winner && loser);
     assert.match(
-      (losers[0].outcome as { status: "rejected"; error: Error }).error.message,
+      (loser.outcome as { status: "rejected"; error: Error }).error.message,
       /portfolio state changed/,
       "stale concurrent write must be rejected instead of silently overwriting",
     );
@@ -405,7 +410,7 @@ test("concurrent confirmed applies serialize on the resource lock; the stale rev
       cash?: { ratio_percent?: number };
     };
     assert.notEqual(saved.last_confirmed_at, revision);
-    assert.equal(saved.last_confirmation_id, winners[0].confirmationId);
+    assert.equal(saved.last_confirmation_id, winner.confirmationId);
     assert.equal(saved.holdings?.find((item) => item.code === "300750")?.weight, 10);
     assert.equal(saved.cash?.ratio_percent, 25);
 
@@ -414,8 +419,8 @@ test("concurrent confirmed applies serialize on the resource lock; the stale rev
       eq(pendingSandboxConfirmations.operation, "portfolio.apply_changes"),
     ));
     const byId = new Map(confirmations.map((row) => [row.id, row.status]));
-    assert.equal(byId.get(winners[0].confirmationId), "confirmed");
-    assert.equal(byId.get(losers[0].confirmationId), "pending", "failed confirmation must not be consumed");
+    assert.equal(byId.get(winner.confirmationId), "confirmed");
+    assert.equal(byId.get(loser.confirmationId), "pending", "failed confirmation must not be consumed");
 
     const errorAudits = await db.select().from(sandboxAuditLogs).where(and(
       eq(sandboxAuditLogs.userId, userId),
@@ -423,7 +428,9 @@ test("concurrent confirmed applies serialize on the resource lock; the stale rev
       ne(sandboxAuditLogs.status, "success"),
     ));
     assert.equal(errorAudits.length, 1, "the rejected stale write must leave an error audit");
-    assert.equal(errorAudits[0].status, "error");
+    const [errorAudit] = errorAudits;
+    assert.ok(errorAudit);
+    assert.equal(errorAudit.status, "error");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }

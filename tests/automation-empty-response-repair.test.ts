@@ -85,8 +85,10 @@ test("empty-response runs get one tool-log repair turn and can still succeed (T-
 
   assert.equal(calls.length, 2, "exactly one repair turn must follow the empty-response failure");
   assert.equal(result.run.status, "succeeded", "the repaired turn must complete the run");
-  assert.ok(calls[1].toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
-  assert.ok(calls[1].toolWorkLog?.includes("1520.5"), "the work log must carry tool outputs");
+  const repairCall = calls[1];
+  assert.ok(repairCall, "the repair turn is the second executor call");
+  assert.ok(repairCall.toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
+  assert.ok(repairCall.toolWorkLog?.includes("1520.5"), "the work log must carry tool outputs");
 });
 
 test("empty-response without observed tool work fails without a repair turn", async () => {
@@ -320,9 +322,11 @@ test("step-budget force-final runs get the same repair turn with budget context 
 
   assert.equal(result.run.status, "succeeded", "the force-final repair turn must complete the run");
   assert.equal(calls.length, 1);
-  assert.match(calls[0].validationError || "", /MASTRA_STEP_BUDGET_FORCE_FINAL/);
-  assert.match(calls[0].validationError || "", /预算触顶/);
-  assert.ok(calls[0].toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
+  const [forceFinalRepair] = calls;
+  assert.ok(forceFinalRepair, "the force-final run gets its repair turn");
+  assert.match(forceFinalRepair.validationError || "", /MASTRA_STEP_BUDGET_FORCE_FINAL/);
+  assert.match(forceFinalRepair.validationError || "", /预算触顶/);
+  assert.ok(forceFinalRepair.toolWorkLog?.includes("get_hist_klines"), "the repair turn must receive the observed tool work log");
 });
 
 test("force-final review repair can publish the required artifact before completing (T-595 weekly regression)", async () => {

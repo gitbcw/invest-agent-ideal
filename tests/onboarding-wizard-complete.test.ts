@@ -51,12 +51,19 @@ test("onboarding wizard completion applies notify choices and times to the defau
     });
     assert.equal(chosen.statusCode, 200, chosen.body);
     const chosenTasks = tasksOf(chosenUser);
+    const {
+      "scheduled-daily-review": chosenDaily,
+      "scheduled-market-watch": chosenWatch,
+      "scheduled-weekly-review": chosenWeekly,
+      "scheduled-monthly-review": chosenMonthly,
+    } = chosenTasks;
+    assert.ok(chosenDaily && chosenWatch && chosenWeekly && chosenMonthly, "the four default tasks exist");
     assert.deepEqual(
       {
-        daily: [chosenTasks["scheduled-daily-review"].status, chosenTasks["scheduled-daily-review"].schedule.time],
-        watch: [chosenTasks["scheduled-market-watch"].status, chosenTasks["scheduled-market-watch"].schedule.windows],
-        weekly: chosenTasks["scheduled-weekly-review"].status,
-        monthly: [chosenTasks["scheduled-monthly-review"].status, chosenTasks["scheduled-monthly-review"].schedule.time],
+        daily: [chosenDaily.status, chosenDaily.schedule.time],
+        watch: [chosenWatch.status, chosenWatch.schedule.windows],
+        weekly: chosenWeekly.status,
+        monthly: [chosenMonthly.status, chosenMonthly.schedule.time],
       },
       { daily: ["active", "20:15"], watch: ["active", ["10:00"]], weekly: "paused", monthly: ["active", "09:00"] },
     );
@@ -65,9 +72,10 @@ test("onboarding wizard completion applies notify choices and times to the defau
     const invalidUser = `wizard-invalid-${suffix}`;
     const invalid = await complete({ userId: invalidUser, notify: { dailyReview: { enabled: true, time: "25:99" } } });
     assert.equal(invalid.statusCode, 200, invalid.body);
-    const invalidTasks = tasksOf(invalidUser);
-    assert.equal(invalidTasks["scheduled-daily-review"].status, "active");
-    assert.equal(invalidTasks["scheduled-daily-review"].schedule.time, "19:00");
+    const { "scheduled-daily-review": invalidDaily } = tasksOf(invalidUser);
+    assert.ok(invalidDaily, "the daily review task exists with its untouched schedule");
+    assert.equal(invalidDaily.status, "active");
+    assert.equal(invalidDaily.schedule.time, "19:00");
 
     // 修订与激活之间若被并发改动版本，激活必须拒绝，而不是激活一个没人确认过的版本。
     // 两步之间没有 SQL，只能在 JS 层制造窗口：updateAutomationTask 收尾时「读任务行 → 读修订行」
@@ -115,7 +123,9 @@ test("onboarding wizard completion applies notify choices and times to the defau
     assert.equal(injected, true, "并发修订注入点未命中");
     assert.notEqual(raced.statusCode, 200, raced.body);
     assert.match(raced.body, /AUTOMATION_REVISION_CONFLICT/);
-    assert.equal(tasksOf(raceUser)["scheduled-daily-review"].status, "paused");
+    const racedDaily = tasksOf(raceUser)["scheduled-daily-review"];
+    assert.ok(racedDaily, "the refused activation must leave the task in place");
+    assert.equal(racedDaily.status, "paused");
   } finally {
     await app.close();
   }

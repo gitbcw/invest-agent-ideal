@@ -110,5 +110,6 @@ test("retry policy backoff that would exceed the budget fails fast instead of ru
   );
   assert.equal(attempts, 1, "no extra operation run when the backoff alone exhausts the budget");
   assert.equal(sleeps.length, 1, "backoff runs once and is capped to the remaining budget");
-  assert.ok(sleeps[0] <= 5, "backoff must be capped to the remaining budget, not the full delay");
+  const backoff = sleeps[0];
+  assert.ok(backoff !== undefined && backoff <= 5, "backoff must be capped to the remaining budget, not the full delay");
 });

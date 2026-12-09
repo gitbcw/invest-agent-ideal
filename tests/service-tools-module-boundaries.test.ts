@@ -20,6 +20,7 @@ test("service tool modules only import from lower layers and never from the entr
     const self = moduleOf(file);
     for (const match of source.matchAll(/from\s+"\.\/([A-Za-z-]+)\.js"/g)) {
       const target = match[1];
+      assert.ok(target !== undefined, `${file} imports a module whose name was not captured`);
       assert.notEqual(target, self, `${file} imports itself`);
       assert.ok(rankOf(target) <= rankOf(self), `${file} (rank ${rankOf(self)}) imports ${target}.js (rank ${rankOf(target)}): lower layers must not depend on higher ones`);
     }
@@ -35,7 +36,8 @@ test("the entry file forwards by tool-name prefix and exposes the same public su
   assert.match(source, /export \{ assertScheduledReviewTarget \} from "\.\/service-tools\/context\.js";/);
   assert.match(source, /export type \{ ServiceToolContext \} from "\.\/service-tools\/context\.js";/);
   // 入口只做前缀转发：完整的工具名分派在族文件里。
-  const forwarded = [...source.matchAll(/^ {4}case "([a-z_]+)":$/gm)].map((match) => match[1]);
+  const forwarded = [...source.matchAll(/^ {4}case "([a-z_]+)":$/gm)].map((match) => match[1])
+    .filter((prefix): prefix is string => prefix !== undefined);
   assert.ok(forwarded.length >= 15, `entry should forward every tool prefix, found ${forwarded.length}`);
   assert.ok(forwarded.every((prefix) => !prefix.includes(".")), "entry switches on prefixes, not full tool ids");
 });

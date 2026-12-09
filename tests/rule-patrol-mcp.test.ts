@@ -76,7 +76,8 @@ test("mcp client parses SSE frames, maps quote tables and kline tables", async (
     assert.equal(quotes.get("600519")?.provider, "tencent");
     const klines = await mdt.mcpDailyKlines("600519", 80);
     assert.equal(klines.items.length, 1);
-    assert.equal(klines.items[0].close, 1341.99);
+    const [kline] = klines.items; assert.ok(kline);
+    assert.equal(kline.close, 1341.99);
     assert.equal(klines.provider, "tencent");
     // initialize → initialized notification → tool calls on the same session
     assert.deepEqual(calls.map((c) => c.method), ["initialize", "notifications/initialized", "tools/call", "tools/call"]);

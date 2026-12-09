@@ -49,11 +49,13 @@ test("contract rejection is ledgered; valid registration writes no ledger rows",
   );
   let rows = await ledger();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].stage, "register");
-  assert.equal(rows[0].reasonCode, "contract_invalid");
-  assert.equal(rows[0].operation, "watchlist.add");
-  assert.match(rows[0].detail, /6 位数字代码/);
-  assert.match(rows[0].detail, /契约外字段：note/);
+  const [contractRejection] = rows;
+  assert.ok(contractRejection);
+  assert.equal(contractRejection.stage, "register");
+  assert.equal(contractRejection.reasonCode, "contract_invalid");
+  assert.equal(contractRejection.operation, "watchlist.add");
+  assert.match(contractRejection.detail, /6 位数字代码/);
+  assert.match(contractRejection.detail, /契约外字段：note/);
 
   const ok = await callServiceTool("confirmations.request", {
     operation: "watchlist.add",
@@ -110,8 +112,10 @@ test("watch_rules.create draft fails fast on invalid ruleType (business_invalid)
   );
   const rows = await ledger();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].reasonCode, "business_invalid");
-  assert.equal(rows[0].stage, "register");
+  const [ruleRejection] = rows;
+  assert.ok(ruleRejection);
+  assert.equal(ruleRejection.reasonCode, "business_invalid");
+  assert.equal(ruleRejection.stage, "register");
 });
 
 test("watchlist.add duplicate is rejected at registration (business_invalid)", async () => {
@@ -128,7 +132,9 @@ test("watchlist.add duplicate is rejected at registration (business_invalid)", a
   );
   const rows = await ledger();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].reasonCode, "business_invalid");
+  const [duplicateRejection] = rows;
+  assert.ok(duplicateRejection);
+  assert.equal(duplicateRejection.reasonCode, "business_invalid");
 });
 
 test("assets.delete with unknown assetId is rejected at registration (business_invalid)", async () => {
@@ -143,7 +149,9 @@ test("assets.delete with unknown assetId is rejected at registration (business_i
   );
   const rows = await ledger();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].reasonCode, "business_invalid");
+  const [assetRejection] = rows;
+  assert.ok(assetRejection);
+  assert.equal(assetRejection.reasonCode, "business_invalid");
 });
 
 test("execution payload drift is ledgered at execute stage (payload_mismatch)", async () => {
@@ -168,6 +176,8 @@ test("execution payload drift is ledgered at execute stage (payload_mismatch)", 
   );
   const rows = await ledger();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].stage, "execute");
-  assert.equal(rows[0].reasonCode, "payload_mismatch");
+  const [driftRejection] = rows;
+  assert.ok(driftRejection);
+  assert.equal(driftRejection.stage, "execute");
+  assert.equal(driftRejection.reasonCode, "payload_mismatch");
 });

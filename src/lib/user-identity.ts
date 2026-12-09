@@ -53,25 +53,26 @@ export async function resolveOrCreateChannelUser(params: {
     .where(and(eq(channelIdentities.channel, params.channel), eq(channelIdentities.externalUserId, params.externalUserId)))
     .limit(1);
 
-  if (existing[0]) {
-    const bindingUserId = projectBinding?.sharedUsers ? existing[0].userId : projectBinding?.ownerUserId || existing[0].userId;
+  const existingRow = existing[0];
+  if (existingRow) {
+    const bindingUserId = projectBinding?.sharedUsers ? existingRow.userId : projectBinding?.ownerUserId || existingRow.userId;
     // 2026-10-09 改绑归档：微信号是「人」的通道，账号是「投资档案」。专属
     // 实例下身份换绑到新账号时，旧会话是旧档案的一部分——归档改名留在原
     // 账号（网页端仍可查），该微信的下一条消息以原会话 ID 在新账号下开新
     // 会话。既避免 scope mismatch，也不让新档案读到旧账号的投资上下文。
-    if (!projectBinding?.sharedUsers && existing[0].userId !== bindingUserId && projectBinding) {
+    if (!projectBinding?.sharedUsers && existingRow.userId !== bindingUserId && projectBinding) {
       const migrate = sqliteOf(db);
       migrate.transaction(() => {
-        const archivedSuffix = `#prev-${existing[0].userId}`;
+        const archivedSuffix = `#prev-${existingRow.userId}`;
         const rows = migrate.prepare(
           "SELECT conversation_id AS id FROM conversation_sessions WHERE conversation_id LIKE ? AND user_id=?",
-        ).all(`${params.externalUserId}%`, existing[0].userId) as Array<{ id: string }>;
+        ).all(`${params.externalUserId}%`, existingRow.userId) as Array<{ id: string }>;
         for (const row of rows) {
           const archivedId = `${row.id}${archivedSuffix}`;
           migrate.prepare("UPDATE conversation_sessions SET conversation_id=?, updated_at=? WHERE conversation_id=?").run(archivedId, now, row.id);
           migrate.prepare("UPDATE conversation_messages SET conversation_id=? WHERE conversation_id=?").run(archivedId, row.id);
         }
-        console.log(`[channel-rebind] ${params.externalUserId}: ${rows.length} sessions archived under ${existing[0].userId}, new conversations start fresh for ${bindingUserId}`);
+        console.log(`[channel-rebind] ${params.externalUserId}: ${rows.length} sessions archived under ${existingRow.userId}, new conversations start fresh for ${bindingUserId}`);
       })();
     }
     await db
@@ -79,13 +80,13 @@ export async function resolveOrCreateChannelUser(params: {
       .set({
         userId: bindingUserId,
         backend: params.backend,
-        externalAccountId: params.externalAccountId ?? existing[0].externalAccountId,
-        lastConversationId: params.conversationId ?? existing[0].lastConversationId,
-        lastContextToken: params.contextToken ?? existing[0].lastContextToken,
+        externalAccountId: params.externalAccountId ?? existingRow.externalAccountId,
+        lastConversationId: params.conversationId ?? existingRow.lastConversationId,
+        lastContextToken: params.contextToken ?? existingRow.lastContextToken,
         updatedAt: now,
       })
-      .where(eq(channelIdentities.id, existing[0].id));
-    const instance = await ensureDefaultInstanceForChannelIdentity(existing[0].id, bindingUserId, params.backend, projectBinding);
+      .where(eq(channelIdentities.id, existingRow.id));
+    const instance = await ensureDefaultInstanceForChannelIdentity(existingRow.id, bindingUserId, params.backend, projectBinding);
     if (params.backend === "mastra") {
       await mastraWorkspaceRegistry.bootstrap({ userId: bindingUserId, projectId: instance.projectId, instanceId: instance.instanceId });
     }
@@ -103,7 +104,7 @@ export async function resolveOrCreateChannelUser(params: {
       workspacePath: params.backend === "mastra"
         ? (await mastraWorkspaceRegistry.resolve({ userId: bindingUserId, projectId: instance.projectId, instanceId: instance.instanceId }))?.realProjectRoot
         : resolveWorkspacePath(bindingUserId),
-      welcomedAt: existing[0].welcomedAt,
+      welcomedAt: existingRow.welcomedAt,
     };
   }
 

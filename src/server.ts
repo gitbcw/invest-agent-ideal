@@ -105,7 +105,8 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
     }
   });
   app.addHook("onRequest", async (request, reply) => {
-    const requestPath = request.url.split("?")[0];
+    // split 至少返回一段；取不到时按空路径处理，所有平台白名单判断都不成立，走默认的服务鉴权。
+    const requestPath = request.url.split("?")[0] ?? "";
     // The page shell is public so remote Partner users can reach the login form.
     // Data APIs remain protected by persistent account sessions below.
     const platformPageRequest = requestPath === "/platform";

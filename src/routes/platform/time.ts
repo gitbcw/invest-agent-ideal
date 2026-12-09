@@ -14,7 +14,7 @@ export function shanghaiDateKey(date = new Date()) {
   return String(values.year) + "-" + String(values.month) + "-" + String(values.day);
 }
 export function shanghaiDateOffset(days: number) {
-  const [year, month, day] = shanghaiDateKey().split("-").map(Number);
+  const [year = NaN, month = NaN, day = NaN] = shanghaiDateKey().split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   date.setUTCDate(date.getUTCDate() + days);
   return date.getUTCFullYear().toString().padStart(4, "0") +

@@ -38,7 +38,7 @@ function busyAgent(plan: Array<{ content: string; data?: Record<string, unknown>
     async handleMessage(message) {
       call += 1;
       seen.push({ call, text: String(message.content.text ?? "") });
-      const step = plan[Math.min(call - 1, plan.length - 1)];
+      const step = plan[Math.min(call - 1, plan.length - 1)]; assert.ok(step, "busyAgent needs a non-empty plan");
       return { content: { type: "text", text: step.content }, finished: true, ...(step.data ? { data: step.data } : {}) };
     },
   };
@@ -118,5 +118,6 @@ test("busy notice row is regenerable: replay delivers the original user text (T-
   assert.equal(replay.assistantMessage.status, "sent");
   assert.equal(replay.assistantMessage.content, "重放成功");
   assert.equal(replaySeen.length, 1);
-  assert.equal(replaySeen[0].text, "A", "replay must deliver the original user text, not the busy notice");
+  const [replayedCall] = replaySeen; assert.ok(replayedCall);
+  assert.equal(replayedCall.text, "A", "replay must deliver the original user text, not the busy notice");
 });

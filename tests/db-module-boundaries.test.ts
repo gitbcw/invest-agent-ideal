@@ -27,7 +27,8 @@ test("every database module is placed in the layer order and imports only the fo
   assert.deepEqual(modules, [...MODULES].sort(), "every module is placed in the layer order");
   for (const module of MODULES) {
     for (const match of sourceOf(module).matchAll(/from\s+"(\.\.?\/[^"]+)"/g)) {
-      const target = targetOf(module, match[1]);
+      const specifier = match[1]; assert.ok(specifier, `${module} has an import the layer rule cannot read`);
+      const target = targetOf(module, specifier);
       // 指向数据库模块目录之外的导入（外部库、lib）不受分层约束
       if (!MODULES.includes(target) && !PREEXISTING.includes(target)) continue;
       assert.notEqual(target, module, `${module} imports itself`);

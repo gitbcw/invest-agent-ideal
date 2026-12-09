@@ -57,14 +57,18 @@ test("collectMastraToolPayloads：call/result 按 toolCallId 合并且保留载�
     "2026-09-03T12:00:00.000Z",
   );
   assert.equal(payloads.length, 1);
-  assert.equal(payloads[0].toolCallId, "tc-1");
-  assert.equal(payloads[0].toolName, "get_hist_kline");
-  assert.ok(payloads[0].input?.text.includes("600519"));
-  assert.ok(payloads[0].output?.text.includes("2026-09-03"));
+  const [payload] = payloads;
+  assert.ok(payload);
+  assert.equal(payload.toolCallId, "tc-1");
+  assert.equal(payload.toolName, "get_hist_kline");
+  assert.ok(payload.input?.text.includes("600519"));
+  assert.ok(payload.output?.text.includes("2026-09-03"));
 
   const errored = collectMastraToolPayloads([], [{ id: "tc-2", isError: true, error: "boom" }]);
-  assert.equal(errored[0].status, "error");
-  assert.ok(errored[0].output?.text.includes("boom"));
+  const [errorPayload] = errored;
+  assert.ok(errorPayload);
+  assert.equal(errorPayload.status, "error");
+  assert.ok(errorPayload.output?.text.includes("boom"));
 
   assert.deepEqual(collectMastraToolPayloads([{ noId: true }], []), []);
 });

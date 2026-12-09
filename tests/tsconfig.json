@@ -1,15 +1,16 @@
 {
   // 测试与脚本不参与构建，由 tsx 直接运行：不产出文件，模块解析按打包器方式，与实际运行方式一致。
-  "extends": "./tsconfig.json",
+  // 放在 tests/ 下，编辑器与 lint 就近找到它；检查命令：tsc --noEmit -p tests/tsconfig.json
+  "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": ".",
+    "rootDir": "..",
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false,
     "module": "ESNext",
     "moduleResolution": "Bundler"
   },
-  "include": ["src", "tests", "scripts/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["../src", "../tests", "../scripts/**/*.ts"],
+  "exclude": ["../node_modules", "../dist"]
 }

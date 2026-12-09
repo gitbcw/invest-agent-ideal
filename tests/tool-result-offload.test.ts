@@ -102,8 +102,11 @@ test("maybeOffloadToolResult: text block and array shapes preserve envelope stru
   const blocks = [{ type: "text", text: big }, { type: "other" }];
   const rewrittenArray = maybeOffloadToolResult(blocks, scope, "mdt", "t", 20_000) as Array<{ type: string; text?: string }>;
   assert.equal(rewrittenArray.length, 2);
-  assert.equal(rewrittenArray[1].type, "other");
-  assert.equal(JSON.parse(rewrittenArray[0].text!).status, "data_truncated_preview");
+  const [rewrittenHead, rewrittenTail] = rewrittenArray;
+  assert.ok(rewrittenHead && rewrittenTail);
+  assert.equal(rewrittenTail.type, "other");
+  assert.ok(rewrittenHead.text, "the text block carries the envelope");
+  assert.equal(JSON.parse(rewrittenHead.text).status, "data_truncated_preview");
 });
 
 test("maybeOffloadToolResult: MCP content-block shape gets the envelope in-place", () => {
@@ -112,8 +115,10 @@ test("maybeOffloadToolResult: MCP content-block shape gets the envelope in-place
   const result = { content: [{ type: "text", text: big }] };
   const rewritten = maybeOffloadToolResult(result, scope, "market-data-tool", "get_zt_pool", 20_000) as { content: Array<{ type: string; text: string }> };
   assert.equal(rewritten.content.length, 1);
-  assert.equal(rewritten.content[0].type, "text");
-  const envelope = JSON.parse(rewritten.content[0].text) as { status: string; result_ref: string };
+  const [contentBlock] = rewritten.content;
+  assert.ok(contentBlock);
+  assert.equal(contentBlock.type, "text");
+  const envelope = JSON.parse(contentBlock.text) as { status: string; result_ref: string };
   assert.equal(envelope.status, "data_truncated_preview");
   assert.equal(readFullToolResultOffload(scope, envelope.result_ref), big);
 });
@@ -140,6 +145,9 @@ test("store cap evicts oldest entries", () => {
     refs.push(registerToolResultOffload(scope, "mdt", `t${i}`, `content-${i}`));
   }
   assert.ok(__toolResultOffloadSizeForTest() <= 150);
+  assert.equal(refs.length, 160);
+  const oldest = refs[0];
+  assert.ok(oldest, "the oldest entry is registered before eviction starts");
   // 最早注册的条目已被淘汰。
-  assert.equal((readToolResultOffload(scope, refs[0], 0, 10) as { error: string }).error, "TOOL_RESULT_REF_NOT_FOUND");
+  assert.equal((readToolResultOffload(scope, oldest, 0, 10) as { error: string }).error, "TOOL_RESULT_REF_NOT_FOUND");
 });

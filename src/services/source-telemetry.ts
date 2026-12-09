@@ -153,7 +153,7 @@ export function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)));
-  return sorted[idx];
+  return sorted[idx] ?? null;
 }
 
 // ============ Telemetry jsonl 落盘 ============

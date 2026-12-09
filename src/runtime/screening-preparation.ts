@@ -185,7 +185,7 @@ export async function preparePortfolioScreening(input: ScreeningPreparationInput
     "market-data-tool.get_realtime_quote",
   ];
   const unavailable = expectedMarketTools.filter((name) => {
-    const [serverId, toolName] = name.split(".");
+    const [serverId = "", toolName = ""] = name.split(".");
     return !findTool(input.externalToolsets, serverId, toolName);
   });
   return {

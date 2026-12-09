@@ -65,9 +65,10 @@ describe("WorkspaceStore trading strategies - 写入", () => {
 
     const list = await store.readTradingStrategies();
     assert.equal(list.length, 1);
-    assert.equal(list[0].key, "breakout-pullback");
-    assert.equal(list[0].name, "突破回踩");
-    assert.equal(list[0].body, "突破 20 日线进场");
+    const [strategy] = list; assert.ok(strategy);
+    assert.equal(strategy.key, "breakout-pullback");
+    assert.equal(strategy.name, "突破回踩");
+    assert.equal(strategy.body, "突破 20 日线进场");
   });
 
   test("writeTradingStrategy 不传 created_at → 自动填今天", async () => {
@@ -79,9 +80,10 @@ describe("WorkspaceStore trading strategies - 写入", () => {
       enabled: true,
     });
     const list = await store.readTradingStrategies();
+    const [strategy] = list; assert.ok(strategy);
     const today = beijingDateKey();
-    assert.equal(list[0].created_at, today);
-    assert.equal(list[0].updated_at, today);
+    assert.equal(strategy.created_at, today);
+    assert.equal(strategy.updated_at, today);
   });
 });
 
@@ -103,8 +105,9 @@ describe("WorkspaceStore trading strategies - upsert", () => {
 
     const list = await store.readTradingStrategies();
     assert.equal(list.length, 1, "数量不应增加");
-    assert.equal(list[0].name, "突破回踩改");
-    assert.equal(list[0].body, "v2-更新");
+    const [strategy] = list; assert.ok(strategy);
+    assert.equal(strategy.name, "突破回踩改");
+    assert.equal(strategy.body, "v2-更新");
   });
 });
 

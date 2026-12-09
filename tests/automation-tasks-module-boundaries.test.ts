@@ -20,7 +20,7 @@ test("automation task modules only import from the same or lower layers and neve
     const source = readFileSync(join(DIR, file), "utf8");
     const self = file.replace(/\.ts$/, "");
     for (const match of source.matchAll(/from\s+"\.\/([A-Za-z-]+)\.js"/g)) {
-      const target = match[1];
+      const target = match[1]; assert.ok(target, `${file} has an import whose target the layer rule cannot read`);
       assert.notEqual(target, self, `${file} imports itself`);
       assert.ok(rankOf(target) <= rankOf(self), `${file} imports ${target}.js, which sits in a higher layer`);
     }
@@ -31,7 +31,10 @@ test("automation task modules only import from the same or lower layers and neve
 test("the entry file only re-exports the task service API", () => {
   const entry = readFileSync(join(process.cwd(), "src", "services", "automation-tasks.ts"), "utf8");
   assert.ok(!/\bfunction\b/.test(entry.replace(/export (type )?\{[^}]*\} from "[^"]+";/g, "")), "entry must not contain logic");
-  const exported = new Set([...entry.matchAll(/export (?:type )?\{([^}]+)\} from/g)].flatMap((match) => match[1].split(",").map((name) => name.trim())));
+  const exported = new Set([...entry.matchAll(/export (?:type )?\{([^}]+)\} from/g)].flatMap((match) => {
+    const names = match[1]; assert.ok(names, "an export list the boundary rule cannot read");
+    return names.split(",").map((name) => name.trim());
+  }));
   for (const name of ["createAutomationTask", "updateAutomationTask", "claimAutomationTaskRun", "finishAutomationTaskRun", "nextAutomationRunAt", "listDueAutomationTasks", "AutomationTaskError", "AutomationTaskRecord"]) {
     assert.ok(exported.has(name), `entry must keep exporting ${name}`);
   }

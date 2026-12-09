@@ -57,7 +57,7 @@ function text(value: unknown, max: number): string {
 export function readScreenSchemeHint(instruction: string | null | undefined): ScreenSchemeHint | null {
   if (!instruction?.startsWith(SCREEN_PARAMS_MARKER)) return null;
   try {
-    const raw = JSON.parse(instruction.slice(SCREEN_PARAMS_MARKER.length).split("\n", 1)[0]) as Record<string, unknown> | null;
+    const raw = JSON.parse(instruction.slice(SCREEN_PARAMS_MARKER.length).split("\n", 1)[0] ?? "") as Record<string, unknown> | null;
     if (!raw || raw.v !== 1) return null;
     return { scope: text(raw.scope, 20) || "watchlist", strategyId: text(raw.strategyId, 120) };
   } catch {

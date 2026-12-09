@@ -100,8 +100,10 @@ test("loadConversationHistory skips failed rows, truncates long content and hono
 
   const history = loadConversationHistory({ conversationId: "conv-tr", maxCharsPerMessage: 1000 });
   assert.equal(history.length, 2);
-  assert.equal(history[0].content, "问");
-  const truncated = history[1].content as string;
+  const [asked, truncatedAnswer] = history;
+  assert.ok(asked && truncatedAnswer);
+  assert.equal(asked.content, "问");
+  const truncated = truncatedAnswer.content as string;
   assert.ok(truncated.startsWith("长"));
   assert.ok(truncated.length <= 1010);
   assert.ok(truncated.endsWith("…[截断]"));

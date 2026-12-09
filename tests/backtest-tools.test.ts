@@ -604,6 +604,7 @@ test("frozen judgments carry server-stamped provenance and never leak Invest-pri
   const run = await waitForTerminal(f.tools, f.contextA, started.run.runId) as Record<string, any>;   // 提交在后台异步发生
   const outbound = f.engine.calls.find((call) => call.tool === "run")!.input;
   const sent = (outbound.judgments as Array<Record<string, unknown>>)[0];
+  assert.ok(sent, "the submitted judgment is sent to the engine");
   assert.equal((sent.provenance as { model: { id: string } }).model.id, "test-model-a");
   assert.ok(!JSON.stringify(sent).includes("source_table"), "Invest-private metadata stays local");
   assert.deepEqual(sent.unknowns, []);

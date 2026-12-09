@@ -74,8 +74,7 @@ export function computeChipDistribution(
   const weights = new Float64Array(binCount);
   let total = 0;
 
-  for (let i = 0; i < klines.length; i++) {
-    const kl = klines[i];
+  for (const [i, kl] of klines.entries()) {
     const turnoverPct = turnovers[i];
     const turnover =
       typeof turnoverPct === "number" && Number.isFinite(turnoverPct)
@@ -84,7 +83,7 @@ export function computeChipDistribution(
 
     if (turnover > 0) {
       const decay = 1 - turnover;
-      for (let b = 0; b < binCount; b++) weights[b] *= decay;
+      for (let b = 0; b < binCount; b++) weights[b] = (weights[b] ?? 0) * decay;
       total *= decay;
     }
 
@@ -95,7 +94,7 @@ export function computeChipDistribution(
     const span = Math.max(1, hi - lo + 1);
     const per = kl.volume / span;
     for (let b = lo; b <= hi; b++) {
-      weights[b] += per;
+      weights[b] = (weights[b] ?? 0) + per;
       total += per;
     }
   }
@@ -110,12 +109,9 @@ export function computeChipDistribution(
 export function winner(price: number, dist: ChipDistribution): number {
   if (!(dist.total > 0)) return 0;
   let acc = 0;
-  for (let i = 0; i < dist.bins.length; i++) {
-    if (dist.bins[i] < price) {
-      acc += dist.weights[i];
-    } else {
-      break;
-    }
+  for (const [i, bin] of dist.bins.entries()) {
+    if (!(bin < price)) break;
+    acc += dist.weights[i] ?? 0;
   }
   return acc / dist.total;
 }
@@ -139,8 +135,8 @@ export function estimateTurnoversFromVolume(
     const start = Math.max(0, i - windowSize);
     let sum = 0;
     let count = 0;
-    for (let j = start; j < i; j++) {
-      sum += klines[j].volume;
+    for (const prior of klines.slice(start, i)) {
+      sum += prior.volume;
       count++;
     }
     if (count === 0) return undefined;

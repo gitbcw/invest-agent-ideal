@@ -57,10 +57,12 @@ function normalizeReducerBody(value: unknown): ReducerBody {
     const previousIndex = latestByKey.get(key);
     if (previousIndex !== undefined) {
       const previous = decisions[previousIndex];
-      previous.state = "superseded";
-      const previousId = typeof previous.id === "string" ? previous.id : undefined;
-      if (previousId && !(decision.supersedes as unknown[]).includes(previousId)) {
-        decision.supersedes = [...decision.supersedes as unknown[], previousId];
+      if (previous) {
+        previous.state = "superseded";
+        const previousId = typeof previous.id === "string" ? previous.id : undefined;
+        if (previousId && !(decision.supersedes as unknown[]).includes(previousId)) {
+          decision.supersedes = [...decision.supersedes as unknown[], previousId];
+        }
       }
     }
     latestByKey.set(key, index);

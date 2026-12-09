@@ -131,8 +131,7 @@ export function loadConversationWorkingStateTranscript(input: {
   selected = selected.slice(-MAX_BOOTSTRAP_MESSAGES);
   let used = 0;
   const newestFirst: TranscriptRow[] = [];
-  for (let index = selected.length - 1; index >= 0; index -= 1) {
-    const row = selected[index];
+  for (const row of selected.slice().reverse()) {
     const content = row.content.length > MAX_BOOTSTRAP_CHARS_PER_MESSAGE
       ? `${row.content.slice(0, MAX_BOOTSTRAP_CHARS_PER_MESSAGE)}...[truncated]`
       : row.content;
@@ -249,8 +248,7 @@ export function buildConversationCoherenceContext(input: {
   ];
   const newestFirst: string[] = [];
   let usedBytes = new TextEncoder().encode(header.join("\n")).byteLength;
-  for (let index = transcript.length - 1; index >= 0; index -= 1) {
-    const row = transcript[index];
+  for (const row of transcript.slice().reverse()) {
     const content = row.content.length > 1200 ? `${row.content.slice(0, 1200)}...[truncated]` : row.content;
     const line = `[${row.createdAt} ${row.role} ${row.messageId}] ${content}`;
     const lineBytes = new TextEncoder().encode(`\n${line}`).byteLength;

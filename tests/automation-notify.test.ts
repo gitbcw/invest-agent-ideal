@@ -100,6 +100,7 @@ test("first scheduled failure enqueues exactly one automation_failure job with t
   const jobs = notifyJobs(task.taskId);
   assert.equal(jobs.length, 1);
   const job = jobs[0];
+  assert.ok(job, "the first scheduled failure enqueues its notify job");
   assert.equal(job.message_kind, "automation_failure");
   assert.equal(job.idempotency_key, `automation:${task.taskId}:failure:${result.run.runId}`);
   assert.equal(job.source, "automation");
@@ -254,11 +255,13 @@ test("lease-expired runs terminalized by the reaper also notify (first failure o
   assert.ok(recovered >= 1);
   const jobs = notifyJobs(task.taskId);
   assert.equal(jobs.length, 1);
-  assert.equal(jobs[0].message_kind, "automation_failure");
-  assert.equal(jobs[0].idempotency_key, `automation:${task.taskId}:failure:${claim.run.runId}`);
+  const [reapedJob] = jobs;
+  assert.ok(reapedJob);
+  assert.equal(reapedJob.message_kind, "automation_failure");
+  assert.equal(reapedJob.idempotency_key, `automation:${task.taskId}:failure:${claim.run.runId}`);
   const row = db.sqlite.prepare("SELECT error_category FROM automation_task_runs WHERE run_id = ?").get(claim.run.runId) as { error_category: string };
   assert.equal(row.error_category, "expired");
-  assert.ok(jobs[0].message.includes("运行超时被系统回收"), jobs[0].message);
+  assert.ok(reapedJob.message.includes("运行超时被系统回收"), reapedJob.message);
 });
 
 // ---------------------------------------------------------------------------
@@ -280,14 +283,18 @@ test("T-539: failure writes attention fact + wechat job; consecutive failures de
   await failRun(task.taskId, "t539a-f1");
   let items = await attentionItemsFor(task.taskId, "open");
   assert.equal(items.length, 1);
-  assert.equal(items[0].failure_count, 1);
-  assert.equal(items[0].wechat_notified, 1, "首条失败已发微信，事实回写");
-  assert.ok(items[0].system_status.includes("自动重试"), items[0].system_status);
+  const [firstFailureItem] = items;
+  assert.ok(firstFailureItem);
+  assert.equal(firstFailureItem.failure_count, 1);
+  assert.equal(firstFailureItem.wechat_notified, 1, "首条失败已发微信，事实回写");
+  assert.ok(firstFailureItem.system_status.includes("自动重试"), firstFailureItem.system_status);
 
   await failRun(task.taskId, "t539a-f2");
   items = await attentionItemsFor(task.taskId, "open");
   assert.equal(items.length, 1, "连败去重：同一 open 事项不新开");
-  assert.equal(items[0].failure_count, 2);
+  const [repeatedFailureItem] = items;
+  assert.ok(repeatedFailureItem);
+  assert.equal(repeatedFailureItem.failure_count, 2);
   assert.equal((await attentionItemsFor(task.taskId)).length, 1);
 });
 
@@ -299,7 +306,9 @@ test("T-539: success auto-resolves the open attention item (portal fact) without
   assert.equal(open.length, 0);
   const resolved = await attentionItemsFor(task.taskId, "resolved");
   assert.equal(resolved.length, 1);
-  assert.equal(resolved[0].resolved_run_id, ok.run.runId, "恢复事项记录消除失败的 run");
+  const [resolvedItem] = resolved;
+  assert.ok(resolvedItem);
+  assert.equal(resolvedItem.resolved_run_id, ok.run.runId, "恢复事项记录消除失败的 run");
   assert.equal(notifyJobs(task.taskId).filter((j) => j.message_kind === "automation_recovery").length, 0);
 });
 
@@ -310,7 +319,9 @@ test("T-539: wechat failure disabled by preference still writes the attention fa
   await failRun(task.taskId, "t539c-f1");
   const items = await attentionItemsFor(task.taskId, "open");
   assert.equal(items.length, 1, "偏好关闭只挡微信，不挡网页告知事实");
-  assert.equal(items[0].wechat_notified, 0);
+  const [mutedItem] = items;
+  assert.ok(mutedItem);
+  assert.equal(mutedItem.wechat_notified, 0);
   assert.equal(notifyJobs(task.taskId).length, 0);
   // 偏好不改变任务状态与失败事实
   const { db } = await fixture;
@@ -327,7 +338,9 @@ test("T-539: recovery wechat sent only when explicitly enabled by preference", a
   const ok = await succeedRun(task.taskId, "t539d-ok2");
   const recoveryJobs = notifyJobs(task.taskId).filter((j) => j.message_kind === "automation_recovery");
   assert.equal(recoveryJobs.length, 1);
-  assert.equal(recoveryJobs[0].idempotency_key, `automation:${task.taskId}:recovery:${ok.run.runId}`);
+  const [recoveryJob] = recoveryJobs;
+  assert.ok(recoveryJob);
+  assert.equal(recoveryJob.idempotency_key, `automation:${task.taskId}:recovery:${ok.run.runId}`);
   attention.updateNotificationPreferences(baseScope, { wechatRecoveryEnabled: false });
 });
 

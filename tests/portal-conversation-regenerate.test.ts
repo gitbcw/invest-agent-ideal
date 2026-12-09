@@ -66,7 +66,10 @@ test("regenerate replaces the last reply, excludes it from history, and keeps on
   assert.ok((regenerated.assistantMessage.metadata?.executionDurationMs as number) >= 0);
   // 重放轮拿到的正是原 user 消息的文本，且不新插 user 行。
   assert.equal(seenRegen.length, 1);
-  assert.equal(seenRegen[0].text, seenFirst[0].text);
+  const [replayed] = seenRegen;
+  const [original] = seenFirst;
+  assert.ok(replayed && original, "both turns must reach the agent with a text message");
+  assert.equal(replayed.text, original.text);
 
   const listed = conversations.getConversation({ ...scope, conversationId })?.messages ?? [];
   const userRows = listed.filter((m) => m.role === "user");

@@ -28,10 +28,12 @@ test("mastra strategy library matches workspace upsert/remove semantics and pres
     // Create: lazily creates the projection row with service-owned provenance.
     const created = writeMastraTradingStrategy(scope, { key: "breakout-pullback", name: "突破回踩", body: "突破后回踩不破均线加仓" });
     assert.equal(created.length, 1);
-    assert.equal(created[0].key, "breakout-pullback");
-    assert.equal(created[0].enabled, true);
-    assert.ok(created[0].created_at);
-    assert.ok(created[0].updated_at);
+    const [createdStrategy] = created;
+    assert.ok(createdStrategy);
+    assert.equal(createdStrategy.key, "breakout-pullback");
+    assert.equal(createdStrategy.enabled, true);
+    assert.ok(createdStrategy.created_at);
+    assert.ok(createdStrategy.updated_at);
     const row = sqlite.prepare("SELECT profile_json AS value, source_path AS sourcePath FROM mastra_project_profiles WHERE user_id=? AND project_id=? AND instance_id=?")
       .get(scope.userId, scope.projectId, scope.instanceId) as { value: string; sourcePath: string };
     assert.equal(row.sourcePath, "service-owned://strategy-library");
@@ -40,9 +42,11 @@ test("mastra strategy library matches workspace upsert/remove semantics and pres
     // Upsert same key: created_at preserved, fields replaced.
     const updated = writeMastraTradingStrategy(scope, { key: "breakout-pullback", name: "突破回踩（修订）", body: "修订后的规则", enabled: false });
     assert.equal(updated.length, 1);
-    assert.equal(updated[0].name, "突破回踩（修订）");
-    assert.equal(updated[0].enabled, false);
-    assert.equal(updated[0].created_at, created[0].created_at);
+    const [updatedStrategy] = updated;
+    assert.ok(updatedStrategy);
+    assert.equal(updatedStrategy.name, "突破回踩（修订）");
+    assert.equal(updatedStrategy.enabled, false);
+    assert.equal(updatedStrategy.created_at, createdStrategy.created_at);
 
     // Sibling projection domains in the same row survive library writes.
     sqlite.prepare("UPDATE mastra_project_profiles SET profile_json=? WHERE user_id=? AND project_id=? AND instance_id=?")

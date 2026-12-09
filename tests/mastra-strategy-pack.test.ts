@@ -28,8 +28,9 @@ test("strategy packs write into the trading-strategy library idempotently", asyn
     assert.deepEqual(first.applied, ["trend-following-core", "trend-following-risk"]);
     const library = readMastraTradingStrategies(scope);
     assert.equal(library.length, 2);
-    assert.equal(library[0].key, "trend-following-core");
-    assert.ok(library[0].body.includes("20 日均线"));
+    const [coreStrategy] = library; assert.ok(coreStrategy);
+    assert.equal(coreStrategy.key, "trend-following-core");
+    assert.ok(coreStrategy.body.includes("20 日均线"));
 
     // Idempotent: re-apply skips existing keys; user-edited bodies preserved.
     const second = await applyStrategyPack(scope, "strategy-trend-following");

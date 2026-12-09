@@ -123,8 +123,9 @@ export async function buildRunDiagnostic(by: DiagnosticEntryType, rawId: string)
   const userIds = unique(traces.map((trace) => trace.userId));
 
   // 2. 逐节点收集。`.where(undefined)` 在 drizzle 是无条件全表，空关联集必须整段跳过。
-  const [sessionRow] = conversationIds.length === 1
-    ? await db.select().from(conversationSessions).where(eq(conversationSessions.conversationId, conversationIds[0])).limit(1)
+  const [onlyConversationId] = conversationIds;
+  const [sessionRow] = conversationIds.length === 1 && onlyConversationId !== undefined
+    ? await db.select().from(conversationSessions).where(eq(conversationSessions.conversationId, onlyConversationId)).limit(1)
     : [];
   const messages = conversationIds.length > 0
     ? await db.select().from(conversationMessages)

@@ -102,15 +102,17 @@ test("runMastraTurn sends inline images as multimodal content parts", async () =
   );
   assert.equal(result.text, "ok");
   const messages = seen.messages as Array<{ role: string; content: unknown }>;
-  const last = messages[messages.length - 1];
+  const last = messages[messages.length - 1]; assert.ok(last);
   assert.equal(last.role, "user");
   const parts = last.content as Array<{ type: string; text?: string; data?: string; mediaType?: string }>;
   assert.ok(Array.isArray(parts), "user content should be a parts array when images are attached");
-  assert.equal(parts[0].type, "text");
-  assert.equal(parts[0].text, "看图");
-  assert.equal(parts[1].type, "file");
-  assert.equal(parts[1].data, "aW1n");
-  assert.equal(parts[1].mediaType, "image/png");
+  const textPart = parts[0]; assert.ok(textPart);
+  assert.equal(textPart.type, "text");
+  assert.equal(textPart.text, "看图");
+  const filePart = parts[1]; assert.ok(filePart);
+  assert.equal(filePart.type, "file");
+  assert.equal(filePart.data, "aW1n");
+  assert.equal(filePart.mediaType, "image/png");
 });
 
 test("runMastraTurn without images keeps plain string content", async () => {
@@ -123,7 +125,8 @@ test("runMastraTurn without images keeps plain string content", async () => {
   };
   await runMastraTurn({ conversationId: "plain-text", text: "hi" }, { agent });
   const messages = seen.messages as Array<{ role: string; content: unknown }>;
-  assert.equal(messages[messages.length - 1].content, "hi");
+  const last = messages[messages.length - 1]; assert.ok(last);
+  assert.equal(last.content, "hi");
 });
 
 test("GPT-series turns carry default reasoningEffort=high; GLM-5.3 carries high; other domestic turns do not (owner 2026-08-26/27)", async () => {

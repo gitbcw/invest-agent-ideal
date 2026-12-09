@@ -69,36 +69,45 @@ function draftResult(): Record<string, unknown> {
   };
 }
 
+/** 按下标取草稿（契约或结果）里的一个复盘项；取不到说明夹具写错了，直接失败。 */
+function draftItem(draft: Record<string, unknown>, index: number): Record<string, unknown> {
+  const item = (draft.items as Array<Record<string, unknown>>)[index];
+  assert.ok(item, `草稿里没有第 ${index + 1} 个复盘项`);
+  return item;
+}
+
 test("契约校验：合法契约归一化；缺结论项、状态缺验证规则、引用不存在的复盘项都被拒", async () => {
   const { contract } = await fixture;
   const normalized = contract.normalizeReviewContract(draftContract());
   assert.equal(normalized.items.length, 3);
-  assert.equal(normalized.items[2].conclusion, true);
-  assert.equal(normalized.items[0].display.component, "table", "展示组件默认按形态选");
+  const conclusionItem = normalized.items[2]; assert.ok(conclusionItem);
+  assert.equal(conclusionItem.conclusion, true);
+  const tableItem = normalized.items[0]; assert.ok(tableItem);
+  assert.equal(tableItem.display.component, "table", "展示组件默认按形态选");
 
   const noConclusion = draftContract();
-  (noConclusion.items as Array<Record<string, unknown>>)[2].conclusion = false;
+  draftItem(noConclusion, 2).conclusion = false;
   assert.throws(() => contract.normalizeReviewContract(noConclusion), /有且只有一个复盘项可以标记为结论项/);
 
   const twoConclusions = draftContract();
-  (twoConclusions.items as Array<Record<string, unknown>>)[0].conclusion = true;
+  draftItem(twoConclusions, 0).conclusion = true;
   assert.throws(() => contract.normalizeReviewContract(twoConclusions), /结论项必须是 text 形态|有且只有一个/);
 
   const noVerify = draftContract();
-  ((noVerify.items as Array<Record<string, unknown>>)[1].entries as Record<string, unknown>).verify = null;
+  (draftItem(noVerify, 1).entries as Record<string, unknown>).verify = null;
   assert.throws(() => contract.normalizeReviewContract(noVerify), /声明了状态，就要写明 entries\.verify/);
 
   const badHit = draftContract();
-  const entries = (badHit.items as Array<Record<string, unknown>>)[1].entries as Record<string, unknown>;
+  const entries = draftItem(badHit, 1).entries as Record<string, unknown>;
   entries.hit = "不存在";
   assert.throws(() => contract.normalizeReviewContract(badHit), /必须是 statuses 里两个不同的状态/);
 
   const dangling = draftContract();
-  ((dangling.items as Array<Record<string, unknown>>)[0].table as Record<string, unknown>).parent = "nobody";
+  (draftItem(dangling, 0).table as Record<string, unknown>).parent = "nobody";
   assert.throws(() => contract.normalizeReviewContract(dangling), /引用的「nobody」不存在/);
 
   const badKey = draftContract();
-  ((badKey.items as Array<Record<string, unknown>>)[0].table as { columns: Array<Record<string, unknown>> }).columns.push({ key: "涨跌幅", label: "X", type: "number" });
+  (draftItem(badKey, 0).table as { columns: Array<Record<string, unknown>> }).columns.push({ key: "涨跌幅", label: "X", type: "number" });
   assert.throws(() => contract.normalizeReviewContract(badKey), /只能用小写字母、数字、下划线/);
 });
 
@@ -106,25 +115,33 @@ test("结果校验：缺项、状态不在契约里、同一实体重复都被�
   const { contract } = await fixture;
   const normalizedContract = contract.normalizeReviewContract(draftContract());
   const items = contract.normalizeReviewResult(normalizedContract, draftResult());
-  assert.equal(items.find((item) => item.itemId === "industries")?.rows[1].values.change, 4.96);
-  assert.equal(items.find((item) => item.itemId === "industries")?.rows[1].values.judgment, undefined);
+  const industries = items.find((item) => item.itemId === "industries"); assert.ok(industries, "结果里应有 industries 项");
+  const computer = industries.rows[1]; assert.ok(computer);
+  assert.equal(computer.values.change, 4.96);
+  assert.equal(computer.values.judgment, undefined);
 
   const missing = draftResult();
   (missing.items as unknown[]).pop();
   assert.throws(() => contract.normalizeReviewResult(normalizedContract, missing), /结果缺少契约里的「summary」/);
 
   const badStatus = draftResult();
-  ((badStatus.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>)[0].status = "通过";
+  const badStatusEntries = draftItem(badStatus, 1).entries as Array<Record<string, unknown>>;
+  const badStatusEntry = badStatusEntries[0]; assert.ok(badStatusEntry);
+  badStatusEntry.status = "通过";
   assert.throws(() => contract.normalizeReviewResult(normalizedContract, badStatus), /状态「通过」不在契约里/);
 
   const duplicated = draftResult();
-  const rows = (duplicated.items as Array<Record<string, unknown>>)[0].rows as Array<Record<string, unknown>>;
+  const rows = draftItem(duplicated, 0).rows as Array<Record<string, unknown>>;
   rows.push({ ...rows[0] });
   assert.throws(() => contract.normalizeReviewResult(normalizedContract, duplicated), /同一个实体和日期/);
 
   const unparseable = draftResult();
-  ((unparseable.items as Array<Record<string, unknown>>)[0].rows as Array<Record<string, unknown>>)[0].change = "数据缺失";
-  assert.equal(contract.normalizeReviewResult(normalizedContract, unparseable)[0].rows[0].values.change, null);
+  const unparseableRows = draftItem(unparseable, 0).rows as Array<Record<string, unknown>>;
+  const unparseableRow = unparseableRows[0]; assert.ok(unparseableRow);
+  unparseableRow.change = "数据缺失";
+  const unparseableItem = contract.normalizeReviewResult(normalizedContract, unparseable)[0]; assert.ok(unparseableItem);
+  const unparseableResultRow = unparseableItem.rows[0]; assert.ok(unparseableResultRow);
+  assert.equal(unparseableResultRow.values.change, null);
 });
 
 test("落库与读取：冻结方法、保存两期、走势累积、未决条目回读、同周期替换", async () => {
@@ -142,15 +159,16 @@ test("落库与读取：冻结方法、保存两期、走势累积、未决条�
   assert.equal(methods.hasReviewResultForRun(scope, "run-x"), false);
 
   const second = draftResult();
-  ((second.items as Array<Record<string, unknown>>)[0].rows as unknown[]) = [{ industry: "传媒", date: "2026-11-03", change: "2.1" }];
-  ((second.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>)[0] = { id: "2026-11-02|传媒", fields: { 行业: "传媒", 条件: "次日涨停维持" }, status: "已验证", date: "2026-11-03", verifiedAt: "2026-11-03" };
+  (draftItem(second, 0).rows as unknown[]) = [{ industry: "传媒", date: "2026-11-03", change: "2.1" }];
+  (draftItem(second, 1).entries as Array<Record<string, unknown>>)[0] = { id: "2026-11-02|传媒", fields: { 行业: "传媒", 条件: "次日涨停维持" }, status: "已验证", date: "2026-11-03", verifiedAt: "2026-11-03" };
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-03", items: second.items, runId: "run-2" });
 
   const latest = methods.getReviewResult(scope, frozen.methodId);
   assert.equal(latest?.periodKey, "2026-11-03");
   assert.equal(latest?.actionState, "继续观察");
   assert.deepEqual(latest?.periods, ["2026-11-03", "2026-11-02"]);
-  assert.equal(latest?.statusSummary[0].hit, 1);
+  const hitSummary = latest?.statusSummary[0]; assert.ok(hitSummary);
+  assert.equal(hitSummary.hit, 1);
 
   const series = methods.getReviewSeries(scope, frozen.methodId, "industries", "change");
   assert.deepEqual(series?.dates, ["2026-11-02", "2026-11-03"]);
@@ -164,30 +182,39 @@ test("落库与读取：冻结方法、保存两期、走势累积、未决条�
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-04", items: draftResult().items, runId: "run-3" });
   const pending = methods.listPendingReviewEntries(scope, frozen.methodId);
   assert.equal(pending.length, 1);
-  assert.equal(pending[0].entries[0].id, "2026-11-02|传媒");
+  const pendingPeriod = pending[0]; assert.ok(pendingPeriod);
+  const pendingEntry = pendingPeriod.entries[0]; assert.ok(pendingEntry);
+  assert.equal(pendingEntry.id, "2026-11-02|传媒");
   assert.match(methods.buildReviewRunFacts(scope, frozen.methodId) ?? "", /id="2026-11-02\|传媒"/, "未决条目注入给模型回判");
 
   // 运行产出：模型没给 status 的条目不留成「未跟踪」——旧的沿用上一期的判定，新的记初始状态、date 记本期
   const unsettled = draftResult();
-  const unsettledEntries = (unsettled.items as Array<Record<string, unknown>>)[1].entries as Array<Record<string, unknown>>;
+  const unsettledEntries = draftItem(unsettled, 1).entries as Array<Record<string, unknown>>;
   unsettledEntries.push({ id: "2026-11-05|计算机", fields: { 行业: "计算机", 条件: "主力净流入转正" } });
   unsettledEntries.forEach((entry) => { entry.status = null; entry.date = null; });
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-05", items: unsettled.items, runId: "run-3b", source: "run" });
-  const settled = methods.getReviewResult(scope, frozen.methodId, "2026-11-05")!;
-  assert.equal(settled.statusSummary[0].byStatus.find((entry) => entry.status === null), undefined, "没有未跟踪的条目");
-  const carried = settled.items[1].entries.find((entry) => entry.id === "2026-11-02|传媒")!;
+  const settled = methods.getReviewResult(scope, frozen.methodId, "2026-11-05"); assert.ok(settled);
+  const settledSummary = settled.statusSummary[0]; assert.ok(settledSummary);
+  assert.equal(settledSummary.byStatus.find((entry) => entry.status === null), undefined, "没有未跟踪的条目");
+  const settledEntries = settled.items[1]; assert.ok(settledEntries);
+  const carried = settledEntries.entries.find((entry) => entry.id === "2026-11-02|传媒"); assert.ok(carried);
   assert.equal(carried.status, "待验证", "沿用上一期的状态，不变成未跟踪");
   assert.equal(carried.date, "2026-11-02");
-  const fresh = settled.items[1].entries.find((entry) => entry.id === "2026-11-05|计算机")!;
+  const fresh = settledEntries.entries.find((entry) => entry.id === "2026-11-05|计算机"); assert.ok(fresh);
   assert.equal(fresh.status, "待验证");
   assert.equal(fresh.date, "2026-11-05");
   // 历史导入没有 source: "run"：没判定过就是未跟踪，不替它判定
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-06", items: unsettled.items, runId: "run-5" });
-  assert.equal(methods.getReviewResult(scope, frozen.methodId, "2026-11-06")!.items[1].entries[0].status, null);
+  const imported = methods.getReviewResult(scope, frozen.methodId, "2026-11-06"); assert.ok(imported);
+  const importedEntries = imported.items[1]; assert.ok(importedEntries);
+  const importedEntry = importedEntries.entries[0]; assert.ok(importedEntry);
+  assert.equal(importedEntry.status, null);
 
   // 同周期替换：旧结果整体不残留
   methods.saveReviewResult(scope, { methodId: frozen.methodId, periodKey: "2026-11-04", items: second.items, runId: "run-4" });
-  assert.equal(methods.getReviewResult(scope, frozen.methodId, "2026-11-04")?.items[0].rows.length, 1);
+  const replaced = methods.getReviewResult(scope, frozen.methodId, "2026-11-04"); assert.ok(replaced);
+  const replacedIndustries = replaced.items[0]; assert.ok(replacedIndustries);
+  assert.equal(replacedIndustries.rows.length, 1);
 
   // 跨 scope 不可见
   assert.throws(() => methods.getReviewResult({ ...scope, userId: "someone-else" }, frozen.methodId), /不存在/);
@@ -241,26 +268,33 @@ test("工作簿导入：表头在第 1 行或第 2 行都能识别，布局不�
   assert.equal(importer.parseIndustryReviewSheet(notes, notes.name).length, 0, "非复盘表跳过");
   assert.equal(periods.length, 2);
 
-  const first = periods[0];
+  const first = periods[0]; assert.ok(first);
   assert.equal(first.periodKey, "2026-11-02");
   // 导入产物与 review.result.save 的入参同一形状：过契约校验后才是页面读的形状
   const normalizedItems = contract.normalizeReviewResult(importer.MG_INDUSTRY_REVIEW_CONTRACT, { items: first.items });
-  const industries = normalizedItems.find((item) => item.itemId === "industries")!;
+  const industries = normalizedItems.find((item) => item.itemId === "industries"); assert.ok(industries);
   assert.equal(industries.rows.length, 2);
-  assert.deepEqual(industries.rows[0].values, { change: 7.77, net_inflow: 55.19, net_inflow_5d: -4.21, turnover: 752.42 });
-  assert.equal(industries.rows[1].values.change, 4.96, "数字字符串可解析");
-  assert.equal(industries.rows[1].values.net_inflow_5d, null);
-  assert.equal(industries.rows[1].texts.breadth, "数据缺失", "非数字的说明留在文本列，不进数值");
-  const companies = normalizedItems.find((item) => item.itemId === "limit_up_companies")!;
+  const [media, computer] = industries.rows; assert.ok(media); assert.ok(computer);
+  assert.deepEqual(media.values, { change: 7.77, net_inflow: 55.19, net_inflow_5d: -4.21, turnover: 752.42 });
+  assert.equal(computer.values.change, 4.96, "数字字符串可解析");
+  assert.equal(computer.values.net_inflow_5d, null);
+  assert.equal(computer.texts.breadth, "数据缺失", "非数字的说明留在文本列，不进数值");
+  const companies = normalizedItems.find((item) => item.itemId === "limit_up_companies"); assert.ok(companies);
   assert.deepEqual(companies.rows.map((row) => [row.entity.company, row.values.net_inflow]), [["华数传媒", 0.31], ["天威视讯", 0.14]]);
-  assert.equal(normalizedItems.find((item) => item.itemId === "strong_inflow_companies")!.entries[0].fields.公司, "捷成股份");
-  assert.equal(normalizedItems.find((item) => item.itemId === "risks")!.entries.length, 2);
-  assert.equal(normalizedItems.find((item) => item.itemId === "risks")!.entries[0].status, null, "导入的条目未经回判，状态留空");
+  const strongInflow = normalizedItems.find((item) => item.itemId === "strong_inflow_companies"); assert.ok(strongInflow);
+  const strongInflowEntry = strongInflow.entries[0]; assert.ok(strongInflowEntry);
+  assert.equal(strongInflowEntry.fields.公司, "捷成股份");
+  const risks = normalizedItems.find((item) => item.itemId === "risks"); assert.ok(risks);
+  assert.equal(risks.entries.length, 2);
+  const firstRisk = risks.entries[0]; assert.ok(firstRisk);
+  assert.equal(firstRisk.status, null, "导入的条目未经回判，状态留空");
 
-  const mismatched = contract.normalizeReviewResult(importer.MG_INDUSTRY_REVIEW_CONTRACT, { items: periods[1].items }).find((item) => item.itemId === "industries")!;
+  const second = periods[1]; assert.ok(second);
+  const mismatched = contract.normalizeReviewResult(importer.MG_INDUSTRY_REVIEW_CONTRACT, { items: second.items }).find((item) => item.itemId === "industries"); assert.ok(mismatched);
   assert.equal(mismatched.rows.length, 1);
-  assert.equal(mismatched.rows[0].entity.industry, "银行");
-  assert.deepEqual(mismatched.rows[0].values, { change: null, net_inflow: null, net_inflow_5d: null, turnover: null });
-  assert.match(mismatched.rows[0].texts.judgment, /列顺序与工作簿表头不一致/);
-  assert.ok(first.notes.length > 0 || periods[1].notes.some((note) => /列顺序/.test(note)));
+  const mismatchedRow = mismatched.rows[0]; assert.ok(mismatchedRow);
+  assert.equal(mismatchedRow.entity.industry, "银行");
+  assert.deepEqual(mismatchedRow.values, { change: null, net_inflow: null, net_inflow_5d: null, turnover: null });
+  assert.match(mismatchedRow.texts.judgment ?? "", /列顺序与工作簿表头不一致/);
+  assert.ok(first.notes.length > 0 || second.notes.some((note) => /列顺序/.test(note)));
 });

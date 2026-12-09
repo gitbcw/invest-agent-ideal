@@ -1216,7 +1216,7 @@ async function normalizeAppendRowsResult(
   let target: NonNullable<ResolvedOutput> | null = resolved.output;
   if (outputPolicy.mode === "agent") {
     const xlsxTargets = [...resolved.agentUpdateTargets.values()].filter((item) => isXlsxAsset(item.fileName));
-    target = xlsxTargets.length === 1 ? xlsxTargets[0] : null;
+    target = xlsxTargets.length === 1 ? xlsxTargets[0] ?? null : null;
   }
   if (!target) {
     throw new AutomationTaskError("AUTOMATION_RUN_INVALID_RESULT", outputPolicy.mode === "agent"

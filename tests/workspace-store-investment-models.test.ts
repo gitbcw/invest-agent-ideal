@@ -79,8 +79,9 @@ describe("WorkspaceStore investment models - 写入", () => {
     const configYaml = await store.readInvestmentModelsConfig();
     assert.equal(configYaml.default_model_key, "logic-valuation-trend");
     assert.equal(configYaml.models?.length, 1);
-    assert.equal(configYaml.models?.[0].name, "逻辑估值 + 趋势确认模型");
-    assert.deepEqual(configYaml.models?.[0].trading_strategy_refs, ["trend-continuation"]);
+    const model = configYaml.models?.[0]; assert.ok(model);
+    assert.equal(model.name, "逻辑估值 + 趋势确认模型");
+    assert.deepEqual(model.trading_strategy_refs, ["trend-continuation"]);
   });
 
   test("writeInvestmentModel 不传 created_at → 自动填今天", async () => {
@@ -91,9 +92,10 @@ describe("WorkspaceStore investment models - 写入", () => {
       status: "active",
     });
     const list = await store.readInvestmentModels();
+    const [model] = list; assert.ok(model);
     const today = beijingDateKey();
-    assert.equal(list[0].created_at, today);
-    assert.equal(list[0].updated_at, today);
+    assert.equal(model.created_at, today);
+    assert.equal(model.updated_at, today);
   });
 });
 
@@ -115,9 +117,10 @@ describe("WorkspaceStore investment models - upsert", () => {
 
     const list = await store.readInvestmentModels();
     assert.equal(list.length, 1);
-    assert.equal(list[0].name, "默认投资模型改");
-    assert.equal(list[0].status, "experimental");
-    assert.deepEqual(list[0].selection?.rules, ["v2"]);
+    const [model] = list; assert.ok(model);
+    assert.equal(model.name, "默认投资模型改");
+    assert.equal(model.status, "experimental");
+    assert.deepEqual(model.selection?.rules, ["v2"]);
   });
 });
 

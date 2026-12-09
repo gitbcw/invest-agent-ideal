@@ -572,10 +572,11 @@ export function repeatedConfirmationCount(rows: Array<{ userText?: string | null
     .filter((row) => /^(确认|确认完成|确认默认时间)$/.test(String(row.userText || "").trim()))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   let count = 0;
-  for (let index = 1; index < confirmations.length; index += 1) {
-    const previous = Date.parse(confirmations[index - 1].createdAt);
-    const current = Date.parse(confirmations[index].createdAt);
-    if (Number.isFinite(previous) && Number.isFinite(current) && current - previous <= 24 * 60 * 60 * 1000) count += 1;
+  let previous: number | undefined;
+  for (const row of confirmations) {
+    const current = Date.parse(row.createdAt);
+    if (previous !== undefined && Number.isFinite(previous) && Number.isFinite(current) && current - previous <= 24 * 60 * 60 * 1000) count += 1;
+    previous = current;
   }
   return count;
 }

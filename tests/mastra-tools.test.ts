@@ -80,7 +80,8 @@ test("registry has schema parity with current service classification", () => {
 test("unclassified custom tool is rejected even for interactive context", async () => {
   const calls: unknown[] = [];
   const custom = { id: "future.unsafe", description: "", inputSchema: {} } as const;
-  const tool = createInProcessToolset({ specs: [custom], callServiceTool: fakeCall(calls as never) })[0];
+  const [tool] = createInProcessToolset({ specs: [custom], callServiceTool: fakeCall(calls as never) });
+  assert.ok(tool, "the unclassified custom spec must still produce its tool object");
   const result = await tool.execute({}, baseContext);
   assert.equal((result as { error: string }).error, "scope_denied");
   assert.equal(calls.length, 0);
@@ -105,7 +106,9 @@ test("Mastra map is constructed through the official createTool binding", async 
   });
   assert.equal(Object.keys(tools).length, 70);
   assert.equal(created.length, 70);
-  assert.equal(created[0].id, "file.parse");
+  const firstCreated = created[0];
+  assert.ok(firstCreated, "createTool must be called for the registry");
+  assert.equal(firstCreated.id, "file.parse");
   assert.ok(!Object.keys(tools).includes("market_watch.snapshot"), "retired snapshot tool must stay unregistered");
 });
 

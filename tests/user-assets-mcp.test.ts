@@ -225,10 +225,11 @@ test("explicitly persistent AI artifacts appear in My Files and reuse versions b
 
   assert.equal(first.ok, true);
   assert.equal(firstAssets.length, 1);
-  assert.equal(firstAssets[0].name, "碳酸锂去库跟踪表");
-  assert.equal(firstAssets[0].currentVersion?.source, "conversation");
-  assert.equal(first.artifact.assetId, firstAssets[0].assetId);
-  assert.equal(first.artifact.versionId, firstAssets[0].currentVersionId);
+  const firstAsset = firstAssets[0]; assert.ok(firstAsset);
+  assert.equal(firstAsset.name, "碳酸锂去库跟踪表");
+  assert.equal(firstAsset.currentVersion?.source, "conversation");
+  assert.equal(first.artifact.assetId, firstAsset.assetId);
+  assert.equal(first.artifact.versionId, firstAsset.currentVersionId);
 
   await writeFile(reportPath, "source,inventory_change\nsmm,-1300\nmysteel,-950\n");
   const second = await tools.callServiceTool("artifacts.publish", {
@@ -240,8 +241,9 @@ test("explicitly persistent AI artifacts appear in My Files and reuse versions b
   const secondAssets = (await assets.listUserAssets(scope)).filter((asset) => asset.name === "碳酸锂去库跟踪表");
 
   assert.equal(secondAssets.length, 1);
-  assert.equal(secondAssets[0].assetId, firstAssets[0].assetId);
-  assert.equal(secondAssets[0].currentVersion?.versionNumber, 2);
-  assert.equal(second.artifact.assetId, firstAssets[0].assetId);
+  const secondAsset = secondAssets[0]; assert.ok(secondAsset);
+  assert.equal(secondAsset.assetId, firstAsset.assetId);
+  assert.equal(secondAsset.currentVersion?.versionNumber, 2);
+  assert.equal(second.artifact.assetId, firstAsset.assetId);
   assert.notEqual(second.artifact.versionId, first.artifact.versionId);
 });

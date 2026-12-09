@@ -47,9 +47,9 @@ export function loadConversationHistory(input: LoadConversationHistoryInput): Ma
       )
       .all(input.conversationId, input.excludeRequestId ?? null, input.excludeRequestId ?? null, limit) as HistoryRow[];
     let ordered = rows.reverse();
-    if (input.excludeCurrentText && ordered.length > 0) {
-      const newest = ordered[ordered.length - 1];
-      if (newest.role === "user" && newest.content.trim() === input.excludeCurrentText.trim()) {
+    if (input.excludeCurrentText) {
+      const newest = ordered.at(-1);
+      if (newest?.role === "user" && newest.content.trim() === input.excludeCurrentText.trim()) {
         ordered = ordered.slice(0, -1);
       }
     }
@@ -72,8 +72,7 @@ function applyBudget(
   // restore chronological order for the model.
   const newestFirst: MastraMessage[] = [];
   let used = 0;
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
-    const row = rows[i];
+  for (const row of rows.slice().reverse()) {
     if (newestFirst.length >= budget.limit) break;
     const content = row.content.length > budget.maxCharsPerMessage
       ? `${row.content.slice(0, budget.maxCharsPerMessage)}…[截断]`

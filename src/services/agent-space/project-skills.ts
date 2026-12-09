@@ -39,7 +39,7 @@ export async function listProjectSkillPreviews(scope: UserScope): Promise<Projec
     let description = "";
     const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
     if (frontmatter) {
-      const doc = YAML.parseDocument(frontmatter[1], { uniqueKeys: true });
+      const doc = YAML.parseDocument(frontmatter[1] ?? "", { uniqueKeys: true });
       if (!doc.errors.length) {
         const meta = doc.toJS();
         if (meta && typeof meta === "object" && !Array.isArray(meta)) {

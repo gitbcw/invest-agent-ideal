@@ -218,6 +218,8 @@ export class InvestAgentMobileBridge {
 
   private async processInboundBatch(conversationId: string, items: WeixinBatchItem[]): Promise<{ text?: string }> {
     const first = items[0];
+    // 空批次没有可处理的内容；提前返回，避免在落库用户消息之后才因取不到首条而崩溃。
+    if (!first) return {};
     const contextToken = [...items].reverse().find((item) => item.contextToken)?.contextToken;
     const userContext = await resolveOrCreateChannelUser({
       channel: "weixin-mobile",

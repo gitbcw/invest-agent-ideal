@@ -180,7 +180,12 @@ export function assertIdempotencyConsistent(
 export function canonicalExtraBindingJson(extra?: Record<string, string> | null): string {
   if (!extra) return "";
   const sorted: Record<string, string> = {};
-  for (const key of Object.keys(extra).sort()) sorted[key] = extra[key];
+  // 值为 undefined 的键不参与序列化（与原先 JSON.stringify 丢弃 undefined 的结果一致）。
+  for (const key of Object.keys(extra).sort()) {
+    const value = extra[key];
+    if (value === undefined) continue;
+    sorted[key] = value;
+  }
   return JSON.stringify(sorted);
 }
 

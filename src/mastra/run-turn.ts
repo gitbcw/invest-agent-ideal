@@ -789,7 +789,7 @@ export async function runMastraTurn(
     if (params.model && gateway) streamOptions.model = gateway.resolve(params.model);
     const effectiveModel = params.model ?? gateway?.defaultModel;
     if (effectiveModel && gateway && (isGptSeriesModel(effectiveModel) || isGlmSeriesModel(effectiveModel))) {
-      const providerName = gateway.resolve(effectiveModel).id.split("/")[0];
+      const providerName = gateway.resolve(effectiveModel).id.split("/")[0] ?? "";
       const reasoningEffort = isGlmSeriesModel(effectiveModel) ? glmReasoningEffort() : gptReasoningEffort();
       const existing = streamOptions.providerOptions as Record<string, unknown> | undefined;
       const namespaced = existing?.[providerName] as Record<string, unknown> | undefined;

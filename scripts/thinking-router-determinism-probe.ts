@@ -13,6 +13,7 @@
  * 是路由失败回退，不是裁判判定，统计时单列）。真实调用网关，glm-5.3-flash
  * 裁判 ~¥0.0014/次。
  */
+import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { classifyThinkingDepth, THINKING_DEPTH_ROUTER_MODEL } from "../src/services/thinking-depth-router.js";
@@ -76,7 +77,8 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T, index: number
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (next < items.length) {
       const i = next++;
-      results[i] = await fn(items[i], i);
+      const item = items[i]; assert.ok(item, "pool index must stay inside the item list");
+      results[i] = await fn(item, i);
     }
   });
   await Promise.all(workers);

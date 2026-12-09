@@ -1531,8 +1531,8 @@ function isCuratedLibraryPath(relativePath: string): boolean {
   for (const segment of segments) {
     if (segment.startsWith(".")) return false;
   }
-  const fileName = segments[segments.length - 1];
-  if (fileName.startsWith(".#")) return false;
+  const fileName = segments.at(-1);
+  if (fileName === undefined || fileName.startsWith(".#")) return false;
   const lowerFileName = fileName.toLowerCase();
   if (LIBRARY_TEMP_BACKUP_SUFFIXES.some((suffix) => lowerFileName.endsWith(suffix))) return false;
   return true;

@@ -74,7 +74,7 @@ export function writeMastraTradingStrategy(scope: MastraStrategyLibraryScope, st
     const stamped: TradingStrategy = {
       ...strategy,
       enabled: strategy.enabled ?? true,
-      created_at: strategy.created_at ?? (idx >= 0 ? list[idx].created_at : today),
+      created_at: strategy.created_at ?? (idx >= 0 ? list[idx]?.created_at : today),
       updated_at: today,
     };
     if (idx >= 0) list[idx] = stamped;

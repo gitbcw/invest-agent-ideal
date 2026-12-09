@@ -132,8 +132,9 @@ export async function listSchedulableScopes() {
 /** 从数据库读取巡检间隔（分钟） */
 export async function getAlertInterval(): Promise<number> {
   const rows = await db.select().from(settings).where(eq(settings.key, INTERVAL_SETTINGS_KEY)).limit(1);
-  if (rows.length > 0) {
-    const val = Number(rows[0].value);
+  const row = rows[0];
+  if (row) {
+    const val = Number(row.value);
     return Number.isFinite(val) && val >= 1 ? val : DEFAULT_INTERVAL_MINUTES;
   }
   return DEFAULT_INTERVAL_MINUTES;

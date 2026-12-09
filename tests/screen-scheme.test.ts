@@ -63,7 +63,8 @@ test("选股范围事实：空清单禁止补位，非空清单给出 instrument
   assert.match(empty, /不要自行挑选/);
   const fact = scheme.buildScreenUniverseFact("持仓", [{ code: "600519", name: "贵州茅台" }, { code: "000001", name: "平安银行" }, { code: "600519", name: "贵州茅台" }]);
   assert.match(fact, /共 3 只/);
-  assert.deepEqual(JSON.parse(fact.split("\n")[1].split("：").slice(1).join("：")), ["SH600519", "SZ000001"]);
+  const universeLine = fact.split("\n")[1]; assert.ok(universeLine, "the universe fact must list instruments on its second line");
+  assert.deepEqual(JSON.parse(universeLine.split("：").slice(1).join("：")), ["SH600519", "SZ000001"]);
 });
 
 test("选股任务事实注入：非选股指令返回 null，缺参数标记不注入", async () => {
@@ -113,9 +114,9 @@ test("服务端与 Portal 对选股任务名前缀、参数标记使用同一份
   const { scheme } = await fixture;
   // Portal 模块带路径别名，测试进程无法直接加载，这里只比对两边的字面量声明。
   const literal = (source: string, name: string): string => {
-    const match = new RegExp(`export const ${name} = "([^"]+)";`).exec(source);
-    assert.ok(match, `${name} must be declared as a string literal`);
-    return match![1];
+    const value = new RegExp(`export const ${name} = "([^"]+)";`).exec(source)?.[1];
+    assert.ok(value, `${name} must be declared as a string literal`);
+    return value;
   };
   const portal = readFileSync("apps/portal/src/lib/screen-scheme.ts", "utf8");
   assert.equal(literal(portal, "SCREEN_TASK_NAME_PREFIX"), scheme.SCREEN_TASK_NAME_PREFIX);

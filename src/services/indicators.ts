@@ -13,31 +13,6 @@ function ma(closes: number[], period: number): (number | null)[] {
   });
 }
 
-/** 计算 MACD */
-function macd(
-  closes: number[],
-  short = 12,
-  long = 26,
-  signal = 9
-): { dif: number[]; dea: number[]; macd: number[] } {
-  const ema = (data: number[], period: number): number[] => {
-    const result: number[] = [data[0]];
-    const k = 2 / (period + 1);
-    for (let i = 1; i < data.length; i++) {
-      result.push(data[i] * k + result[i - 1] * (1 - k));
-    }
-    return result;
-  };
-
-  const emaShort = ema(closes, short);
-  const emaLong = ema(closes, long);
-  const dif = emaShort.map((v, i) => v - emaLong[i]);
-  const dea = ema(dif, signal);
-  const macdBar = dif.map((v, i) => 2 * (v - dea[i]));
-
-  return { dif, dea, macd: macdBar };
-}
-
 /** 均线多头/空头排列判断 */
 function maTrend(ma5: number, ma10: number, ma20: number, ma60: number): string {
   if (ma5 > ma10 && ma10 > ma20 && ma20 > ma60) return "多头排列（强势）";
@@ -92,6 +67,17 @@ export function analyzeIndicators(klines: StockKline[]): IndicatorReport {
   const closes = klines.map((k) => k.close);
   const volumes = klines.map((k) => k.volume);
   const last = closes.length - 1;
+  const currentVol = volumes[last];
+
+  // 没有 K 线时均线、MACD、量比都无从计算。原先会让 undefined 参与运算，得到 NaN 量比，
+  // 再套出“运行在20日均线下方”这种没有依据的结论；这里明确返回数据不足。
+  if (currentVol === undefined) {
+    return {
+      trend: { ma5: 0, ma10: 0, ma20: 0, ma60: null, trendDesc: "数据不足（无60日均线）", macdSignal: "无明显信号" },
+      volume: { ratioToAvg5: 0, ratioToAvg20: 0, status: "正常" },
+      summary: "数据不足，无法生成技术面结论",
+    };
+  }
 
   // 趋势
   const ma5 = ma(closes, 5);
@@ -108,27 +94,28 @@ export function analyzeIndicators(klines: StockKline[]): IndicatorReport {
     ? maTrend(currentMa5, currentMa10, currentMa20, currentMa60)
     : "数据不足（无60日均线）";
 
-  const { dif, dea } = macd(closes);
+  const { dif, dea } = computeMACD(closes);
   const currentDif = dif[last];
   const prevDif = dif[last - 1];
   const currentDea = dea[last];
+  const prevDea = dea[last - 1];
 
   let macdSignal = "无明显信号";
-  if (prevDif < prevDif - (currentDif - prevDif) && currentDif > currentDea) {
-    // 金叉判断：DIF 从下方穿越 DEA
-  }
-  if (currentDif > currentDea && dif[last - 1] <= dea[last - 1]) {
-    macdSignal = "MACD 金叉（买入信号）";
-  } else if (currentDif < currentDea && dif[last - 1] >= dea[last - 1]) {
-    macdSignal = "MACD 死叉（卖出信号）";
-  } else if (currentDif > 0 && currentDif > currentDea) {
-    macdSignal = "MACD 多头运行";
-  } else if (currentDif < 0 && currentDif < currentDea) {
-    macdSignal = "MACD 空头运行";
+  if (currentDif !== undefined && currentDea !== undefined) {
+    // 金叉/死叉要与前一日的 DIF、DEA 比较；只有一根 K 线时前值取不到，不判交叉。
+    if (prevDif !== undefined && prevDea !== undefined && currentDif > currentDea && prevDif <= prevDea) {
+      macdSignal = "MACD 金叉（买入信号）";
+    } else if (prevDif !== undefined && prevDea !== undefined && currentDif < currentDea && prevDif >= prevDea) {
+      macdSignal = "MACD 死叉（卖出信号）";
+    } else if (currentDif > 0 && currentDif > currentDea) {
+      macdSignal = "MACD 多头运行";
+    } else if (currentDif < 0 && currentDif < currentDea) {
+      macdSignal = "MACD 空头运行";
+    }
   }
 
   // 量能
-  const vol = volumeAnalysis(volumes, volumes[last]);
+  const vol = volumeAnalysis(volumes, currentVol);
 
   // 综合评价
   const summary = generateSummary(trendDesc, macdSignal, vol.status, currentMa5 > currentMa20);
@@ -188,7 +175,7 @@ export function computeMA(closes: number[], period: number): MAValue {
   const values: (number | null)[] = closes.map((_, i) => {
     if (i < period - 1) return null;
     let sum = 0;
-    for (let j = i - period + 1; j <= i; j++) sum += closes[j];
+    for (const close of closes.slice(i - period + 1, i + 1)) sum += close;
     return sum / period;
   });
   return { period, values, last: values[values.length - 1] ?? null };
@@ -203,13 +190,16 @@ export interface EMAValue {
 /** 指数移动平均 */
 export function computeEMA(data: number[], period: number): EMAValue {
   if (period < 1) throw new Error(`computeEMA: period must be >= 1, got ${period}`);
-  if (data.length === 0) return { period, values: [], last: NaN };
+  const first = data[0];
+  if (first === undefined) return { period, values: [], last: NaN };
   const k = 2 / (period + 1);
-  const values: number[] = [data[0]];
-  for (let i = 1; i < data.length; i++) {
-    values.push(data[i] * k + values[i - 1] * (1 - k));
+  const values: number[] = [first];
+  let prev = first;
+  for (const value of data.slice(1)) {
+    prev = value * k + prev * (1 - k);
+    values.push(prev);
   }
-  return { period, values, last: values[values.length - 1] };
+  return { period, values, last: prev };
 }
 
 export interface MACDValue {
@@ -226,11 +216,12 @@ export function computeMACD(closes: number[], short = 12, long = 26, signal = 9)
   if (closes.length === 0) {
     return { short, long, signal, dif: [], dea: [], bar: [] };
   }
+  // 三条序列都与 closes 等长；真出现长度不一致时该位按 NaN 计，与原先 undefined 参与运算的结果一致。
   const emaShort = computeEMA(closes, short).values;
   const emaLong = computeEMA(closes, long).values;
-  const dif = emaShort.map((v, i) => v - emaLong[i]);
+  const dif = emaShort.map((v, i) => v - (emaLong[i] ?? NaN));
   const dea = computeEMA(dif, signal).values;
-  const bar = dif.map((v, i) => 2 * (v - dea[i]));
+  const bar = dif.map((v, i) => 2 * (v - (dea[i] ?? NaN)));
   return { short, long, signal, dif, dea, bar };
 }
 
@@ -263,8 +254,8 @@ export function computeKDJ(
   const smaWithInit = (data: number[], periodN: number, weightM: number, init: number): number[] => {
     const result: number[] = [];
     let prev = init;
-    for (let i = 0; i < data.length; i++) {
-      const cur = (prev * (periodN - weightM) + data[i] * weightM) / periodN;
+    for (const value of data) {
+      const cur = (prev * (periodN - weightM) + value * weightM) / periodN;
       result.push(cur);
       prev = cur;
     }
@@ -275,9 +266,9 @@ export function computeKDJ(
     if (i < n - 1) return 50;
     let hh = -Infinity;
     let ll = Infinity;
-    for (let j = i - n + 1; j <= i; j++) {
-      if (klines[j].high > hh) hh = klines[j].high;
-      if (klines[j].low < ll) ll = klines[j].low;
+    for (const bar of klines.slice(i - n + 1, i + 1)) {
+      if (bar.high > hh) hh = bar.high;
+      if (bar.low < ll) ll = bar.low;
     }
     if (hh === ll) return 50;
     return ((kl.close - ll) / (hh - ll)) * 100;
@@ -285,7 +276,8 @@ export function computeKDJ(
 
   const k = smaWithInit(rsv, m1, 1, 50);
   const d = smaWithInit(k, m2, 1, 50);
-  const j = k.map((kv, i) => 3 * kv - 2 * d[i]);
+  // k、d 与 rsv 等长；长度不一致时该位按 NaN 计，与原先 undefined 参与运算的结果一致。
+  const j = k.map((kv, i) => 3 * kv - 2 * (d[i] ?? NaN));
 
   return { n, m1, m2, k, d, j };
 }
@@ -316,8 +308,8 @@ export function computeBOLL(
     }
     const mean = ma.values[i] as number;
     let sumSq = 0;
-    for (let j = i - period + 1; j <= i; j++) {
-      sumSq += (closes[j] - mean) ** 2;
+    for (const close of closes.slice(i - period + 1, i + 1)) {
+      sumSq += (close - mean) ** 2;
     }
     const std = Math.sqrt(sumSq / period);
     up.push(mean + multiplier * std);
@@ -339,10 +331,14 @@ export function computeRSI(closes: number[], period = 6): RSIValue {
   }
   let avgGain = 0;
   let avgLoss = 0;
-  for (let i = 1; i <= period; i++) {
-    const diff = closes[i] - closes[i - 1];
+  // 用滚动的前一根收盘价做差分；没有前一根就无法差分，停止。
+  let prevClose = closes[0];
+  for (const close of closes.slice(1, period + 1)) {
+    if (prevClose === undefined) break;
+    const diff = close - prevClose;
     if (diff > 0) avgGain += diff;
     else avgLoss += -diff;
+    prevClose = close;
   }
   avgGain /= period;
   avgLoss /= period;
@@ -351,14 +347,16 @@ export function computeRSI(closes: number[], period = 6): RSIValue {
   const firstRS = avgLoss === 0 ? Infinity : avgGain / avgLoss;
   values.push(avgLoss === 0 ? 100 : 100 - 100 / (1 + firstRS));
 
-  for (let i = period + 1; i < closes.length; i++) {
-    const diff = closes[i] - closes[i - 1];
+  for (const close of closes.slice(period + 1)) {
+    if (prevClose === undefined) break;
+    const diff = close - prevClose;
     const gain = diff > 0 ? diff : 0;
     const loss = diff < 0 ? -diff : 0;
     avgGain = (avgGain * (period - 1) + gain) / period;
     avgLoss = (avgLoss * (period - 1) + loss) / period;
     const rs = avgLoss === 0 ? Infinity : avgGain / avgLoss;
     values.push(avgLoss === 0 ? 100 : 100 - 100 / (1 + rs));
+    prevClose = close;
   }
 
   return { period, values, last: values[values.length - 1] ?? null };
@@ -376,9 +374,9 @@ export function computeWR(klines: StockKline[], period = 14): WRValue {
     if (i < period - 1) return null;
     let hh = -Infinity;
     let ll = Infinity;
-    for (let j = i - period + 1; j <= i; j++) {
-      if (klines[j].high > hh) hh = klines[j].high;
-      if (klines[j].low < ll) ll = klines[j].low;
+    for (const bar of klines.slice(i - period + 1, i + 1)) {
+      if (bar.high > hh) hh = bar.high;
+      if (bar.low < ll) ll = bar.low;
     }
     if (hh === ll) return 50;
     return ((hh - kl.close) / (hh - ll)) * 100;
@@ -393,19 +391,18 @@ export interface OBVValue {
 
 /** OBV: 收盘上涨日累加成交量,下跌日减,平盘不变 */
 export function computeOBV(klines: StockKline[]): OBVValue {
-  if (klines.length === 0) return { values: [], last: 0 };
+  const first = klines[0];
+  if (first === undefined) return { values: [], last: 0 };
   const values: number[] = [0];
-  for (let i = 1; i < klines.length; i++) {
-    const prev = values[i - 1];
-    if (klines[i].close > klines[i - 1].close) {
-      values.push(prev + klines[i].volume);
-    } else if (klines[i].close < klines[i - 1].close) {
-      values.push(prev - klines[i].volume);
-    } else {
-      values.push(prev);
-    }
+  let prevClose = first.close;
+  let obv = 0;
+  for (const kline of klines.slice(1)) {
+    if (kline.close > prevClose) obv += kline.volume;
+    else if (kline.close < prevClose) obv -= kline.volume;
+    prevClose = kline.close;
+    values.push(obv);
   }
-  return { values, last: values[values.length - 1] };
+  return { values, last: obv };
 }
 
 export const indicatorCapability: IndicatorCapabilityContract = createIndicatorCapability({

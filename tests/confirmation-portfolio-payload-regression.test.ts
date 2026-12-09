@@ -72,6 +72,7 @@ test("garbage payload after user confirmation reuses the executable draft instea
     }, context) as { confirmationId: string; warning?: string };
     assert.equal(draft.warning, undefined);
     const [pendingRow] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, draft.confirmationId));
+    assert.ok(pendingRow, "the draft must be registered as a pending confirmation");
     const stored = JSON.parse(pendingRow.requestBody ?? "{}");
     const storedHolding = (stored.upsertHoldings ?? [])[0] ?? {};
     assert.equal(storedHolding.code, "002648", "stockCode alias must be normalized to code in the registered draft");
@@ -139,6 +140,7 @@ test("garbage payload after user confirmation reuses the executable draft instea
     assert.equal(satellite?.weight, 0.024, "an untouched field must keep its stored value");
     assert.equal(saved.cash?.available, 48828);
     const [consumed] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, draft.confirmationId));
+    assert.ok(consumed, "the executed draft stays on record as consumed");
     assert.equal(consumed.status, "confirmed");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });

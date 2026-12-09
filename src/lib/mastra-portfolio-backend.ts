@@ -279,7 +279,9 @@ export const mastraWatchlistBackend: WatchlistBackend = {
       const rows = records(projection.watchlist, "watchlist");
       const index = rows.findIndex((item) => text(item.code) === code);
       if (index < 0) return;
-      removed = watchlistRow(rows[index]);
+      const row = rows[index];
+      if (!row) return;
+      removed = watchlistRow(row);
       rows.splice(index, 1);
       projection.watchlist = rows;
     }, expectedRevision);
@@ -315,7 +317,9 @@ export const mastraPlanBackend: PlanBackend = {
       const rows = records(projection.stockPlans, "stock plans");
       const index = rows.findIndex((item) => text(item.code) === code);
       if (index < 0) return;
-      removed = planRow(rows[index]);
+      const row = rows[index];
+      if (!row) return;
+      removed = planRow(row);
       rows.splice(index, 1);
       projection.stockPlans = rows;
     }, expectedRevision);

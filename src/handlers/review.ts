@@ -20,7 +20,8 @@ export function localDateString(date = new Date()): string {
 }
 
 function parseDateString(value: string): Date {
-  const [year, month, day] = value.split("-").map(Number);
+  // "YYYY-MM-DD"；缺月/日按 1 月 1 日（沿用原逻辑），缺年份得到 Invalid Date。
+  const [year = NaN, month, day] = value.split("-").map(Number);
   return new Date(year, (month || 1) - 1, day || 1);
 }
 
@@ -246,16 +247,9 @@ function extractViewpoints(content: string, sourceDate: string): DailyReviewCont
       .split("|")
       .map((cell) => cell.trim())
       .filter(Boolean);
-    if (cells.length < 6) continue;
-    rows.push({
-      id: cells[0],
-      view: cells[1],
-      reason: cells[2],
-      action: cells[3],
-      validation: cells[4],
-      expectedReviewDate: cells[5],
-      sourceDate,
-    });
+    const [id, view, reason, action, validation, expectedReviewDate] = cells;
+    if (id === undefined || view === undefined || reason === undefined || action === undefined || validation === undefined || expectedReviewDate === undefined) continue;
+    rows.push({ id, view, reason, action, validation, expectedReviewDate, sourceDate });
   }
 
   return rows.slice(0, 12);
@@ -295,14 +289,15 @@ function extractViewpointResolutions(content: string): Array<{
       .split("|")
       .map((cell) => cell.trim())
       .filter(Boolean);
-    if (cells.length < 3) continue;
+    const [id, statusCell, ...rest] = cells;
+    if (id === undefined || statusCell === undefined || rest.length === 0) continue;
 
-    const status = normalizeViewpointStatus(cells[1]);
+    const status = normalizeViewpointStatus(statusCell);
     if (!status) continue;
     rows.push({
-      id: cells[0],
+      id,
       status,
-      resolution: cells.slice(2).join("；").slice(0, 1200),
+      resolution: rest.join("；").slice(0, 1200),
     });
   }
   return rows.slice(0, 24);

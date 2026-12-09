@@ -38,7 +38,9 @@ export function assertServiceAuthConfiguration() {
 }
 
 export function isPublicServicePath(url: string) {
-  return PUBLIC_PATHS.has(url.split("?")[0]);
+  // 取不到路径时按空路径判断：不在公开白名单内，照常要求鉴权。
+  const pathname = url.split("?")[0] ?? "";
+  return PUBLIC_PATHS.has(pathname);
 }
 
 export function hasServiceApiAuthorization(headers: Record<string, string | string[] | undefined>) {

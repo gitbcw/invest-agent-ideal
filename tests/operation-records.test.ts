@@ -54,6 +54,7 @@ test("recording needs an explicit confirmation; the confirmed record is stored w
   assert.match(saved.environmentNotice, /未经券商核验/);
   const row = f.db.sqlite.prepare("SELECT event_type, source_type, summary_json FROM agent_space_facts WHERE fact_id=?").get(saved.record.factId) as Record<string, string>;
   assert.equal(row.event_type, "operation_record", "stored on the service-owned event base");
+  assert.ok(row.summary_json, "the stored fact carries the record summary");
   assert.equal(JSON.parse(row.summary_json).symbol, "600519");
 });
 

@@ -326,6 +326,8 @@ async function assertSafeDownloadUrl(value: string) {
 function isPublicAddress(address: string) {
   if (isIP(address) === 4) {
     const [a, b] = address.split(".").map(Number);
+    // isIP 已保证是四段 IPv4；万一取不到前两段，按“非公网地址”拒绝。
+    if (a === undefined || b === undefined) return false;
     return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168));
   }
   const normalized = address.toLowerCase();
@@ -445,7 +447,7 @@ function looksLikeUtf8Text(bytes: Buffer) {
 }
 
 function normalizeMimeType(value?: string) {
-  const normalized = String(value || "").split(";")[0].trim().toLowerCase();
+  const normalized = String(value || "").split(";")[0]?.trim().toLowerCase() ?? "";
   if (normalized === "image/jpg") return "image/jpeg";
   if (normalized === "text/x-markdown" || normalized === "text/md") return "text/markdown";
   return normalized;

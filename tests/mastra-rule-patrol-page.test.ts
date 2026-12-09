@@ -52,12 +52,13 @@ test("dedicated rule-patrol surface: status, run history, manual run never pushe
 
     const runs = patrol.listRulePatrolRuns(scope);
     assert.equal(runs.length, 2);
-    assert.equal(runs[0].status, "skipped");
-    assert.equal(runs[0].resultSummary, "无命中");
-    assert.equal(runs[0].pushed, false);
-    assert.equal(runs[1].status, "succeeded");
-    assert.equal(runs[1].resultSummary, "命中并推送");
-    assert.equal(runs[1].pushed, true);
+    const [skippedRun, succeededRun] = runs; assert.ok(skippedRun); assert.ok(succeededRun);
+    assert.equal(skippedRun.status, "skipped");
+    assert.equal(skippedRun.resultSummary, "无命中");
+    assert.equal(skippedRun.pushed, false);
+    assert.equal(succeededRun.status, "succeeded");
+    assert.equal(succeededRun.resultSummary, "命中并推送");
+    assert.equal(succeededRun.pushed, true);
 
     // Manual patrol returns a shaped result and never throws; in the offline
     // test environment the price-facts source is unavailable, which must

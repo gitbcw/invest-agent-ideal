@@ -131,6 +131,7 @@ test("re-registered draft after user confirmation reuses the confirmable pending
     assert.equal(saved.holdings?.find((item) => item.code === "601058")?.weight, 5);
     assert.equal(saved.cash?.ratio_percent, 49);
     const [consumed] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, draft.confirmationId));
+    assert.ok(consumed, "the executed confirmation must stay on record as consumed");
     assert.equal(consumed.status, "confirmed");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -350,6 +351,7 @@ test("free-text drift reuses the confirmed draft; business-field drift still reg
     assert.equal(saved.holdings?.find((item) => item.code === "002460")?.shares, 1200);
     assert.equal(saved.cash?.ratio_percent, 52);
     const [consumed] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, draft.confirmationId));
+    assert.ok(consumed, "the executed confirmation must stay on record as consumed");
     assert.equal(consumed.status, "confirmed");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });

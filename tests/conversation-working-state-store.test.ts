@@ -99,7 +99,9 @@ test("persists a scoped checkpoint, preserves public metadata, and hides interna
   const publicConversation = log.getConversation({ ...scope, conversationId: "conv-state" });
   const publicAssistant = publicConversation.messages.find((message) => message.messageId === "assistant-state");
   assert.equal(publicAssistant?.metadata?.conversationWorkingStateV1, undefined);
-  assert.equal((publicAssistant?.metadata?.artifacts as Array<{ artifactId: string }>)[0].artifactId, "artifact-1");
+  const artifacts = publicAssistant?.metadata?.artifacts as Array<{ artifactId: string }>;
+  const firstArtifact = artifacts[0]; assert.ok(firstArtifact, "public metadata must keep the artifact reference");
+  assert.equal(firstArtifact.artifactId, "artifact-1");
 });
 
 test("builds a bounded bootstrap trail from decisions older than the normal history window", async () => {
@@ -201,9 +203,10 @@ test("reduces a durable transcript and persists the generated checkpoint", async
   assert.equal(result.state?.throughMessageId, "reducer-assistant");
   const loaded = store.loadLatestConversationWorkingState({ conversationId, scope });
   assert.equal(loaded.status, "ready");
-  assert.equal(loaded.state?.decisions[0].value, "次日计划");
-  assert.equal(loaded.state?.decisions[0].state, "confirmed-in-conversation");
-  assert.equal(loaded.state?.decisions[0].authorityRef, undefined);
+  const decision = loaded.state?.decisions[0]; assert.ok(decision);
+  assert.equal(decision.value, "次日计划");
+  assert.equal(decision.state, "confirmed-in-conversation");
+  assert.equal(decision.authorityRef, undefined);
   assert.deepEqual(loaded.state?.authoritativeRefs, []);
 
   log.appendConversationMessage({

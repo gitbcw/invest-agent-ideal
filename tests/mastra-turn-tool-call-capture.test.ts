@@ -42,8 +42,9 @@ test("aggregate payload-wrapped toolCalls/toolResults map to terminal-state summ
 
   assert.equal(result.text, "完成");
   assert.ok(result.toolCalls, "toolCalls must be captured from aggregate getters");
-  assert.equal(result.toolCalls!.length, 1);
-  const call = result.toolCalls![0];
+  assert.equal(result.toolCalls.length, 1);
+  const [call] = result.toolCalls;
+  assert.ok(call);
   assert.equal(call.toolCallId, "call-1");
   assert.equal(call.toolName, "portfolio.read");
   assert.equal(call.status, "success");
@@ -76,8 +77,10 @@ test("legacy flat tool-call chunk shape still maps", () => {
     { toolCallId: "legacy-1", toolName: "plans.read", input: { limit: 5 }, status: "success" },
   ]);
   assert.ok(mapped);
-  assert.equal(mapped![0].toolCallId, "legacy-1");
-  assert.equal(mapped![0].status, "success");
+  const [legacyCall] = mapped;
+  assert.ok(legacyCall);
+  assert.equal(legacyCall.toolCallId, "legacy-1");
+  assert.equal(legacyCall.status, "success");
 });
 
 test("fullStream tool chunks (v5 tool-input/tool-output event names) are collected", async () => {
@@ -97,8 +100,10 @@ test("fullStream tool chunks (v5 tool-input/tool-output event names) are collect
   const runner = createMastraTurnRunner({ agent });
   const result = await runner({ conversationId: "conv-stream-tools", text: "盯盘" });
   assert.ok(result.toolCalls);
-  assert.equal(result.toolCalls![0].toolCallId, "t1");
-  assert.equal(result.toolCalls![0].toolName, "market_watch.snapshot");
+  const [streamToolCall] = result.toolCalls;
+  assert.ok(streamToolCall);
+  assert.equal(streamToolCall.toolCallId, "t1");
+  assert.equal(streamToolCall.toolName, "market_watch.snapshot");
   assert.equal(result.text, "分析");
 });
 
@@ -126,8 +131,10 @@ test("timeout turn carries observed tool payloads on the error (T-459 abort-path
       const e = error as import("../src/mastra/run-turn.js").MastraTurnError & { code?: string };
       assert.equal(e.code, "MASTRA_TURN_TIMEOUT");
       assert.ok(Array.isArray(e.toolCalls) && e.toolCalls.length > 0, "T-327: observed call metadata retained");
-      assert.ok(Array.isArray(e.toolPayloads) && e.toolPayloads.length > 0, "T-459: payloads retained on timeout path");
-      const payload = e.toolPayloads![0];
+      const toolPayloads = e.toolPayloads;
+      assert.ok(Array.isArray(toolPayloads) && toolPayloads.length > 0, "T-459: payloads retained on timeout path");
+      const [payload] = toolPayloads;
+      assert.ok(payload);
       assert.equal(payload.toolCallId, "tc-timeout");
       assert.equal(payload.toolName, "mdt_call");
       assert.ok(payload.input?.text.includes("600519"), "input args serialized");

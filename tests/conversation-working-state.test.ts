@@ -98,13 +98,14 @@ test("projects replacements and never revives superseded decisions", () => {
 });
 
 test("rejects two live values for the same decision field without supersession", () => {
-  const state = makeState({
+  const live = makeState().decisions[1];
+  assert.ok(live);
+  const invalid = validateConversationWorkingState(makeState({
     decisions: [
-      makeState().decisions[1],
-      { ...makeState().decisions[1], id: "decision-other", supersedes: [], value: "different" },
+      live,
+      { ...live, id: "decision-other", supersedes: [], value: "different" },
     ],
-  });
-  const invalid = validateConversationWorkingState(state);
+  }));
   assert.equal(invalid.valid, false);
   assert.ok(invalid.issues.some((issue) => issue.message.includes("conflicts with current decision")));
 });

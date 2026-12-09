@@ -121,7 +121,7 @@ test("refresh 为已绑定实例建连，IDENTIFY 订阅 C2C intents 并路由�
   try {
     await manager.refresh();
     await waitFor(() => FakeWebSocket.instances.length === 1);
-    const ws = FakeWebSocket.instances[0];
+    const ws = FakeWebSocket.instances[0]; assert.ok(ws, "refresh 应为已绑定实例建一条连接");
     assert.equal(ws.url, "wss://fake-gateway");
 
     ws.simulateOpen();
@@ -138,9 +138,10 @@ test("refresh 为已绑定实例建连，IDENTIFY 订阅 C2C intents 并路由�
       d: { id: "m-1", author: { id: "openid-1" }, content: "早报" },
     });
     await waitFor(() => received.length === 1);
-    assert.equal(received[0].binding.instanceId, "invest-agent-111");
-    assert.equal(received[0].event.id, "m-1");
-    assert.equal(received[0].event.content, "早报");
+    const forwarded = received[0]; assert.ok(forwarded);
+    assert.equal(forwarded.binding.instanceId, "invest-agent-111");
+    assert.equal(forwarded.event.id, "m-1");
+    assert.equal(forwarded.event.content, "早报");
 
     // 平台重推同一 msg_id：去重后不再转发。
     ws.serverSend({
@@ -166,7 +167,7 @@ test("绑定删除后 refresh 下线连接，stop 收尾全部连接", async () 
   try {
     await manager.refresh();
     await waitFor(() => FakeWebSocket.instances.length === 1);
-    const ws = FakeWebSocket.instances[0];
+    const ws = FakeWebSocket.instances[0]; assert.ok(ws, "refresh 应为已绑定实例建一条连接");
     ws.simulateOpen();
     ws.serverSend({ op: 10, d: { heartbeat_interval: 600_000 } });
 

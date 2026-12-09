@@ -247,7 +247,7 @@ function p50(events: FeedbackEvent[]): number | null {
   const values = events.map((event) => event.firstTokenMs).filter((value): value is number => typeof value === "number");
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
+  return sorted[Math.floor(sorted.length / 2)] ?? null;
 }
 
  interface AutoRouteResult {
@@ -307,14 +307,14 @@ export function resolveAutoModel(input: { hasImage: boolean; exclude?: string[] 
     if (health.healthy) return { model: entry.model, skipped };
     skipped.push({ model: entry.model, reason: health.reason });
   }
-  return {
-    model: usable[0]?.model
-      ?? capable.find((entry) => !isGptModel(entry.model))?.model
-      ?? chain.find((entry) => !isGptModel(entry.model))?.model
-      ?? chain[0]?.model
-      ?? AUTO_MODEL_CHAIN[0].model,
-    skipped,
-  };
+  const fallbackModel = usable[0]?.model
+    ?? capable.find((entry) => !isGptModel(entry.model))?.model
+    ?? chain.find((entry) => !isGptModel(entry.model))?.model
+    ?? chain[0]?.model
+    ?? AUTO_MODEL_CHAIN[0]?.model;
+  // 基础链也被清空时没有任何可路由的模型：明确报错，不返回空模型名。
+  if (fallbackModel === undefined) throw new Error("model-health: auto model chain is empty");
+  return { model: fallbackModel, skipped };
 }
 
 /** W1-P2 小时探针：对候选链模型发最小补全，测响应时延（近似首字）。

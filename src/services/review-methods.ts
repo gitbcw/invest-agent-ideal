@@ -119,7 +119,7 @@ export function listReviewMethods(scope: ReviewScope): ReviewMethodSummary[] {
 export function readReviewMethodHint(instruction: string | null | undefined): string | null {
   if (!instruction?.startsWith(REVIEW_METHOD_MARKER)) return null;
   try {
-    const raw = JSON.parse(instruction.slice(REVIEW_METHOD_MARKER.length).split("\n", 1)[0]) as { v?: unknown; methodId?: unknown } | null;
+    const raw = JSON.parse(instruction.slice(REVIEW_METHOD_MARKER.length).split("\n", 1)[0] ?? "") as { v?: unknown; methodId?: unknown } | null;
     return raw && raw.v === 1 && typeof raw.methodId === "string" ? raw.methodId : null;
   } catch {
     return null;
@@ -196,13 +196,15 @@ function settleEntryStates(
     for (const item of loadResultItems(row.result_id)) previous.set(item.itemId, new Map(item.entries.map((entry) => [entry.id, entry])));
   }
   for (const item of tracked) {
-    const spec = item.entries!;
+    const initialStatus = item.entries?.statuses?.[0];
+    // 契约声明了状态才有初始状态可回落；取不到就不改写这些条目（保持「未跟踪」），不写入 undefined。
+    if (initialStatus === undefined) continue;
     const before = previous.get(item.itemId);
     for (const result of items.filter((candidate) => candidate.itemId === item.itemId)) {
       result.entries = result.entries.map((entry) => {
         if (entry.status !== null && entry.date !== null) return entry;
         const last = before?.get(entry.id);
-        return { ...entry, status: entry.status ?? last?.status ?? spec.statuses![0], verifiedAt: entry.verifiedAt ?? last?.verifiedAt ?? null, date: entry.date ?? last?.date ?? input.periodKey };
+        return { ...entry, status: entry.status ?? last?.status ?? initialStatus, verifiedAt: entry.verifiedAt ?? last?.verifiedAt ?? null, date: entry.date ?? last?.date ?? input.periodKey };
       });
     }
   }

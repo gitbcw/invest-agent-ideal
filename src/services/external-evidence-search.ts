@@ -663,6 +663,8 @@ async function resolvePublicHost(hostname: string): Promise<Array<{ address: str
 function isPublicAddress(address: string): boolean {
   if (isIP(address) === 4) {
     const [a, b, c] = address.split(".").map(Number);
+    // isIP 已保证是四段 IPv4；万一取不到，按“非公网地址”拒绝。
+    if (a === undefined || b === undefined || c === undefined) return false;
     return !(a === 0 || a === 10 || a === 127 || a >= 224
       || (a === 100 && b >= 64 && b <= 127)
       || (a === 169 && b === 254)

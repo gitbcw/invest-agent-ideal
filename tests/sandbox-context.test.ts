@@ -74,7 +74,7 @@ test("the sandbox runtime module graph stays free of Node builtins", () => {
       ...source.matchAll(/(?:import|export)\s+(?:type\s+)?[^;]*?\sfrom\s*["']([^"']+)["']/g),
       ...source.matchAll(/import\s*\(\s*["']([^"']+)["']\s*\)/g),
       ...source.matchAll(/import\s+["']([^"']+)["']/g),
-    ].map((match) => match[1]);
+    ].map((match) => match[1]).filter((specifier): specifier is string => specifier !== undefined);
     for (const specifier of specifiers) {
       if (specifier.startsWith(".")) {
         // Source imports use the emitted ".js" extension; the source file is the matching ".ts".

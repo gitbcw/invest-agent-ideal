@@ -18,7 +18,7 @@
     "mastra:backup-migration-smoke": "node scripts/mastra-backup-migration-smoke.mjs",
     "test": "NODE_ENV=test WORKSPACE_BACKEND=mastra DB_PATH=./data/test.db WORKSPACE_ROOT=./data/test-workspaces RUNTIME_DATA_ROOT=./data/test-runtime tsx scripts/test-db-bootstrap.ts && NODE_ENV=test WORKSPACE_BACKEND=mastra DB_PATH=./data/test.db WORKSPACE_ROOT=./data/test-workspaces RUNTIME_DATA_ROOT=./data/test-runtime node --import tsx --test --test-concurrency=1 --test-force-exit tests/*.test.ts",
     "test:boundary": "node scripts/run-boundary-tests.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
     "lint": "eslint .",
     "lint:baseline": "eslint . --suppress-all",
     "check:source-constraints": "node --import tsx scripts/check-source-constraints.mjs",

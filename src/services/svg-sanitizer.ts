@@ -113,7 +113,10 @@ function scanStyleBlocks(svg: string): SvgScanResult {
     if (!/^<style(?:\s+type\s*=\s*["']text\/css["'])?\s*>$/i.test(openingTag)) {
       return { safe: false, reason: "forbidden style attributes" };
     }
-    const cssResult = scanStaticCss(match[1]);
+    // 样式块正文取不到时无法判定安全性，按不安全处理。
+    const css = match[1];
+    if (css === undefined) return { safe: false, reason: "malformed style block" };
+    const cssResult = scanStaticCss(css);
     if (!cssResult.safe) return cssResult;
     remainder = remainder.replace(match[0], "");
   }

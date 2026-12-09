@@ -134,7 +134,9 @@ function extractEnvRefs(value: string): string[] {
   let m: RegExpExecArray | null;
   ENV_TOKEN_RE.lastIndex = 0;
   while ((m = ENV_TOKEN_RE.exec(value)) !== null) {
-    refs.add(m[1]);
+    const [, name] = m;
+    if (name === undefined) continue;
+    refs.add(name);
   }
   return Array.from(refs);
 }
@@ -144,7 +146,7 @@ function findMalformedEnvToken(value: string): string | null {
   let m: RegExpExecArray | null;
   MALFORMED_TOKEN_RE.lastIndex = 0;
   while ((m = MALFORMED_TOKEN_RE.exec(value)) !== null) {
-    const raw = m[1];
+    const [, raw = ""] = m;
     if (!isEnvVarName(raw)) return `<env:${raw}>`;
   }
   return null;

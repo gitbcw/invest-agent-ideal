@@ -385,7 +385,9 @@ export async function createWatchRule(input: CreateWatchRuleInput): Promise<Watc
     updatedAt: now,
   }).returning();
 
-  return deserializeWatchRule(inserted[0]);
+  const insertedRow = inserted[0];
+  if (!insertedRow) throw new Error("规则创建失败：数据库未返回记录");
+  return deserializeWatchRule(insertedRow);
 }
 
  interface WatchRuleUpdateValidation {
@@ -688,11 +690,14 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
     const prevIdx = lastIdx - 1;
     const maToday = maValues[lastIdx];
     const maPrev = maValues[prevIdx];
+    const closeToday = closes[lastIdx];
+    const closePrev = closes[prevIdx];
+    if (closeToday === undefined || closePrev === undefined) {
+      return klinesInsufficient(rule, klines, period + 2, "K线数量不足，无法判断均线突破");
+    }
     if (maToday == null || maPrev == null) {
       return { ok: true, triggered: false, rule, facts: {}, reason: "均线结果为空" };
     }
-    const closeToday = closes[lastIdx];
-    const closePrev = closes[prevIdx];
     const triggered = direction === "break_above"
       ? closePrev <= maPrev && closeToday > maToday
       : closePrev >= maPrev && closeToday < maToday;
@@ -774,11 +779,15 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
     const { k, d, j } = computeKDJ(klines.items);
     const lastIdx = klines.items.length - 1;
     const prevIdx = lastIdx - 1;
+    const lastItem = klines.items[lastIdx];
     const kToday = k[lastIdx];
     const dToday = d[lastIdx];
     const jToday = j[lastIdx];
     const kPrev = k[prevIdx];
     const dPrev = d[prevIdx];
+    if (!lastItem || kToday === undefined || dToday === undefined || jToday === undefined || kPrev === undefined || dPrev === undefined) {
+      return { ok: true, triggered: false, rule, facts: {}, reason: "KDJ 结果为空" };
+    }
     const crossed = direction === "golden_cross"
       ? kPrev <= dPrev && kToday > dToday
       : kPrev >= dPrev && kToday < dToday;
@@ -790,7 +799,7 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
       triggered,
       rule,
       facts: {
-        closeToday: klines.items[lastIdx].close,
+        closeToday: lastItem.close,
         kToday,
         dToday,
         jToday,
@@ -861,13 +870,14 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
     }
     const boll = computeBOLL(klines.items, period, multiplier);
     const lastIdx = klines.items.length - 1;
-    const closeToday = klines.items[lastIdx].close;
+    const lastItem = klines.items[lastIdx];
     const upper = boll.up[lastIdx];
     const mid = boll.mid[lastIdx];
     const lower = boll.down[lastIdx];
-    if (upper == null || mid == null || lower == null) {
+    if (!lastItem || upper == null || mid == null || lower == null) {
       return { ok: true, triggered: false, rule, facts: {}, reason: "布林带结果为空" };
     }
+    const closeToday = lastItem.close;
     const triggered = direction === "break_upper" ? closeToday >= upper : closeToday <= lower;
     const verb = direction === "break_upper" ? "突破布林上轨" : "跌破布林下轨";
     const band = direction === "break_upper" ? upper : lower;
@@ -905,8 +915,9 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
     if (klines.items.length < period + 1) {
       return klinesInsufficient(rule, klines, period + 1, "K线数量不足，无法判断 WR 阈值");
     }
+    const lastItem = klines.items[klines.items.length - 1];
     const wrToday = computeWR(klines.items, period).last;
-    if (wrToday == null) {
+    if (!lastItem || wrToday == null) {
       return { ok: true, triggered: false, rule, facts: {}, reason: "WR 结果为空" };
     }
     const triggered = direction === "above" ? wrToday >= threshold : wrToday <= threshold;
@@ -916,7 +927,7 @@ export async function dryRunWatchRule(rule: WatchRuleRecord, priceFact?: RulePri
       triggered,
       rule,
       facts: {
-        closeToday: klines.items[klines.items.length - 1].close,
+        closeToday: lastItem.close,
         wrToday,
         period,
         direction,

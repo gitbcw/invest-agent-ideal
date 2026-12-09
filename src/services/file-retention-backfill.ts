@@ -572,8 +572,9 @@ function isCuratedLibraryPath(relativePath: string): boolean {
     if (normalized === dir || normalized.startsWith(`${dir}/`)) {
       const segments = normalized.split("/");
       if (segments.some((segment) => segment.startsWith("."))) return false;
-      const fileName = segments[segments.length - 1];
-      if (fileName.startsWith(".#")) return false;
+      // 文件名取不到时不按精选库文件处理。
+      const fileName = segments.at(-1);
+      if (fileName === undefined || fileName.startsWith(".#")) return false;
       const lower = fileName.toLowerCase();
       if (["~", ".tmp", ".temp", ".bak", ".swp"].some((suffix) => lower.endsWith(suffix))) return false;
       return true;

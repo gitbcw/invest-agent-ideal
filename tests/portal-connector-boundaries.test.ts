@@ -92,7 +92,9 @@ test("progress forwarding is best effort: a missing socket or a throwing send ne
   }));
   forward({ kind: "tool_call", toolName: "portfolio.read" });
   assert.equal(sent.length, 1);
-  const envelope = JSON.parse(sent[0]) as { type: string; payload: Record<string, unknown> };
+  const rawEnvelope = sent[0];
+  assert.ok(rawEnvelope, "exactly one progress envelope is forwarded");
+  const envelope = JSON.parse(rawEnvelope) as { type: string; payload: Record<string, unknown> };
   assert.equal(envelope.type, "conversation.chat.progress");
   assert.equal(envelope.payload.toolName, "portfolio.read");
 

@@ -380,6 +380,7 @@ export class WorkspaceStore {
     const idx = portfolio.holdings.findIndex((h) => h.code === code);
     if (idx < 0) return null;
     const removed = portfolio.holdings[idx];
+    if (!removed) return null;
     if (opts.markClosed) {
       portfolio.holdings[idx] = {
         ...removed,
@@ -413,7 +414,7 @@ export class WorkspaceStore {
     if (idx < 0) return null;
     const [removed] = portfolio.watchlist.splice(idx, 1);
     await this.writePortfolio(portfolio);
-    return removed;
+    return removed ?? null;
   }
 
   async upsertStockPlan(plan: StockPlan): Promise<StockPlan[]> {
@@ -437,7 +438,7 @@ export class WorkspaceStore {
     if (idx < 0) return null;
     const [removed] = portfolio.stock_plans.splice(idx, 1);
     await this.writePortfolio(portfolio);
-    return removed;
+    return removed ?? null;
   }
 
   // ----- strategy.yaml -----
@@ -541,7 +542,7 @@ export class WorkspaceStore {
     const stamped: TradingStrategy = {
       ...strategy,
       enabled: strategy.enabled ?? true,
-      created_at: strategy.created_at ?? (idx >= 0 ? list[idx].created_at : today),
+      created_at: strategy.created_at ?? (idx >= 0 ? list[idx]?.created_at : today),
       updated_at: today,
     };
     if (idx >= 0) {
@@ -589,7 +590,7 @@ export class WorkspaceStore {
     const stamped: InvestmentModel = {
       ...model,
       status: model.status ?? list[idx]?.status ?? "active",
-      created_at: model.created_at ?? (idx >= 0 ? list[idx].created_at : today),
+      created_at: model.created_at ?? (idx >= 0 ? list[idx]?.created_at : today),
       updated_at: today,
     };
     if (idx >= 0) {

@@ -465,10 +465,11 @@ export class WeixinMobileManager {
       const bridge = this.buildBridge(account.accountId);
       let delivered = skip;
       try {
-        for (let index = skip; index < chunks.length; index += 1) {
+        for (const [index, chunk] of chunks.entries()) {
+          if (index < skip) continue;
           await bridge.pushToConversation(
             target.conversationId,
-            [chunks[index]],
+            [chunk],
             target.contextToken,
             account.baseUrl,
             account.token

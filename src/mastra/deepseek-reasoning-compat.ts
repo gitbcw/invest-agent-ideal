@@ -65,9 +65,9 @@ export function ensureDeepseekReasoningPlaceholders(prompt: unknown): unknown[] 
       .filter((index) => index >= 0);
     if (reasoningIndexes.some((index) => isUsableReasoningText(parts[index]?.text))) return message;
     mutated = true;
-    if (reasoningIndexes.length > 0) {
+    const first = reasoningIndexes[0];
+    if (first !== undefined) {
       const patched = [...parts];
-      const first = reasoningIndexes[0];
       patched[first] = { ...patched[first], text: PLACEHOLDER_REASONING_TEXT };
       return { ...message, content: patched };
     }

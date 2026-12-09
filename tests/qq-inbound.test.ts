@@ -121,16 +121,18 @@ test("QQ 入站消息进入 Agent 主链路：channel/scope 正确、回复走�
   });
 
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].text, "早报");
-  assert.equal(calls[0].context.channel, "qq");
-  assert.equal(calls[0].context.userId, USER_ID);
-  assert.equal(calls[0].context.instanceId, instanceId);
-  assert.equal(calls[0].context.conversationId, `qq-${instanceId}`);
+  const call = calls[0]; assert.ok(call);
+  assert.equal(call.text, "早报");
+  assert.equal(call.context.channel, "qq");
+  assert.equal(call.context.userId, USER_ID);
+  assert.equal(call.context.instanceId, instanceId);
+  assert.equal(call.context.conversationId, `qq-${instanceId}`);
 
   assert.equal(messageBodies.length, 1);
-  assert.equal(messageBodies[0].msg_id, "m-100");
-  assert.equal(messageBodies[0].msg_seq, 1);
-  assert.equal(messageBodies[0].content, "这是回复。");
+  const sent = messageBodies[0]; assert.ok(sent);
+  assert.equal(sent.msg_id, "m-100");
+  assert.equal(sent.msg_seq, 1);
+  assert.equal(sent.content, "这是回复。");
 
   const { getConversationMessageByIdempotencyKey } = await import("../src/services/conversation-log.js");
   // 与入站链路落库时的 scope 同形（qq-inbound 以 instanceId 作为 assistantId）。
@@ -149,7 +151,7 @@ test("非绑定者消息被忽略；重复 msg_id 幂等跳过", async () => {
   const { agent, calls } = makeFakeAgent(() => "ok");
   inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
-  const binding = store.listQqBindings()[0];
+  const binding = store.listQqBindings()[0]; assert.ok(binding, "绑定文件应被扫描到");
 
   await inbound.handleQqInboundMessage({
     binding,
@@ -184,7 +186,7 @@ test("单条消息处理抛错时入口仍 resolve，不把异常抛回连接", 
   };
   inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
-  const binding = store.listQqBindings()[0];
+  const binding = store.listQqBindings()[0]; assert.ok(binding, "绑定文件应被扫描到");
   const msgId = `m-err-${process.pid}-${Date.now()}`;
 
   await assert.doesNotReject(() =>
@@ -202,7 +204,7 @@ test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
   const { agent } = makeFakeAgent(() => "## 持仓早报\n\n- **贵州茅台** 涨 `2.1%`\n- *宁德时代* 平盘\n\n详见 [数据说明](https://example.com/a)。");
   inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
-  const binding = store.listQqBindings()[0];
+  const binding = store.listQqBindings()[0]; assert.ok(binding, "绑定文件应被扫描到");
 
   await inbound.handleQqInboundMessage({
     binding,
@@ -210,8 +212,9 @@ test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
   });
 
   assert.equal(messageBodies.length, 1);
+  const sent = messageBodies[0]; assert.ok(sent);
   assert.equal(
-    messageBodies[0].content,
+    sent.content,
     "持仓早报\n\n• 贵州茅台 涨 2.1%\n• 宁德时代 平盘\n\n详见 数据说明（https://example.com/a）。",
   );
 });
@@ -223,7 +226,7 @@ test("长回复分片：前 4 片被动（msg_seq 递增），第 5 片起走主
   const { agent } = makeFakeAgent(() => longReply);
   inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
-  const binding = store.listQqBindings()[0];
+  const binding = store.listQqBindings()[0]; assert.ok(binding, "绑定文件应被扫描到");
 
   await inbound.handleQqInboundMessage({
     binding,
@@ -232,10 +235,12 @@ test("长回复分片：前 4 片被动（msg_seq 递增），第 5 片起走主
 
   assert.equal(messageBodies.length, 5);
   for (let i = 0; i < 4; i += 1) {
-    assert.equal(messageBodies[i].msg_id, "m-300", `第 ${i + 1} 片应带被动引用`);
-    assert.equal(messageBodies[i].msg_seq, i + 1);
+    const passive = messageBodies[i]; assert.ok(passive, `第 ${i + 1} 片应已发送`);
+    assert.equal(passive.msg_id, "m-300", `第 ${i + 1} 片应带被动引用`);
+    assert.equal(passive.msg_seq, i + 1);
   }
-  assert.equal(messageBodies[4].msg_id, undefined, "第 5 片应转主动消息");
+  const active = messageBodies[4]; assert.ok(active, "第 5 片应已发送");
+  assert.equal(active.msg_id, undefined, "第 5 片应转主动消息");
 });
 
 test("被动回复超限（40034128）回落主动；重复 seq（40054005）视为已发送", async () => {
@@ -243,7 +248,7 @@ test("被动回复超限（40034128）回落主动；重复 seq（40054005）视
   const { inbound, store } = await loadModules();
   const { agent } = makeFakeAgent(() => "回复一|回复二"); // 单片，两次入站各一条
   inbound.setQqInboundAgentForTests(agent);
-  const binding = store.listQqBindings()[0];
+  const binding = store.listQqBindings()[0]; assert.ok(binding, "绑定文件应被扫描到");
 
   // 第一轮：被动请求被平台拒绝（超量）→ 回落主动重发。
   messageResponses = [{ status: 400, body: { code: 40034128, message: "passive quota" } }];
@@ -253,8 +258,10 @@ test("被动回复超限（40034128）回落主动；重复 seq（40054005）视
     event: { id: "m-400", author: { id: OPENID }, content: "a" },
   });
   assert.equal(messageBodies.length, 2, "被动失败后应主动重发一次");
-  assert.equal(messageBodies[0].msg_id, "m-400");
-  assert.equal(messageBodies[1].msg_id, undefined, "回落主动不带 msg_id");
+  const passive = messageBodies[0]; assert.ok(passive);
+  const fallback = messageBodies[1]; assert.ok(fallback);
+  assert.equal(passive.msg_id, "m-400");
+  assert.equal(fallback.msg_id, undefined, "回落主动不带 msg_id");
 
   // 第二轮：重复 seq 视为已发送，不再重发。
   await resetInboundState();

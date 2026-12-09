@@ -97,8 +97,7 @@ async function resolveInboundScope(binding: QqBindingRecord & { instanceId: stri
 /** 分片回复：前 4 片走被动（引用 msg_id），其后与被动失败回落主动消息。 */
 async function deliverQqReply(binding: QqBindingRecord & { instanceId: string }, text: string, msgId: string): Promise<void> {
   const chunks = chunkQqText(text);
-  for (let index = 0; index < chunks.length; index += 1) {
-    const chunk = chunks[index];
+  for (const [index, chunk] of chunks.entries()) {
     const canPassive = index < QQ_PASSIVE_REPLY_MAX;
     let result = canPassive
       ? await sendQqTextMessage({

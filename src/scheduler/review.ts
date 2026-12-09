@@ -39,8 +39,9 @@ export interface ReviewScope {
 /** 从 settings 表读取兜底日复盘时间。 */
 export async function getReviewPushTime(): Promise<{ hour: number; minute: number }> {
   const rows = await db.select().from(settings).where(eq(settings.key, PUSH_TIME_KEY)).limit(1);
-  if (rows.length > 0) {
-    const parts = rows[0].value.split(":");
+  const row = rows[0];
+  if (row) {
+    const parts = row.value.split(":");
     const hour = Number(parts[0]);
     const minute = Number(parts[1] ?? 0);
     if (Number.isFinite(hour) && Number.isFinite(minute) && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {

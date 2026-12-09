@@ -103,6 +103,7 @@ test("judgments are validated against the contract and stamped with server prove
   const f = await fixture;
   const protocol = { signals: [{ rule_key: "news" }] };
   const [judgment] = f.runs.normalizeJudgments([JUDGMENT], f.context, protocol);
+  assert.ok(judgment, "one judgment in, one normalized judgment out");
   const stampedModel = judgment.qsse.provenance.model;
   assert.ok(typeof stampedModel === "object" && stampedModel !== null && "id" in stampedModel, "provenance.model must be stamped as an object");
   assert.equal(stampedModel.id, "test-model-a");
@@ -133,8 +134,9 @@ test("judgments are validated against the contract and stamped with server prove
   for (const [input, code] of invalid) {
     assert.throws(() => f.runs.normalizeJudgments([input], f.context, protocol), (error: unknown) => codeOf(error) === code, JSON.stringify(input));
   }
-  const nonBlocking = f.runs.normalizeJudgments([{ ...JUDGMENT, unknowns: [{ key: "u", description: "次要", blocking: false }] }], f.context, protocol);
-  assert.deepEqual(nonBlocking[0].qsse.unknowns, [{ key: "u", description: "次要", blocking: false }]);
+  const [nonBlocking] = f.runs.normalizeJudgments([{ ...JUDGMENT, unknowns: [{ key: "u", description: "次要", blocking: false }] }], f.context, protocol);
+  assert.ok(nonBlocking);
+  assert.deepEqual(nonBlocking.qsse.unknowns, [{ key: "u", description: "次要", blocking: false }]);
 });
 
 test("outbound requests carry only contract fields; replay sends exactly two identifiers", async () => {

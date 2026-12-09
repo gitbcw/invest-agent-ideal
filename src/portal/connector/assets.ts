@@ -112,8 +112,7 @@ export async function handleAssetsCommand(scope: ConnectorScope,  _commandScope:
         if (decoded.some((item) => !item.fileName || !item.base64 || !isStrictBase64(item.base64))) return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "every file requires valid fileName and base64"));
         assertUploadRequestSize(decoded.map((item) => Buffer.byteLength(item.base64, "base64")));
         const results: Array<Record<string, unknown>> = [];
-        for (let index = 0; index < decoded.length; index += 1) {
-          const item = decoded[index];
+        for (const [index, item] of decoded.entries()) {
           try {
             const asset = await createUserAsset({ ...automationScope(scope), fileName: item.fileName, mimeType: item.mimeType, name: item.name, folderId: item.folderId, bytes: Buffer.from(item.base64, "base64"), source: "upload", idempotencyKey: item.idempotencyKey || `${message.requestId}:${index}` });
             results.push({ index, fileName: item.fileName, ok: true, asset: sanitizeAssetDescriptor(asset) });

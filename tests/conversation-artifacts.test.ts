@@ -175,13 +175,16 @@ test("daily, weekly and monthly reports atomically create quota-counted mappings
   const paths = ["reports/daily/2026-08-06.md", "reports/weekly/2026-W32.md", "reports/monthly/2026-08.md"];
   const sources = ["reviews.save", "artifacts.publish", "artifacts.publish"] as const;
   for (let index = 0; index < paths.length; index += 1) {
-    const target = path.join(projectRoot, paths[index]);
+    const relativePath = paths[index];
+    const content = contents[index];
+    assert.ok(relativePath !== undefined && content !== undefined, "every report has a path and content");
+    const target = path.join(projectRoot, relativePath);
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, contents[index]);
+    await writeFile(target, content);
     await mod.publishConversationArtifact({
       userId,
       instanceId,
-      relativePath: paths[index],
+      relativePath,
       saveToMyFiles: sources[index] === "artifacts.publish",
       scope: { projectId, assistantId: instanceId, source: sources[index] },
     });
@@ -726,14 +729,18 @@ test("artifacts bind to the exact turn that published them, not to whichever rep
 
   const turnBArtifacts = mod.findArtifactsForTurn({ userId, instanceId, conversationId, turnId: turnB });
   assert.equal(turnBArtifacts.length, 1);
-  assert.equal(turnBArtifacts[0].artifactId, recordB.artifactId);
+  const [turnBArtifact] = turnBArtifacts;
+  assert.ok(turnBArtifact);
+  assert.equal(turnBArtifact.artifactId, recordB.artifactId);
 
   // recordA is still unattached (its message_id should remain NULL until
   // turn A's assistant message is processed).
   const stillPending = mod.findArtifactsForTurn({ userId, instanceId, conversationId, turnId: turnA });
   assert.equal(stillPending.length, 1);
-  assert.equal(stillPending[0].artifactId, recordA.artifactId);
-  assert.equal(stillPending[0].messageId, null);
+  const [pendingArtifact] = stillPending;
+  assert.ok(pendingArtifact);
+  assert.equal(pendingArtifact.artifactId, recordA.artifactId);
+  assert.equal(pendingArtifact.messageId, null);
 
   // Turn A's assistant message now finishes; record A attaches cleanly
   // even though record B already attached to msgB.
@@ -747,11 +754,15 @@ test("artifacts bind to the exact turn that published them, not to whichever rep
   });
   const msgAArtifacts = mod.findArtifactsForMessage({ userId, instanceId, conversationId, messageId: msgA });
   assert.equal(msgAArtifacts.length, 1);
-  assert.equal(msgAArtifacts[0].artifactId, recordA.artifactId);
+  const [msgAArtifact] = msgAArtifacts;
+  assert.ok(msgAArtifact);
+  assert.equal(msgAArtifact.artifactId, recordA.artifactId);
 
   const msgBArtifacts = mod.findArtifactsForMessage({ userId, instanceId, conversationId, messageId: msgB });
   assert.equal(msgBArtifacts.length, 1);
-  assert.equal(msgBArtifacts[0].artifactId, recordB.artifactId);
+  const [msgBArtifact] = msgBArtifacts;
+  assert.ok(msgBArtifact);
+  assert.equal(msgBArtifact.artifactId, recordB.artifactId);
 });
 
 test("artifact published outside of any active turn stays unbound to a message", async () => {
@@ -1111,10 +1122,12 @@ test("SVG artifact published inside a turn binds to the assistant message artifa
 
   const messageArtifacts = mod.findArtifactsForMessage({ userId, instanceId, conversationId, messageId: assistantMessageId });
   assert.equal(messageArtifacts.length, 1);
-  assert.equal(messageArtifacts[0].artifactId, record.artifactId);
-  assert.equal(messageArtifacts[0].mimeType, "image/svg+xml");
-  assert.equal(messageArtifacts[0].previewMode, "image");
-  assert.equal(messageArtifacts[0].checksum, record.checksum);
+  const [messageArtifact] = messageArtifacts;
+  assert.ok(messageArtifact);
+  assert.equal(messageArtifact.artifactId, record.artifactId);
+  assert.equal(messageArtifact.mimeType, "image/svg+xml");
+  assert.equal(messageArtifact.previewMode, "image");
+  assert.equal(messageArtifact.checksum, record.checksum);
 });
 
 // --- artifact.library.list curated listing ---------------------------------
@@ -1372,7 +1385,9 @@ test("library list keeps the newest valid formal version per path and never fall
   });
   result = await ctx.mod.listCuratedArtifactLibrary({ userId, projectId: "invest-agent", instanceId });
   assert.deepEqual(result.items.map((item) => item.artifactId), [v2.artifactId]);
-  assert.notEqual(result.items[0].artifactId, legacy.artifactId);
+  const [listedReport] = result.items;
+  assert.ok(listedReport);
+  assert.notEqual(listedReport.artifactId, legacy.artifactId);
 
   // A path whose only record is legacy never appears at all.
   await publishLibraryMarkdown(ctx, {
@@ -1470,7 +1485,8 @@ test("library list returns only whitelisted descriptor fields and records one ag
 
   const result = await ctx.mod.listCuratedArtifactLibrary({ userId: "lib-fields", projectId: "invest-agent", instanceId: "lib-fields" });
   assert.equal(result.items.length, 1);
-  const item = result.items[0];
+  const [item] = result.items;
+  assert.ok(item);
   assert.deepEqual(
     Object.keys(item).sort(),
     [
@@ -1506,6 +1522,8 @@ test("library list returns only whitelisted descriptor fields and records one ag
     .prepare("SELECT event, reason FROM conversation_artifact_events WHERE artifact_id = 'library.list' AND user_id = ?")
     .all("lib-fields") as Array<{ event: string; reason: string }>;
   assert.equal(events.length, 1);
-  assert.equal(events[0].event, "library.list");
-  assert.ok(events[0].reason.includes("count=1"));
+  const [auditEvent] = events;
+  assert.ok(auditEvent);
+  assert.equal(auditEvent.event, "library.list");
+  assert.ok(auditEvent.reason.includes("count=1"));
 });

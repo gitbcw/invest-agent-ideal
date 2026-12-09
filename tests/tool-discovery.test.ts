@@ -95,6 +95,7 @@ test("service track keeps core tools and exposes catalog + dispatch shell", asyn
 test("external track keeps mdt top5 and routes long tail through the shell", async () => {
   const core = EXTERNAL_CORE_TOOLS["market-data-tool"];
   const longTail = ["get_board_fundflow_rank", "get_industry_fund_flow_matrix", "get_zt_pool", "aggregate_peer_basket"];
+  assert.ok(core, "market-data-tool must declare a core tool list");
   const full: Record<string, unknown> = {};
   const spies = new Map<string, Array<Record<string, unknown>>>();
   for (const name of [...core, ...longTail]) {
@@ -158,8 +159,10 @@ test("catalog shell inputSchema must serialize to a JSON Schema with type object
     fakeBindings,
   );
   const mdt = extResult["market-data-tool"] as Record<string, { inputSchema: z.ZodType }>;
-  assert.equal(z.toJSONSchema(mdt["mdt.catalog"].inputSchema).type, "object", "mdt.catalog inputSchema must serialize with type object");
-  assert.equal(z.toJSONSchema(mdt["mdt.call"].inputSchema).type, "object", "mdt.call inputSchema must serialize with type object");
+  const catalog = mdt["mdt.catalog"]; assert.ok(catalog, "mdt.catalog must be injected");
+  const shell = mdt["mdt.call"]; assert.ok(shell, "mdt.call must be injected");
+  assert.equal(z.toJSONSchema(catalog.inputSchema).type, "object", "mdt.catalog inputSchema must serialize with type object");
+  assert.equal(z.toJSONSchema(shell.inputSchema).type, "object", "mdt.call inputSchema must serialize with type object");
 });
 
 test("discovery switch defaults on and honours INTERACTIVE_TOOL_DISCOVERY=off", () => {

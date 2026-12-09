@@ -102,7 +102,7 @@ async function connectWithRetry(servers: ResolvedExternalMcp[]): Promise<SharedC
     } catch (error) {
       lastError = error;
       if (attempt < CONNECT_ATTEMPTS) {
-        const backoff = CONNECT_BACKOFF_MS[Math.min(attempt - 1, CONNECT_BACKOFF_MS.length - 1)];
+        const backoff = CONNECT_BACKOFF_MS[Math.min(attempt - 1, CONNECT_BACKOFF_MS.length - 1)] ?? 0;
         logger.warn(`外部 MCP 连接失败（第 ${attempt}/${CONNECT_ATTEMPTS} 次，${backoff}ms 后重试）: ${(error as Error).message}`);
         await sleep(backoff);
       }

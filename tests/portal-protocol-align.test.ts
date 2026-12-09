@@ -15,23 +15,27 @@ const connectorRuntime = readFileSync(new URL("../src/portal/connector/runtime.t
 
 function connectorConstant(name: string): string {
   const match = connectorSource.match(new RegExp(`const ${name} = "([^"]+)"`));
-  assert.ok(match, `connector/protocol.ts must define ${name}`);
-  return match[1];
+  const value = match?.[1];
+  assert.ok(value, `connector/protocol.ts must define ${name}`);
+  return value;
 }
 
 function connectorTypeValues(): Set<string> {
   const typesStart = connectorSource.indexOf("const TYPES = {");
   const typesEnd = connectorSource.indexOf("} as const;", typesStart);
   assert.ok(typesStart > 0 && typesEnd > typesStart, "connector TYPES table not found");
-  const values = [...connectorSource.slice(typesStart, typesEnd).matchAll(/:\s*"([a-z_.]+)"/g)].map((m) => m[1]);
+  const values = [...connectorSource.slice(typesStart, typesEnd).matchAll(/:\s*"([a-z_.]+)"/g)]
+    .map((m) => m[1]).filter((value): value is string => value !== undefined);
   assert.ok(values.length > 30, "connector TYPES table looks truncated");
   return new Set(values);
 }
 
 function connectorAdvertisedCapabilities(): string[] {
   const match = connectorRuntime.match(/capabilities:\s*\[([^\]]+)\]/);
-  assert.ok(match, "connector capabilities array not found");
-  return [...match[1].matchAll(/"([a-z_.]+)"/g)].map((m) => m[1]);
+  const arraySource = match?.[1];
+  assert.ok(arraySource, "connector capabilities array not found");
+  return [...arraySource.matchAll(/"([a-z_.]+)"/g)]
+    .map((m) => m[1]).filter((capability): capability is string => capability !== undefined);
 }
 
 test("portal and connector agree on protocol version strings", async () => {

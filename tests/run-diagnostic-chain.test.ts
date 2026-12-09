@@ -189,11 +189,14 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
     const schedulerDiagnostic = await buildRunDiagnostic("runId", taskKey);
     assert.equal(schedulerDiagnostic.entry.resolved, true);
     assert.equal(schedulerDiagnostic.nodes.traces.length, 1);
-    assert.equal(schedulerDiagnostic.nodes.traces[0].runId, taskKey);
+    const [trace] = schedulerDiagnostic.nodes.traces; assert.ok(trace);
+    assert.equal(trace.runId, taskKey);
     assert.equal(schedulerDiagnostic.nodes.scheduledRuns.length, 1);
-    assert.equal(schedulerDiagnostic.nodes.scheduledRuns[0].taskKey, taskKey);
+    const [scheduledRun] = schedulerDiagnostic.nodes.scheduledRuns; assert.ok(scheduledRun);
+    assert.equal(scheduledRun.taskKey, taskKey);
     assert.equal(schedulerDiagnostic.nodes.pushJobs.length, 1);
-    assert.equal(schedulerDiagnostic.nodes.pushJobs[0].id, pushJobId);
+    const [pushJob] = schedulerDiagnostic.nodes.pushJobs; assert.ok(pushJob);
+    assert.equal(pushJob.id, pushJobId);
     assert.equal(schedulerDiagnostic.nodes.deliveries.length, 1);
     assert.ok(schedulerDiagnostic.nodes.audits.some((row) => row.operation === "reviews.save" && row.correlation === "trace"));
     // 旧数据 audit 只能会话级关联，且计入缺失，不冒充 trace 级证据。
@@ -208,7 +211,8 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
     const byDelivery = await buildRunDiagnostic("deliveryId", pushJobId);
     assert.equal(byDelivery.entry.resolved, true);
     assert.equal(byDelivery.nodes.traces.length, 1);
-    assert.equal(byDelivery.nodes.traces[0].runId, taskKey);
+    const [deliveryTrace] = byDelivery.nodes.traces; assert.ok(deliveryTrace);
+    assert.equal(deliveryTrace.runId, taskKey);
     assert.equal(byDelivery.nodes.pushJobs.length, 1);
     assert.equal(byDelivery.nodes.deliveries.length, 1);
     assert.equal(byDelivery.nodes.scheduledRuns.length, 1);

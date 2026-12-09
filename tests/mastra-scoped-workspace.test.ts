@@ -123,12 +123,14 @@ test("scoped Workspace has containment, private skills, no sandbox, and an expli
     assert.equal("sandbox" in (workspaceOptions ?? {}), false);
     const tools = workspaceOptions?.tools as Record<string, Record<string, unknown>>;
     assert.equal(tools.enabled, false);
-    assert.equal(tools.mastra_workspace_delete.enabled, false);
-    assert.equal(tools.mastra_workspace_execute_command.enabled, false);
+    const { mastra_workspace_delete: deleteTool, mastra_workspace_execute_command: executeCommandTool, mastra_workspace_write_file: writeFileTool } = tools;
+    assert.ok(deleteTool && executeCommandTool && writeFileTool, "destructive and write tools must be configured explicitly");
+    assert.equal(deleteTool.enabled, false);
+    assert.equal(executeCommandTool.enabled, false);
     // Ordinary writes run without tool-level approval (audit + read-before-
     // write remain); destructive tools stay disabled. See workspace-registry.
-    assert.equal(tools.mastra_workspace_write_file.requireApproval, false);
-    assert.equal(tools.mastra_workspace_write_file.requireReadBeforeWrite, true);
+    assert.equal(writeFileTool.requireApproval, false);
+    assert.equal(writeFileTool.requireReadBeforeWrite, true);
 
     // fileWrites=false（装配模式）：写/改/建目录全部关闭，读工具保留；
     // autoLoadSkills=false：不挂载 skills/ 目录。第二阶段单独捕获 Workspace 入参，
@@ -146,10 +148,14 @@ test("scoped Workspace has containment, private skills, no sandbox, and an expli
     });
     const readOnlyTools = readOnlyOptions?.tools as Record<string, Record<string, unknown>>;
     for (const name of ["mastra_workspace_write_file", "mastra_workspace_edit_file", "mastra_workspace_mkdir"]) {
-      assert.equal(readOnlyTools[name].enabled, false, `${name} must be disabled when fileWrites=false`);
+      const tool = readOnlyTools[name];
+      assert.ok(tool, `${name} must be configured when fileWrites=false`);
+      assert.equal(tool.enabled, false, `${name} must be disabled when fileWrites=false`);
     }
     for (const name of ["mastra_workspace_read_file", "mastra_workspace_list_files", "mastra_workspace_grep", "mastra_workspace_search"]) {
-      assert.equal(readOnlyTools[name].enabled, true, `${name} stays available when fileWrites=false`);
+      const tool = readOnlyTools[name];
+      assert.ok(tool, `${name} must be configured when fileWrites=false`);
+      assert.equal(tool.enabled, true, `${name} stays available when fileWrites=false`);
     }
     assert.equal("skills" in (readOnlyOptions ?? {}), false);
   } finally {

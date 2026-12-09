@@ -1063,7 +1063,7 @@ function normalizeFileName(value: string): string {
       path.posix.isAbsolute(result) || path.win32.isAbsolute(result) || /[\\/]/.test(result)) throw new UserAssetError("ASSET_INVALID_NAME", result || "empty");
   return result;
 }
-function normalizeMime(value?: string): string { return String(value || "").split(";", 1)[0].trim().toLowerCase(); }
+function normalizeMime(value?: string): string { return String(value || "").split(";", 1)[0]?.trim().toLowerCase() ?? ""; }
 function normalizeKey(value?: string | null): string | null {
   if (!value || !value.trim()) return null;
   if (value.length > 500 || /[\u0000-\u001f\u007f]/.test(value)) throw new UserAssetError("ASSET_INVALID_CONTENT", "invalid idempotency key");

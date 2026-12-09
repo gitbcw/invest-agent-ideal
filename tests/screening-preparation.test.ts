@@ -42,8 +42,9 @@ test("screening preparation batches stocks and separates ETFs", async () => {
   assert.deepEqual(result.stockCodes, ["600519", "000420"]);
   assert.deepEqual(result.etfCodes, ["159698"]);
   assert.deepEqual(calls.map((call) => call.name), ["get_hist_klines", "get_realtime_quote"]);
-  assert.deepEqual(calls[0].input.symbols, ["600519", "000420"]);
-  assert.deepEqual(calls[1].input.symbols, ["159698"]);
+  const [histKlinesCall, quoteCall] = calls; assert.ok(histKlinesCall); assert.ok(quoteCall);
+  assert.deepEqual(histKlinesCall.input.symbols, ["600519", "000420"]);
+  assert.deepEqual(quoteCall.input.symbols, ["159698"]);
   assert.match(result.prompt, /股票统一批量取数/);
   assert.match(result.prompt, /本轮已挂载能力/);
   assert.match(result.prompt, /本轮程序实际调用：market-data-tool\.get_hist_klines、market-data-tool\.get_realtime_quote/);

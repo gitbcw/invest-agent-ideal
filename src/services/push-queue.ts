@@ -354,7 +354,7 @@ async function markFailed(input: {
 }): Promise<"retry" | "dead" | "expired"> {
   const now = Date.now();
   const dead = input.errorClass === "permanent" || input.attempts >= input.maxAttempts;
-  const delay = RETRY_DELAYS_MS[Math.min(input.attempts - 1, RETRY_DELAYS_MS.length - 1)];
+  const delay = RETRY_DELAYS_MS[Math.min(input.attempts - 1, RETRY_DELAYS_MS.length - 1)] ?? 0;
   const nextRetryAt = new Date(now + delay).toISOString();
   const expired = input.expiresAt !== null && Date.parse(input.expiresAt) <= Date.parse(nextRetryAt);
   const status = expired ? "expired" : dead ? "dead" : "retry";

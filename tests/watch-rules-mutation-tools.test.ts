@@ -126,6 +126,7 @@ test("watch_rules.delete: batch draft → user confirmation → confirmationId-o
     assert.equal((await listWatchRules(userId, instanceId)).length, 1);
 
     const [consumed] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, draft.confirmationId));
+    assert.ok(consumed, "the executed confirmation must stay on record as consumed");
     assert.equal(consumed.status, "confirmed");
 
     // 已消费的确认不能重放。
@@ -215,6 +216,7 @@ test("watch_rules.update: disable via enabled:false and re-threshold via params,
       operation: "watch_rules.update", payload: { id: rule.id, enabled: false }, summary: "停用赣锋 55.2 规则",
     }, context) as { confirmationId: string };
     const [registered] = await db.select().from(pendingSandboxConfirmations).where(eq(pendingSandboxConfirmations.id, disableDraft.confirmationId));
+    assert.ok(registered);
     assert.equal(registered.resourceType, "watch_rule");
     assert.equal(registered.resourceId, String(rule.id));
     assert.deepEqual(JSON.parse(registered.requestBody ?? "{}"), { id: rule.id, enabled: false });

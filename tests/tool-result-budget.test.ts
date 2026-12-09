@@ -20,12 +20,15 @@ test("real SDK array prompt blocks oversized MCP result without mutating stored 
   assert.ok(Array.isArray(result.prompt));
   // 2026-10-18 契约：超限改写保持 typed 形态——Mastra 序列化器只认
   // {type:"text"|"json", value}，纯字符串 output 会导致 tool 消息 content 丢失。
-  const rewritten = result.prompt[0].content[0].output as { type: string; value: string };
+  const rewrittenMessage = result.prompt[0]; assert.ok(rewrittenMessage);
+  const rewrittenPart = rewrittenMessage.content[0]; assert.ok(rewrittenPart);
+  const rewritten = rewrittenPart.output as { type: string; value: string };
   assert.equal(rewritten.type, "text");
   const notice = JSON.parse(rewritten.value);
   assert.equal(notice.status, "requires_smaller_query");
   assert.equal(notice.rows_visible_to_model, 0);
-  assert.equal(value.content[0].text.length, 134846);
+  const originalPart = value.content[0]; assert.ok(originalPart);
+  assert.equal(originalPart.text.length, 134846);
   assert.equal(processor.processLLMRequest({ prompt: result.prompt }), undefined);
   assert.equal(
     createToolResultBudgetProcessor({ TOOL_RESULT_BUDGET_CHARS: "0" }).processLLMRequest({ prompt }),
@@ -51,7 +54,8 @@ test("applyToolResultBudget truncates oversized tool results and keeps toolCallI
   };
   const result = applyToolResultBudget(prompt, 20_000);
   assert.notEqual(result, prompt, "oversized prompt must be rewritten");
-  const part = (result.messages[1].content as Array<{ type: string; toolCallId?: string; output: unknown }>)[0];
+  const rewrittenMessage = result.messages[1]; assert.ok(rewrittenMessage);
+  const part = (rewrittenMessage.content as Array<{ type: string; toolCallId?: string; output: unknown }>)[0]; assert.ok(part);
   assert.equal(part.toolCallId, "t1");
   // 2026-10-18 契约：改写目标是 {type:"text", value}——纯字符串 output 会被
   // 序列化器丢弃 content（DeepSeek 400 / GLM 盲读，10-11 与 10-18 两次事故）。
@@ -79,7 +83,8 @@ test("applyToolResultBudget serializes json-value outputs for budgeting", () => 
   const rows = Array.from({ length: 5_000 }, (_, i) => ({ code: `60000${i}`, name: `股票${i}`, 涨跌幅: i % 10 }));
   const prompt = { messages: [toolMessage("t-json", { type: "json", value: { rows } })] };
   const result = applyToolResultBudget(prompt, 20_000);
-  const part = (result.messages[0].content as Array<{ output: { type: string; value: string } }>)[0];
+  const rewrittenMessage = result.messages[0]; assert.ok(rewrittenMessage);
+  const part = (rewrittenMessage.content as Array<{ output: { type: string; value: string } }>)[0]; assert.ok(part);
   assert.equal(part.output.type, "text");
   assert.ok(part.output.value.includes("截断"), "json output gets truncated as text");
 });
@@ -96,7 +101,9 @@ test("structured row results retain coverage metadata instead of only a misleadi
   const rows = Array.from({ length: 5000 }, (_, i) => ({ date: `2026-09-${String((i % 30) + 1).padStart(2, "0")}`, symbol: `S${i}`, volume: i }));
   const prompt = { messages: [toolMessage("rows", { type: "text", text: JSON.stringify({ columns: ["date", "symbol", "volume"], rows, meta: { source: "mcp" } }) })] };
   const result = applyToolResultBudget(prompt, 2000);
-  const output = (result.messages[0].content as Array<{ output: { value: string } }>)[0].output;
+  const rewrittenMessage = result.messages[0]; assert.ok(rewrittenMessage);
+  const part = (rewrittenMessage.content as Array<{ output: { value: string } }>)[0]; assert.ok(part);
+  const output = part.output;
   assert.match(output.value, /data_truncated_for_context/);
   assert.match(output.value, /returned_rows/);
   assert.match(output.value, /更小的 limit/);
@@ -114,8 +121,7 @@ test("processor returns rewritten prompt only when changed", () => {
   const huge = { messages: [toolMessage("t2", { type: "text", text: "y".repeat(500) })] };
   const outcome = processor.processLLMRequest?.({ prompt: huge } as never) as { prompt: typeof huge };
   assert.ok(outcome?.prompt, "oversized prompt is returned rewritten");
-  assert.equal(
-    (outcome.prompt.messages[0].content as Array<{ toolCallId: string }>)[0].toolCallId,
-    "t2",
-  );
+  const rewrittenMessage = outcome.prompt.messages[0]; assert.ok(rewrittenMessage);
+  const rewrittenPart = (rewrittenMessage.content as Array<{ toolCallId: string }>)[0]; assert.ok(rewrittenPart);
+  assert.equal(rewrittenPart.toolCallId, "t2");
 });

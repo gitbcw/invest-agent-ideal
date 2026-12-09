@@ -74,14 +74,15 @@ test("QQ sender uses the official token and C2C message APIs with a per-user rec
 
   assert.deepEqual(result, { ok: true, reason: "sent", sentChunks: 1 });
   assert.equal(requests.length, 2);
-  assert.equal(requests[0].url, "https://bots.qq.com/app/getAppAccessToken");
-  assert.deepEqual(JSON.parse(String(requests[0].init?.body)), {
+  const [tokenRequest, messageRequest] = requests; assert.ok(tokenRequest); assert.ok(messageRequest);
+  assert.equal(tokenRequest.url, "https://bots.qq.com/app/getAppAccessToken");
+  assert.deepEqual(JSON.parse(String(tokenRequest.init?.body)), {
     appId: "qq-env-app",
     clientSecret: "test-only-secret",
   });
-  assert.equal(requests[1].url, "https://api.sgroup.qq.com/v2/users/openid-a/messages");
-  assert.equal((requests[1].init?.headers as Record<string, string>).Authorization, "QQBot test-access-token");
-  assert.deepEqual(JSON.parse(String(requests[1].init?.body)), { content: "自动化任务已完成", msg_type: 0 });
+  assert.equal(messageRequest.url, "https://api.sgroup.qq.com/v2/users/openid-a/messages");
+  assert.equal((messageRequest.init?.headers as Record<string, string>).Authorization, "QQBot test-access-token");
+  assert.deepEqual(JSON.parse(String(messageRequest.init?.body)), { content: "自动化任务已完成", msg_type: 0 });
 });
 
 test("QQ sender reads bot credentials and the enabled recipient at runtime without environment secrets", async () => {
@@ -146,7 +147,8 @@ test("QQ chunk failure reports progress and retry sends only the remaining chunk
   const retry = await sendQqTextMessage({ userId: "user-chunk", message, sentChunks: first.sentChunks }, { env, fetchImpl });
   assert.deepEqual(retry, { ok: true, reason: "sent", sentChunks: 2 });
   assert.equal(messageBodies.length, 3);
-  assert.equal(messageBodies[2].content, "b");
+  const retried = messageBodies[2]; assert.ok(retried);
+  assert.equal(retried.content, "b");
 });
 
 test("missing QQ configuration is a permanent delivery failure and never calls the API", async () => {

@@ -43,8 +43,8 @@ export async function convertCsvBytesToXlsx(bytes: Uint8Array): Promise<Buffer> 
     }
     for (let columnIndex = 1; columnIndex <= columnCount; columnIndex += 1) {
       let width = 10;
-      for (let rowIndex = 0; rowIndex < Math.min(rows.length, 500); rowIndex += 1) {
-        width = Math.max(width, displayWidth(rows[rowIndex][columnIndex - 1] || "") + 2);
+      for (const row of rows.slice(0, 500)) {
+        width = Math.max(width, displayWidth(row[columnIndex - 1] || "") + 2);
       }
       sheet.getColumn(columnIndex).width = Math.min(40, width);
     }

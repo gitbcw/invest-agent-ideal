@@ -39,18 +39,18 @@ test("scheduled task claims receive a lease and only active claims can finish", 
   assert.equal(claimed, true);
   assert.equal(await claimScheduledTaskRun({ taskKey, taskType: "market-watch", scheduledFor: "2026-08-08:09:55" }), false);
 
-  const claimedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0];
+  const claimedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0]; assert.ok(claimedRow, "认领后应有运行记录");
   assert.equal(claimedRow.status, "claimed");
   assert.equal(claimedRow.attempts, 1);
   assert.ok(claimedRow.leaseExpiresAt);
   assert.ok(Date.parse(claimedRow.leaseExpiresAt as string) > Date.parse(claimedRow.claimedAt));
 
   assert.equal(await finishScheduledTaskRun(taskKey, { status: "success" }), true);
-  const finishedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0];
+  const finishedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0]; assert.ok(finishedRow);
   assert.equal(finishedRow.status, "success");
   assert.equal(finishedRow.leaseExpiresAt, null);
   assert.equal(await finishScheduledTaskRun(taskKey, { status: "error", errorMessage: "late worker" }), false);
-  const unchangedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0];
+  const unchangedRow = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, taskKey)))[0]; assert.ok(unchangedRow);
   assert.equal(unchangedRow.status, "success");
 });
 
@@ -99,6 +99,6 @@ test("reconciliation closes expired and legacy claims without touching live clai
   }
   assert.equal(byKey.get(liveLegacyKey)?.status, "claimed");
   assert.equal(await finishScheduledTaskRun(expiredKey, { status: "success" }), false);
-  const expiredAfterLateFinish = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, expiredKey)))[0];
+  const expiredAfterLateFinish = (await db.select().from(scheduledTaskRuns).where(eq(scheduledTaskRuns.taskKey, expiredKey)))[0]; assert.ok(expiredAfterLateFinish);
   assert.equal(expiredAfterLateFinish.status, "error");
 });

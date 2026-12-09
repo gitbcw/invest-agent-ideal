@@ -135,21 +135,23 @@ export function entryHitsNow(entry: ScheduleEntry | undefined, now = new Date())
   if (!time) return false;
   const parts = time.split(/\s+/);
   const clock = bjClock(now);
+  // time 已 trim 且非空，至少有一段；缺段时按空串解析，结果是不命中。
+  const [first = "", second = ""] = parts;
   if (parts.length === 1) {
-    const t = parseTimePart(parts[0]);
+    const t = parseTimePart(first);
     if (!t) return false;
     return t.hour === clock.hour && t.minute === clock.minute;
   }
   if (parts.length === 2) {
-    const head = parts[0].toLowerCase();
-    const t = parseTimePart(parts[1]);
+    const head = first.toLowerCase();
+    const t = parseTimePart(second);
     if (!t) return false;
     if (head.startsWith("day_")) {
-      const dom = parseDayOfMonth(parts[0]);
+      const dom = parseDayOfMonth(first);
       if (dom == null) return false;
       return dom === clock.dayOfMonth && t.hour === clock.hour && t.minute === clock.minute;
     }
-    const dow = parseDow(parts[0]);
+    const dow = parseDow(first);
     if (dow == null) return false;
     return dow === clock.day && t.hour === clock.hour && t.minute === clock.minute;
   }

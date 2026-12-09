@@ -19,7 +19,7 @@ test("connector modules only import from the same or lower layers and never the 
     const source = readFileSync(join(DIR, file), "utf8");
     const self = file.replace(/\.ts$/, "");
     for (const match of source.matchAll(/from\s+"\.\/([A-Za-z-]+)\.js"/g)) {
-      const target = match[1];
+      const target = match[1]; assert.ok(target, `${file} has an import whose target the layer rule cannot read`);
       assert.notEqual(target, self, `${file} imports itself`);
       assert.ok(rankOf(target) <= rankOf(self), `${file} imports ${target}.js, which sits in a higher layer`);
     }

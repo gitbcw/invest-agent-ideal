@@ -115,7 +115,11 @@ export function applyAutomationSheetChanges(workbook: ExcelJS.Workbook, changes:
     if (!Number.isInteger(row) || row < 1 || !Number.isInteger(column) || column < 1) continue;
     const cell = sheet.getCell(row, column);
     if (!cell.isMerged || cell.address === cell.master.address) continue;
-    const mergeRange = sheet.model.merges.find((range) => sheet.getCell(range.split(":", 1)[0]).address === cell.master.address);
+    // 区间锚点取不到时不参与匹配（split 至少返回一段，实际不会发生）。
+    const mergeRange = sheet.model.merges.find((range) => {
+      const anchor = range.split(":", 1)[0];
+      return anchor !== undefined && sheet.getCell(anchor).address === cell.master.address;
+    });
     if (mergeRange && !unmergedRanges.has(`${sheet.id}:${mergeRange}`)) {
       sheet.unMergeCells(mergeRange);
       unmergedRanges.add(`${sheet.id}:${mergeRange}`);
@@ -267,13 +271,15 @@ function decodeMergeRange(range: string): { startRow: number; endRow: number; st
   const match = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(range.trim().toUpperCase());
   if (!match) return null;
   const col = (letters: string) => letters.split("").reduce((acc, ch) => acc * 26 + (ch.charCodeAt(0) - 64), 0);
-  const startRow = Number(match[2]);
-  const startCol = col(match[1]);
+  const [, startColLetters, startRowText, endColLetters, endRowText] = match;
+  if (startColLetters === undefined || startRowText === undefined) return null;
+  const startRow = Number(startRowText);
+  const startCol = col(startColLetters);
   return {
     startRow,
-    endRow: match[4] ? Number(match[4]) : startRow,
+    endRow: endRowText ? Number(endRowText) : startRow,
     startCol,
-    endCol: match[3] ? col(match[3]) : startCol,
+    endCol: endColLetters ? col(endColLetters) : startCol,
   };
 }
 
@@ -421,7 +427,10 @@ function enumNameVariants(text: string): string[] {
   const trimmed = text.trim();
   const variants = [trimmed];
   const annotated = /^(.*?)\s*[（(]([^()（）]*)[)）]\s*$/.exec(trimmed);
-  if (annotated) variants.push(annotated[1], annotated[2]);
+  if (annotated) {
+    const [, raw, detail] = annotated;
+    if (raw !== undefined && detail !== undefined) variants.push(raw, detail);
+  }
   return variants.map(normalizeEnumName).filter(Boolean);
 }
 

@@ -32,7 +32,8 @@ test("every id in the registry exposure list resolves to a shared spec", async (
   const source = await readFile(new URL("../src/mastra/tools/registry.ts", import.meta.url), "utf8");
   const start = source.indexOf("MASTRA_EXPOSED_TOOL_IDS");
   const end = source.indexOf("]);", start);
-  const exposed = Array.from(source.slice(start, end).matchAll(/"([a-z0-9_.]+)"/g), (match) => match[1]);
+  const exposed = Array.from(source.slice(start, end).matchAll(/"([a-z0-9_.]+)"/g), (match) => match[1])
+    .filter((id): id is string => id !== undefined);
   assert.ok(exposed.length > 50, "exposure list extraction looks broken");
   const allIds = new Set(ALL_SERVICE_TOOL_SPECS.map((spec) => spec.id));
   for (const id of exposed) {

@@ -80,6 +80,7 @@ test("agent trace stores compact metadata and preserves the pre-conversation leg
     });
 
     const [row] = await db.select().from(agentTraces).where(eq(agentTraces.userId, "trace-user"));
+    assert.ok(row, "the traced turn is stored for its user");
     assert.equal(row.promptText, null);
     assert.equal(row.replyTextRaw, null);
     assert.equal(row.replyTextSanitized, "clean reply");
@@ -106,6 +107,7 @@ test("agent trace stores compact metadata and preserves the pre-conversation leg
       toolCalls: [{ title: "large tool output", output: "x".repeat(20_000) }],
     });
     const [largeRow] = await db.select().from(agentTraces).where(eq(agentTraces.conversationId, "large-json-conversation"));
+    assert.ok(largeRow, "the large tool output turn is stored");
     assert.equal(sqlite.prepare("SELECT json_valid(tool_calls) AS valid FROM agent_traces WHERE conversation_id = ?").get("large-json-conversation").valid, 1);
     assert.match(largeRow.toolCalls ?? "", /"truncated":true/);
     sqlite.close();

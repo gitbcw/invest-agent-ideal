@@ -133,8 +133,9 @@ function addTableSheet(workbook: ExcelJS.Workbook, name: string, columns: Array<
   header.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
   for (const row of rows) sheet.addRow(columns.map(([key]) => transform(row, key)));
   if (rows.length > 0) sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1 + rows.length, column: columns.length } };
-  for (let index = 1; index <= columns.length; index += 1) {
-    const widest = Math.max(columns[index - 1][1].length, ...rows.slice(0, 500).map((row) => String(transform(row, columns[index - 1][0]) ?? "").length));
+  for (const [offset, [key, label]] of columns.entries()) {
+    const index = offset + 1;
+    const widest = Math.max(label.length, ...rows.slice(0, 500).map((row) => String(transform(row, key) ?? "").length));
     sheet.getColumn(index).width = Math.min(42, Math.max(12, widest * 2 + 2));
   }
 }
