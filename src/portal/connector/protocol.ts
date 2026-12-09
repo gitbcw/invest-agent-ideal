@@ -102,12 +102,19 @@ export const TYPES = {
   SKILL_INSTALLATION_STATUS: "skill.installation_status",
   SKILL_UPGRADE: "skill.upgrade",
 } as const;
-export type PortalEnvelope = {
+/**
+ * 命令处理读取的负载形状：按字段名读取的非数组对象，字段值仍是未校验的 unknown，
+ * 由各处理处自行收窄。非对象负载（null、字符串、数组）按字段读取时等同字段缺失，
+ * 所以入站命令统一按这个形状读。
+ */
+export type PortalPayload = Record<string, unknown>;
+/** 协议信封；payload 线上可以是任意 JSON 值，命令处理处用 PortalEnvelope<PortalPayload>。 */
+export type PortalEnvelope<T = unknown> = {
   protocolVersion: string;
   requestId: string;
   type: string;
   sentAt: string;
-  payload?: any;
+  payload?: T;
 };
 export type PortalResponse = {
   protocolVersion: string;

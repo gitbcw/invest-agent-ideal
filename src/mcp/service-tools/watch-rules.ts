@@ -25,8 +25,10 @@ export async function dispatchWatchRules(name: string, input: Record<string, unk
     }
     case "watch_rules.create": {
       const confirmation = await prepareBoundConfirmation(input, context, "watch_rules.create");
+      // 已确认草案的业务字段即创建入参；字段值由 createWatchRule → validateWatchRule 逐项校验。
+      const draft = confirmation.payload as Record<string, unknown> & Parameters<typeof createWatchRule>[0];
       const rule = await createWatchRule({
-        ...(confirmation.payload as any),
+        ...draft,
         userId: context.userId,
         instanceId: context.instanceId,
         source: { kind: "mcp_tool", actor: "workspace_codex" },

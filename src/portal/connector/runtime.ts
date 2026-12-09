@@ -11,7 +11,7 @@ import { AttachmentRetentionError } from "../../services/file-retention.js";
 import { ConcurrentTaskLimiter, portalConcurrentTaskLimit } from "../concurrent-task-limiter.js";
 import { AutomationTaskError } from "../../services/automation-tasks.js";
 import { UserAssetError } from "../../services/user-assets.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { PROTOCOL_VERSION, TYPES, fail, withProtocolVersion, requiresCurrentProtocol, envelope } from "./protocol.js";
 import type { AnyWebSocket } from "./relay.js";
 import { send, progressForwarders, makeProgressForwarder, portalOrganizeSenders, portalOrganizePending, makeOrganizeSender } from "./relay.js";
@@ -30,10 +30,11 @@ import { handleAttentionCommand } from "./attention.js";
 import { handlePreferenceCommand } from "./preference.js";
 import { handleBacktestCommand } from "./backtest.js";
 
-const WebSocketCtor = (globalThis as any).WebSocket as
+// 类型库把全局 WebSocket 声明为必有，但旧 Node 上不存在：如实降为可能缺失，缺失时由 startPortalConnectorForScope 报错。
+const WebSocketCtor = globalThis.WebSocket as
   | (new (url: string) => AnyWebSocket)
   | undefined;
-export async function handleCommand(scope: ConnectorScope, message: PortalEnvelope) {
+export async function handleCommand(scope: ConnectorScope, message: PortalEnvelope<PortalPayload>) {
   const commandScope = localPayloadScope(scope, message.payload);
   const startedAt = Date.now();
   logger.info(`Portal connector command start assistant=${scope.assistantId} type=${message.type} request=${message.requestId}`);
@@ -267,11 +268,12 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
       }, 10_000);
     });
 
-    socket.addEventListener("message", (event: any) => {
+    socket.addEventListener("message", (event: MessageEvent) => {
       void (async () => {
         if (!socket) return;
         lastInboundAt = Date.now();
-        let message: PortalEnvelope | PortalResponse;
+        // JSON.parse 的结果未经校验：只声明命令分发实际读取的形状（payload 按字段读取），各字段在处理处收窄。
+        let message: PortalEnvelope<PortalPayload> | PortalResponse;
         try {
           message = JSON.parse(String(event.data));
         } catch (error) {
@@ -364,7 +366,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
       })();
     });
 
-    socket.addEventListener("close", (event: any) => {
+    socket.addEventListener("close", (event: CloseEvent) => {
       logger.warn(
         `Portal connector socket closed assistant=${scope.assistantId}: code=${event?.code ?? "unknown"} reason=${event?.reason || ""}`
       );
@@ -372,7 +374,7 @@ function startPortalConnectorForScope(scope: ConnectorScope) {
       scheduleReconnect();
     });
 
-    socket.addEventListener("error", (event: any) => {
+    socket.addEventListener("error", (event: ErrorEvent) => {
       logger.warn(`Portal connector socket error assistant=${scope.assistantId}: ${event?.message || "unknown error"}`);
       const current = socket;
       cleanupSocket();

@@ -3,13 +3,13 @@ import { fetchBacktestSections } from "../../services/backtest-report.js";
 import { createBacktestQsseClient } from "../../services/backtest-qsse-client.js";
 import { listBacktestRunViews } from "../../services/backtest-run-views.js";
 import { findRunByArtifactId, publicBacktestRun, BACKTEST_RESULT_STATUSES } from "../../services/backtest-runs.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { reviewArgs, workspaceString } from "./payload.js";
 
-export async function handleBacktestCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleBacktestCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.BACKTEST_REPORT_GET: {
       const s = automationScope(scope);

@@ -369,6 +369,10 @@ async function fetchEastmoneyFinanceNews(input: {
   return items.sort((left, right) => right.publishedAt.localeCompare(left.publishedAt));
 }
 
+interface SearxngResponse {
+  results?: unknown;
+}
+
 async function fetchSearxngResults(input: {
   query: string;
   limit: number;
@@ -386,8 +390,8 @@ async function fetchSearxngResults(input: {
   });
   const text = await readResponseText(response);
   if (!response.ok) throw new Error(`HTTP_${response.status}`);
-  let parsed: any;
-  try { parsed = JSON.parse(text); } catch { throw new Error("INVALID_RESPONSE"); }
+  let parsed: SearxngResponse;
+  try { parsed = JSON.parse(text) as SearxngResponse; } catch { throw new Error("INVALID_RESPONSE"); }
   const rows = Array.isArray(parsed?.results) ? parsed.results : [];
   const items: PublicWebSearchItem[] = [];
   for (const row of rows) {
@@ -717,7 +721,7 @@ function isRetryableEvidenceError(error: unknown): boolean {
   return /timeout|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|HTTP_429|HTTP_5\d\d/i.test(message);
 }
 
-function parseJsonp(text: string): any {
+function parseJsonp(text: string): { result?: { cmsArticleWebOld?: unknown } } {
   const trimmed = text.trim();
   if (!trimmed.startsWith("cb(") || !trimmed.endsWith(")")) throw new Error("INVALID_RESPONSE");
   try {

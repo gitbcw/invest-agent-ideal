@@ -26,12 +26,31 @@ type AnyWebSocket = {
   readyState: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
-  addEventListener(event: string, listener: (...args: any[]) => void): void;
+  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "close", listener: (event: CloseEvent) => void): void;
+  addEventListener(type: "open" | "error", listener: (event: Event) => void): void;
 };
 
 type WebSocketCtor = new (url: string) => AnyWebSocket;
 
-const globalWebSocketCtor = (globalThis as unknown as { WebSocket?: WebSocketCtor }).WebSocket;
+/** Gateway 入帧；d 随事件类型变化且可能为空，只声明各分支实际读取的键。 */
+type GatewayFrame = {
+  op?: number;
+  s?: number;
+  t?: string;
+  d?: {
+    heartbeat_interval?: number;
+    user?: { username?: unknown };
+    id?: string;
+    content?: string;
+    author?: { id?: string };
+    timestamp?: string;
+    attachments?: unknown[];
+  } | null;
+};
+
+// 类型上全局 WebSocket 恒有定义，旧 Node 运行时可能没有，所以保留 undefined 语义供启动时判空。
+const globalWebSocketCtor: WebSocketCtor | undefined = globalThis.WebSocket;
 
  interface QqGatewayDependencies {
   webSocketImpl?: WebSocketCtor;
@@ -138,9 +157,9 @@ function startQqGatewayConnection(
       // 等 Hello（op 10）到达后再 IDENTIFY；见 message 分支。
     });
 
-    ws.addEventListener("message", (event: any) => {
+    ws.addEventListener("message", (event) => {
       lastInboundAt = Date.now();
-      let frame: { op?: number; s?: number; t?: string; d?: any };
+      let frame: GatewayFrame;
       try {
         frame = JSON.parse(String(event.data));
       } catch {
@@ -187,7 +206,7 @@ function startQqGatewayConnection(
       // op 11（心跳 ack）/ RESUMED / 其他事件：保活即静默。
     });
 
-    ws.addEventListener("close", (event: any) => {
+    ws.addEventListener("close", (event) => {
       logger.warn(`QQ gateway 连接关闭 instance=${binding.instanceId}: code=${event?.code ?? "unknown"} reason=${String(event?.reason ?? "").slice(0, 120)}`);
       cleanupSocket();
       scheduleReconnect();

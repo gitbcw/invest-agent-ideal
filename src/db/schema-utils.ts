@@ -36,5 +36,5 @@ export function indexList(table: string) {
 }
 
 export function indexColumns(indexName: string) {
-  return sqlite.prepare(`PRAGMA index_info(${indexName})`).all().map((row: any) => row.name as string);
+  return (sqlite.prepare(`PRAGMA index_info(${indexName})`).all() as Array<{ name: string }>).map((row) => row.name);
 }

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ConversationScopeError, chatViaConversationLog, getConversation, listConversations } from "../services/conversation-log.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID, defaultInstanceIdForUser } from "../lib/user-context.js";
 import { logger } from "../lib/logger.js";
@@ -36,8 +36,8 @@ function scopeFrom(input: {
 }
 
 export function registerPortalRoutes(app: FastifyInstance) {
-  const safe = (handler: (request: any, reply: any) => Promise<any> | any) =>
-    async (request: any, reply: any) => {
+  const safe = (handler: (request: FastifyRequest, reply: FastifyReply) => unknown) =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         return await handler(request, reply);
       } catch (error) {
@@ -78,14 +78,23 @@ export function registerPortalRoutes(app: FastifyInstance) {
       limit?: string;
     };
   }>("/api/portal/conversations", safe(async (request) => {
-    const scope = scopeFrom(request.query);
+    const query = request.query as {
+      userId?: string;
+      assistantId?: string;
+      instanceId?: string;
+      projectId?: string;
+      channel?: "web" | "weixin-mobile";
+      cursor?: string;
+      limit?: string;
+    };
+    const scope = scopeFrom(query);
     return {
       ok: true,
       ...listConversations({
         ...scope,
-        channel: request.query.channel,
-        cursor: request.query.cursor,
-        limit: request.query.limit ? Number(request.query.limit) : undefined,
+        channel: query.channel,
+        cursor: query.cursor,
+        limit: query.limit ? Number(query.limit) : undefined,
       }),
     };
   }));
@@ -101,14 +110,23 @@ export function registerPortalRoutes(app: FastifyInstance) {
       limit?: string;
     };
   }>("/api/portal/conversations/:conversationId", safe(async (request) => {
-    const scope = scopeFrom(request.query);
+    const query = request.query as {
+      userId?: string;
+      assistantId?: string;
+      instanceId?: string;
+      projectId?: string;
+      cursor?: string;
+      limit?: string;
+    };
+    const params = request.params as { conversationId: string };
+    const scope = scopeFrom(query);
     return {
       ok: true,
       ...getConversation({
         ...scope,
-        conversationId: request.params.conversationId,
-        cursor: request.query.cursor,
-        limit: request.query.limit ? Number(request.query.limit) : undefined,
+        conversationId: params.conversationId,
+        cursor: query.cursor,
+        limit: query.limit ? Number(query.limit) : undefined,
       }),
     };
   }));
@@ -127,20 +145,32 @@ export function registerPortalRoutes(app: FastifyInstance) {
       clientSentAt?: string;
     };
   }>("/api/portal/conversations/:conversationId/messages", safe(async (request, reply) => {
-    const text = request.body?.text?.trim();
-    const attachments = Array.isArray(request.body?.attachments) ? request.body.attachments : [];
+    const body = request.body as {
+      userId?: string;
+      assistantId?: string;
+      instanceId?: string;
+      projectId?: string;
+      userMessageId?: string;
+      text?: string;
+      attachments?: IncomingPortalAttachment[];
+      idempotencyKey?: string;
+      clientSentAt?: string;
+    } | undefined;
+    const params = request.params as { conversationId: string };
+    const text = body?.text?.trim();
+    const attachments = Array.isArray(body?.attachments) ? body.attachments : [];
     if (!text && attachments.length === 0) {
       return reply.status(400).send({ ok: false, error: "text or attachments is required", code: "INVALID_REQUEST" });
     }
-    const scope = scopeFrom(request.body || {});
+    const scope = scopeFrom(body || {});
     const result = await chatViaConversationLog({
       ...scope,
-      conversationId: request.params.conversationId,
-      userMessageId: request.body?.userMessageId,
+      conversationId: params.conversationId,
+      userMessageId: body?.userMessageId,
       text,
       attachments,
-      idempotencyKey: request.body?.idempotencyKey,
-      clientSentAt: request.body?.clientSentAt,
+      idempotencyKey: body?.idempotencyKey,
+      clientSentAt: body?.clientSentAt,
     });
     return { ok: true, ...result };
   }));

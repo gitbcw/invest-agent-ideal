@@ -5,7 +5,7 @@ import { isPricedModel, pricingSummary } from "./model-pricing.js";
 
 export type AgentUsageGroupBy = "day" | "instance" | "user" | "model";
 
- interface AgentUsageSummaryRow {
+export interface AgentUsageSummaryRow {
   bucket: string;
   calls: number;
   inputTokens: number;

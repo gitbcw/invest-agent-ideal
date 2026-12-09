@@ -11,7 +11,7 @@ export interface UserPreferenceStore {
   writeOnboardingState?(value: OnboardingStateYaml): Promise<void>;
   readWatch?(): Promise<WatchYaml | null>;
   writeWatch?(value: WatchYaml): Promise<void>;
-  appendChangeLogOnce?: (...args: any[]) => Promise<any>;
+  appendChangeLogOnce?(record: unknown, operationKey: string): Promise<boolean>;
 }
 
 export class MastraUserPreferenceStore implements UserPreferenceStore {

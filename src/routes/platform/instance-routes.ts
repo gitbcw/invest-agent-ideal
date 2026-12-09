@@ -164,15 +164,16 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Body: { userId?: string; displayName?: string; instanceName?: string } }>("/api/platform/instances", safe(async (request, reply) => {
-    const userId = request.body?.userId?.trim();
+    const body = request.body as { userId?: string; displayName?: string; instanceName?: string } | undefined;
+    const userId = body?.userId?.trim();
     if (!userId) {
       return reply.status(400).send({ ok: false, error: "userId 必填" });
     }
     try {
       const project = await createInvestAgentInstance({
         userId,
-        displayName: request.body?.displayName,
-        instanceName: request.body?.instanceName,
+        displayName: body?.displayName,
+        instanceName: body?.instanceName,
         backend: config.agent.backend,
       });
       const portalCredential = await provisionPortalAccount(project);
@@ -191,7 +192,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/portal/credential", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") {
       return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     }
@@ -204,7 +206,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.delete<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project) return reply.status(404).send({ ok: false, error: "实例不存在" });
     if (project.instanceId === "invest-agent-primary") {
       return reply.status(400).send({ ok: false, error: "主实例不能删除" });
@@ -219,12 +222,14 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string }; Body: { confirm?: string } }>("/api/platform/instances/:instanceId/reset-test", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const body = request.body as { confirm?: string } | undefined;
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project) return reply.status(404).send({ ok: false, error: "实例不存在" });
     if (project.instanceId !== DEFAULT_INSTANCE_ID) {
       return reply.status(400).send({ ok: false, error: "目前仅默认测试实例支持重置" });
     }
-    if (request.body?.confirm !== "RESET_DEFAULT_TEST_INSTANCE") {
+    if (body?.confirm !== "RESET_DEFAULT_TEST_INSTANCE") {
       return reply.status(400).send({ ok: false, error: "缺少重置确认" });
     }
     const reset = await resetDefaultTestInstance(project);
@@ -238,7 +243,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.get<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/weixin/status", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档", status: "removed" });
     return {
       ...projectWeixinManager(project).getState(),
@@ -247,13 +253,15 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/weixin/connect/start", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     return projectWeixinManager(project).startLogin();
   }));
 
   app.post<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/weixin/listener/start", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     const manager = projectWeixinManager(project);
     await manager.ensureListenerStarted();
@@ -261,7 +269,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/weixin/connect/stop", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project) return reply.status(404).send({ ok: false, error: "实例不存在" });
     const manager = projectWeixinManager(project);
     manager.stop();
@@ -269,10 +278,12 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string }; Body: { message?: string } }>("/api/platform/instances/:instanceId/weixin/push/test", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const body = request.body as { message?: string } | undefined;
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     const manager = projectWeixinManager(project);
-    const text = request.body?.message?.trim() || `测试提醒：${project.name} ${new Date().toLocaleString("zh-CN")}`;
+    const text = body?.message?.trim() || `测试提醒：${project.name} ${new Date().toLocaleString("zh-CN")}`;
     const result = await manager.pushTextDetailed(text, { userId: project.ownerUserId, instanceId: project.instanceId });
     await recordWeixinDeliveryAttempt({
       userId: project.ownerUserId,
@@ -293,7 +304,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/workspace/ensure", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     await mastraWorkspaceRegistry.bootstrap({
       userId: project.ownerUserId,
@@ -310,7 +322,8 @@ export function registerInstanceRoutes(app: FastifyInstance) {
   }));
 
   app.get<{ Params: { instanceId: string } }>("/api/platform/instances/:instanceId/investment-state", safe(async (request, reply) => {
-    const project = await getProjectRuntimeContext(request.params.instanceId).catch(() => null);
+    const params = request.params as { instanceId: string };
+    const project = await getProjectRuntimeContext(params.instanceId).catch(() => null);
     if (!project || project.status === "archived") return reply.status(404).send({ ok: false, error: "实例不存在或已归档" });
     const userId = project.ownerUserId;
     const instanceId = project.instanceId;

@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+// 仅类型引用：sharp 在运行时仍是可选依赖，经下方 createRequire 加载。
+import type { Sharp } from "sharp";
 
 const nodeRequire = createRequire(__filename);
 const ONE_MIB = 1024 * 1024;
@@ -7,7 +9,7 @@ const TEN_MIB = 10 * ONE_MIB;
 /** Normalize only images above 1MiB. The optional sharp dependency is used when available. */
 export async function normalizeImageBytes(format: "png" | "jpeg" | "webp", bytes: Buffer): Promise<{ bytes: Buffer; mimeType: string }> {
   if (bytes.length <= ONE_MIB) return { bytes, mimeType: format === "jpeg" ? "image/jpeg" : `image/${format}` };
-  let sharp: ((input: Buffer) => any) | undefined;
+  let sharp: ((input: Buffer) => Sharp) | undefined;
   try { sharp = nodeRequire("sharp"); } catch { /* Runtime without image codec: preserve bytes and enforce the hard limit. */ }
   if (!sharp) {
     if (bytes.length > TEN_MIB) throw new Error("image normalization unavailable for oversized image");

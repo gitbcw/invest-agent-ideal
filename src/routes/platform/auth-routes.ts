@@ -10,6 +10,7 @@ import { safe } from "./http.js";
 export function registerAuthRoutes(app: FastifyInstance) {
 
   app.post<{ Body: { username?: string; password?: string } }>("/api/platform/auth/login", safe(async (request, reply) => {
+    const body = request.body as { username?: string; password?: string } | undefined;
     const rate = consumeRequestRateLimit({
       key: "platform-login:" + String(request.ip || "unknown"),
       max: 10,
@@ -18,8 +19,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
     if (!rate.allowed) {
       return reply.header("retry-after", String(rate.retryAfterSeconds)).status(429).send({ ok: false, error: "login rate limit exceeded" });
     }
-    const username = String(request.body?.username || "").trim();
-    const password = String(request.body?.password || "");
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
     if (!username || !password || username.length > 128 || password.length > 256) {
       return reply.status(400).send({ ok: false, error: "username and password are required" });
     }
@@ -57,12 +58,13 @@ export function registerAuthRoutes(app: FastifyInstance) {
   }));
 
   app.post<{ Body: { currentPassword?: string; newPassword?: string } }>("/api/platform/auth/password", safe(async (request, reply) => {
+    const body = request.body as { currentPassword?: string; newPassword?: string } | undefined;
     const context = await getPlatformAuthContext(request);
     if (!context || context.authType !== "account") {
       return reply.status(401).send({ ok: false, error: "platform account session required" });
     }
-    const currentPassword = String(request.body?.currentPassword || "");
-    const newPassword = String(request.body?.newPassword || "");
+    const currentPassword = String(body?.currentPassword || "");
+    const newPassword = String(body?.newPassword || "");
     if (newPassword.length < 8 || newPassword.length > 256) {
       return reply.status(400).send({ ok: false, error: "new password must be 8-256 characters" });
     }

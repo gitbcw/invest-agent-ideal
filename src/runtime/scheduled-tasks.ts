@@ -34,6 +34,8 @@ const SCHEDULED_AGENT_TIMEOUT_MS =
 
 type ScheduledReviewKind = "daily" | "weekly" | "monthly";
 type MarketWatchPushMode = "exception_only" | "scheduled_intraday_brief";
+/** reviews.save 落在 data.context 的发布标记；调度侧只读 conversationId 与 scheduled 两项。 */
+type PublishedReviewData = { context?: { publication?: { conversationId?: string | null; scheduled?: boolean } } };
 
 export async function runScheduledMarketWatchTask(
   scope: ScheduledScope,
@@ -113,7 +115,7 @@ async function runScheduledDailyReview(userContext: UserContext, runId?: string)
   const published = await dailyPlanBackend.get(userContext.userId, userContext.instanceId!, reviewDate);
   const publishedAt = published?.generatedAt ? Date.parse(published.generatedAt) : Number.NaN;
   const publication = published?.data && typeof published.data === "object"
-    ? (published.data as any).context?.publication
+    ? (published.data as PublishedReviewData).context?.publication
     : null;
   if (
     !published
@@ -144,7 +146,7 @@ async function runScheduledPeriodicReview(userContext: UserContext, kind: "weekl
   const published = await periodicReviewBackend.get(userContext.userId, userContext.instanceId!, kind, reportKey);
   const publishedAt = published?.generatedAt ? Date.parse(published.generatedAt) : Number.NaN;
   const publication = published?.data && typeof published.data === "object"
-    ? (published.data as any).context?.publication
+    ? (published.data as PublishedReviewData).context?.publication
     : null;
   if (
     !published

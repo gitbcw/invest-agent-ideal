@@ -70,7 +70,7 @@ export function registerPartnerRoutes(app: FastifyInstance) {
   }));
 
   app.get("/api/platform/partner/customers", safe(async (request) => {
-    const query = request.query || {};
+    const query = (request.query || {}) as { limit?: string; cursor?: string; status?: string; onboarding?: string; health?: string };
     const limit = Math.max(1, Math.min(Number(query.limit || 50), 50));
     const offset = decodePartnerCursor(query.cursor);
     const projects = await listProjectRuntimeContexts();
@@ -115,8 +115,9 @@ export function registerPartnerRoutes(app: FastifyInstance) {
   }));
 
   app.get("/api/platform/partner/customers/:customerKey/operations", safe(async (request, reply) => {
+    const params = request.params as { customerKey: string };
     const projects = await listProjectRuntimeContexts();
-    const project = projects.find((candidate) => partnerCustomerKeyCandidates(candidate.instanceId).includes(request.params.customerKey));
+    const project = projects.find((candidate) => partnerCustomerKeyCandidates(candidate.instanceId).includes(params.customerKey));
     const item = project ? await partnerCustomerSnapshot(project) : null;
     if (!item) return reply.status(404).send({ ok: false, error: "customer not found" });
     return {

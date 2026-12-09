@@ -13,14 +13,16 @@ import { sqlite } from "../db/index.js";
 import { beijingDateKey } from "./market-calendar.js";
 import type { PlanBackend, PlanRow, PortfolioBackend, PortfolioRow, TradeActionRow, WatchlistBackend, WatchlistRow } from "./data-backend.js";
 import { upsertReviewMemoryRecord } from "./review-memory-store.js";
+import type { PortfolioYaml } from "./workspace-store.js";
 
 type Scope = { userId: string; instanceId: string };
-type Projection = {
-  cash?: unknown;
-  holdings?: unknown;
-  watchlist?: unknown;
-  stockPlans?: unknown;
-};
+/** 投影里的原始行：导入数据未按字段校验，同一字段还可能有 snake/camel 两种拼写。 */
+type RawRow = Record<string, unknown>;
+/**
+ * portfolio_json 的完整形状：导入的 PortfolioYaml 字段原样保留，另有服务自有的 stockPlans
+ * 键（区别于 YAML 的 stock_plans）。
+ */
+type Projection = PortfolioYaml & { stockPlans?: RawRow[] };
 
 export function getMastraPortfolioRevision(userId: string, instanceId: string): string | null {
   const row = sqlite.prepare("SELECT source_revision AS sourceRevision FROM mastra_portfolio_states WHERE user_id = ? AND project_id = ? AND instance_id = ? LIMIT 1").get(userId, projectId(), instanceId) as { sourceRevision?: string | null } | undefined;
@@ -82,12 +84,13 @@ function readProjection(scope: Scope): Projection {
   }
 }
 
-function records(value: unknown, label: string): Record<string, any>[] {
+/** 行在声明类型之外带索引签名：导入行未按字段校验，读写路径还会用到 buyDate 这类别名键。 */
+function records<T extends object>(value: T[] | null | undefined, label: string): Array<T & RawRow> {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
     throw new MastraProjectionError("MASTRA_PROJECTION_INVALID", `Mastra ${label} projection is not a list of objects`);
   }
-  return value as Record<string, any>[];
+  return value as Array<T & RawRow>;
 }
 
 function text(value: unknown): string | undefined {
@@ -148,7 +151,7 @@ function appendTradeAction(action: TradeActionRow): void {
   });
 }
 
-function holdingRow(row: Record<string, any>): PortfolioRow {
+function holdingRow(row: RawRow): PortfolioRow {
   const code = text(row.code);
   const name = text(row.name);
   if (!code || !name) throw new MastraProjectionError("MASTRA_PROJECTION_INVALID", "Mastra holding is missing code or name");
@@ -164,7 +167,7 @@ function holdingRow(row: Record<string, any>): PortfolioRow {
   };
 }
 
-function watchlistRow(row: Record<string, any>): WatchlistRow {
+function watchlistRow(row: RawRow): WatchlistRow {
   const code = text(row.code);
   const name = text(row.name);
   if (!code || !name) throw new MastraProjectionError("MASTRA_PROJECTION_INVALID", "Mastra watchlist item is missing code or name");
@@ -177,7 +180,7 @@ function watchlistRow(row: Record<string, any>): WatchlistRow {
   };
 }
 
-function planRow(row: Record<string, any>): PlanRow {
+function planRow(row: RawRow): PlanRow {
   const code = text(row.code);
   const name = text(row.name);
   if (!code || !name) throw new MastraProjectionError("MASTRA_PROJECTION_INVALID", "Mastra stock plan is missing code or name");
@@ -190,7 +193,8 @@ function planRow(row: Record<string, any>): PlanRow {
     stopLoss: number(row.stop_loss ?? row.stopLoss) ?? null,
     notes: text(row.notes) || null,
     watchConditions: row.watch_conditions ?? row.watchConditions,
-    linkedAlertRuleIds: row.linked_alert_rule_ids ?? row.linkedAlertRuleIds,
+    // 关联规则 id 沿用存储值原样透传（写入侧即 string[]），不做运行时校验。
+    linkedAlertRuleIds: (row.linked_alert_rule_ids ?? row.linkedAlertRuleIds) as string[] | undefined,
     planType: text(row.plan_type) || text(row.planType),
     strategyKey: text(row.strategy_key) || text(row.strategyKey) || null,
     updatedAt: text(row.updated_at) || text(row.updatedAt),

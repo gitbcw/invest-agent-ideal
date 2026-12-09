@@ -166,13 +166,15 @@ export async function summarizeInstance(project: AiProjectRuntimeContext) {
 }
 
 type PartnerOnboardingStatus = "not_started" | "drafting" | "committing" | "completed" | "exception" | "unknown";
+/** 来源质量告警 jsonl 的一行里，partnerSourceQualitySummary 判定「今天」时读取的时间字段；文件内容未经校验，都可能缺失。 */
+type SourceQualityAlertTimeFields = { createdAt?: string; timestamp?: string; date?: string };
 export async function partnerSourceQualitySummary() {
   const todayKey = shanghaiDateKey();
-  const alerts = readSourceQualityAlerts(10_000);
-  const todayAlerts = alerts.filter((item: any) => {
+  const alerts = readSourceQualityAlerts(10_000) as SourceQualityAlertTimeFields[];
+  const todayAlerts = alerts.filter((item) => {
     const value = item?.createdAt || item?.timestamp || item?.date;
     return value && String(value).slice(0, 10) === todayKey;
-  }) as any[];
+  });
   const status = todayAlerts.length > 0 ? "degraded" : "unknown";
   return {
     countToday: todayAlerts.length,
@@ -256,11 +258,15 @@ export async function cachedPartnerCustomerSnapshot(project: AiProjectRuntimeCon
   partnerSnapshotCache.set(project.instanceId, { snapshot, expiresAt: Date.now() + PARTNER_SNAPSHOT_TTL_MS });
   return snapshot;
 }
+/** mastra_runtime_preferences.preferences_json 解析后，客户快照读取的那部分字段；完整载荷由 MastraUserPreferenceStore 写入。 */
+type MastraPreferenceProjection = {
+  notification?: { preference?: { mode?: string }; mode?: string };
+};
 export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) {
   const todayStart = shanghaiDayStartIso(shanghaiDateKey());
   const sevenDaysAgo = shanghaiDayStartIso(shanghaiDateOffset(-7));
   const thirtyDaysAgo = shanghaiDayStartIso(shanghaiDateOffset(-30));
-  let mastraPreferences: Record<string, any> | null = null;
+  let mastraPreferences: MastraPreferenceProjection | null = null;
   let mastraOnboardingStatus: string | undefined;
   const files = (() => {
         const scope = [project.ownerUserId, project.projectId, project.instanceId];
@@ -271,7 +277,7 @@ export async function partnerCustomerSnapshot(project: AiProjectRuntimeContext) 
           try {
             const parsed = JSON.parse(preferenceProjection.preferencesJson);
             if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              mastraPreferences = parsed as Record<string, any>;
+              mastraPreferences = parsed as MastraPreferenceProjection;
               const onboarding = parsed.onboardingState;
               if (onboarding && typeof onboarding === "object") mastraOnboardingStatus = typeof onboarding.status === "string" ? onboarding.status : undefined;
             }

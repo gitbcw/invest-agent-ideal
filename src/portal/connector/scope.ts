@@ -1,6 +1,8 @@
 import { config } from "../../lib/config.js";
 import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../../lib/user-context.js";
 import { type AiProjectRuntimeContext } from "../../platform/project-registry.js";
+import type { ConversationChannel } from "../../services/conversation-log.js";
+import type { PortalPayload } from "./protocol.js";
 
 export function env(name: string, fallback?: string) {
   const value = process.env[name]?.trim();
@@ -42,13 +44,14 @@ export type ConnectorScope = {
   connectorId: string;
   displayName: string;
 };
-export function localPayloadScope(scope: ConnectorScope, payload: any) {
+export function localPayloadScope(scope: ConnectorScope, payload: PortalPayload | undefined) {
   return {
     userId: scope.userId,
     assistantId: scope.assistantId,
     instanceId: scope.instanceId,
     projectId: scope.projectId,
-    channel: payload?.channel,
+    // channel 由浏览器自报、这里不校验，按服务层入参类型透传。
+    channel: payload?.channel as ConversationChannel | undefined,
   };
 }
 export function automationScope(scope: ConnectorScope) {

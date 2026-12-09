@@ -1086,6 +1086,7 @@ export async function diffPortalMethodVersions(
   status: "installed" | "disabled";
   availableUpgrade: PortalUpgradeOption | null;
   isPrivateSkill: boolean;
+  taskBindingCount: number;
 }
 
 interface SkillVersionRaw {

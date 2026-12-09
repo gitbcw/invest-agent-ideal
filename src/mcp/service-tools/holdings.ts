@@ -119,7 +119,7 @@ async function setPlan(input: Record<string, unknown> | undefined, context: Serv
     targetPrice: numberOrExisting(payload.targetPrice, existing?.targetPrice),
     stopLoss: numberOrExisting(payload.stopLoss, existing?.stopLoss),
     notes: payload.notes !== undefined ? stringInput(payload.notes) ?? null : existing?.notes ?? null,
-    watchConditions: Array.isArray(payload.watchConditions) ? payload.watchConditions as any : existing?.watchConditions,
+    watchConditions: Array.isArray(payload.watchConditions) ? payload.watchConditions : existing?.watchConditions,
     linkedAlertRuleIds: Array.isArray(payload.linkedAlertRuleIds) ? payload.linkedAlertRuleIds.map(String) : existing?.linkedAlertRuleIds,
     planType: stringInput(payload.planType) || existing?.planType || "manual",
     strategyKey: payload.strategyKey !== undefined ? stringInput(payload.strategyKey) : existing?.strategyKey ?? null,
@@ -145,7 +145,7 @@ async function setPlan(input: Record<string, unknown> | undefined, context: Serv
 
 async function applyPortfolioChanges(input: Record<string, unknown> | undefined, context: ServiceToolContext) {
   const confirmation = await prepareBoundConfirmation(input, context, "portfolio.apply_changes");
-  const existing = readMastraPortfolioProjection(context.userId, context.instanceId) as PortfolioYaml;
+  const existing = readMastraPortfolioProjection(context.userId, context.instanceId);
   const confirmationId = stringInput(input?.confirmationId)!;
   if (existing?.last_confirmation_id === confirmationId) {
     await confirmation.consume();
@@ -162,7 +162,7 @@ async function applyPortfolioChanges(input: Record<string, unknown> | undefined,
   };
   // E8: mastra projection is the only portfolio write path; the workspace
   // change-log append retired with the backend (audit entry below is the record).
-  replaceMastraPortfolioProjection(context.userId, context.instanceId, saved as Record<string, unknown>, plan.expectedLastConfirmedAt);
+  replaceMastraPortfolioProjection(context.userId, context.instanceId, saved, plan.expectedLastConfirmedAt);
   await confirmation.consume();
   await audit(context, {
     operation: "portfolio.apply_changes",
@@ -232,7 +232,7 @@ export async function dispatchHoldings(name: string, input: Record<string, unkno
   switch (name) {
     case "portfolio.read": {
       const rows = await portfolioBackend.listActive(context.userId, context.instanceId);
-      const portfolio = readMastraPortfolioProjection(context.userId, context.instanceId) as PortfolioYaml;
+      const portfolio = readMastraPortfolioProjection(context.userId, context.instanceId);
       const revision = getMastraPortfolioRevision(context.userId, context.instanceId);
       await audit(context, {
         operation: "portfolio.read",

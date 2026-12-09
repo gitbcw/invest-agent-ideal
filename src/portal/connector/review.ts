@@ -3,13 +3,13 @@ import { readCurrentUserAsset, readUserAssetVersion } from "../../services/user-
 import { getReportAssetMappingForRead } from "../../services/report-asset-mappings.js";
 import { getReviewResult, getReviewSeries, listReviewMethods, listReviewPeriods, reviewMethodContract, ReviewMethodError } from "../../services/review-methods.js";
 import { adoptReviewPreset, listReviewPresets } from "../../services/review-presets.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { workspaceString } from "./payload.js";
 
-export async function handleReviewCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleReviewCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.REPORT_ASSET_GET:
       return finish(ok(message.type, message.requestId, await readWorkspaceReportAsset({

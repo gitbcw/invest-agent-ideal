@@ -26,6 +26,13 @@ import { hasPlatformSession, isLoopbackAddress } from "./lib/platform-session.js
 import { hasPersistentPlatformSession } from "./lib/platform-auth.js";
 import { consumeRequestRateLimit } from "./lib/request-rate-limit.js";
 
+declare module "fastify" {
+  interface FastifyInstance {
+    /** 已注册的路由清单，由 onRoute 钩子逐条登记；路由唯一性等冒烟脚本读它。 */
+    routeInventory: Array<{ method: string; url: string }>;
+  }
+}
+
 const agent = createRuntimeAgent();
 
 let pushQueueInterval: ReturnType<typeof setInterval> | null = null;
@@ -97,11 +104,11 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
   app.addHook("onClose", async () => {
     stopPushQueueWorker();
   });
-  (app as any).routeInventory = [];
+  app.routeInventory = [];
   app.addHook("onRoute", (route) => {
     const methods = Array.isArray(route.method) ? route.method : [route.method];
     for (const method of methods) {
-      (app as any).routeInventory.push({ method: String(method).toUpperCase(), url: route.url });
+      app.routeInventory.push({ method: String(method).toUpperCase(), url: route.url });
     }
   });
   app.addHook("onRequest", async (request, reply) => {

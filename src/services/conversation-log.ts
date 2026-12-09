@@ -64,6 +64,23 @@ export interface ConversationSummary {
   metadata?: Record<string, unknown>;
 }
 
+/** conversation_messages 的行（SELECT 列别名后的形状）：trace_id / request_id 可空，metadata 是未解析的 JSON 文本。 */
+type ConversationMessageRow = {
+  messageId: string;
+  conversationId: string;
+  userId: string;
+  assistantId: string;
+  instanceId: string;
+  channel: ConversationChannel;
+  role: ConversationRole;
+  content: string;
+  status: ConversationStatus;
+  traceId?: string | null;
+  requestId?: string | null;
+  metadata: string;
+  createdAt: string;
+};
+
 export interface ConversationChatResult {
   conversationId: string;
   userMessage: ConversationMessageRecord;
@@ -346,7 +363,7 @@ function refreshSession(input: {
   );
 }
 
-function rowToMessage(row: any): ConversationMessageRecord {
+function rowToMessage(row: ConversationMessageRow): ConversationMessageRecord {
   const metadata = parseMetadata(row.metadata);
   if (metadata) delete metadata[CONVERSATION_WORKING_STATE_METADATA_KEY];
   return {
@@ -478,7 +495,7 @@ export function getConversationMessage(messageId: string): ConversationMessageRe
       created_at AS createdAt
     FROM conversation_messages
     WHERE message_id = ?
-  `).get(messageId);
+  `).get(messageId) as ConversationMessageRow | undefined;
   return row ? rowToMessage(row) : null;
 }
 
@@ -501,7 +518,7 @@ export function getConversationMessageByIdempotencyKey(input: { idempotencyKey: 
     FROM conversation_messages
     WHERE idempotency_key = ? AND conversation_id = ? AND user_id = ? AND instance_id = ?
     LIMIT 1
-  `).get(input.idempotencyKey, input.conversationId, input.scope.userId, input.scope.instanceId);
+  `).get(input.idempotencyKey, input.conversationId, input.scope.userId, input.scope.instanceId) as ConversationMessageRow | undefined;
   return row ? rowToMessage(row) : null;
 }
 
@@ -528,7 +545,7 @@ export function getAssistantMessageByRequestId(input: {
     WHERE conversation_id = ? AND request_id = ? AND role = 'assistant'
     ORDER BY created_at ASC, rowid ASC
     LIMIT 1
-  `).get(input.conversationId, input.requestId);
+  `).get(input.conversationId, input.requestId) as ConversationMessageRow | undefined;
   return row ? rowToMessage(row) : null;
 }
 
@@ -635,7 +652,7 @@ export function getConversation(input: {
       AND status != 'superseded'
     ORDER BY created_at ASC, rowid ASC
     LIMIT ? OFFSET ?
-  `).all(input.conversationId, scope.userId, scope.instanceId, limit + 1, offset) as any[];
+  `).all(input.conversationId, scope.userId, scope.instanceId, limit + 1, offset) as ConversationMessageRow[];
   const messages = enrichArtifactWorkspacePaths({
     messages: rows.slice(0, limit).map(rowToMessage),
     conversationId: input.conversationId,

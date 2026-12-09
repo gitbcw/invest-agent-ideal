@@ -13,7 +13,7 @@ import { registerMcpRoutes } from "./platform/mcp-routes.js";
 
 export function registerPlatformRoutes(app: FastifyInstance) {
 
-  app.addHook("preHandler", async (request: any, reply: any) => {
+  app.addHook("preHandler", async (request, reply) => {
     // split 至少返回一段；取不到路径时按空路径处理，后续任何 /api/platform/ 前缀判断都不成立。
     const pathname = String(request.url || "").split("?")[0] ?? "";
     if (!pathname.startsWith("/api/platform/")) return;

@@ -292,7 +292,7 @@ export async function loadAuditTimeline(input: { userId?: string; instanceId?: s
     ...(scope === "push" ? traceRows : []),
     ...taskRows,
   ]
-    .sort((a, b) => String((b as any).createdAt).localeCompare(String((a as any).createdAt)))
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, limit);
 
   if (scope === "push") {
@@ -437,11 +437,38 @@ export async function loadRuleAlertAudit(input: { userId?: string; instanceId?: 
   };
 }
 
-function aggregatePushRuns(input: { traceRows: any[]; pushRows: any[]; taskRows: any[]; limit: number }) {
+type PushJobRow = typeof pushJobs.$inferSelect;
+type ScheduledTaskRunRow = typeof scheduledTaskRuns.$inferSelect;
+
+/**
+ * 推送时间线聚合读到的行：只列聚合函数真正读取的列，类型取自 loadAuditTimeline 对应查询，
+ * 改名列按查询里的别名写；查询多选的列靠结构类型兼容。
+ */
+type PushRunTraceRow = Pick<typeof agentTraces.$inferSelect,
+  "id" | "runId" | "userId" | "instanceId" | "channel" | "mode" | "status" | "conversationId" | "messageId" | "userText"
+  | "promptText" | "replyTextRaw" | "replyTextSanitized" | "errorMessage" | "elapsedMs" | "inputTokens" | "outputTokens"
+  | "thoughtTokens" | "cachedReadTokens" | "cachedWriteTokens" | "totalTokens" | "contextWindowUsed" | "contextWindowSize"
+  | "costAmount" | "costCurrency" | "usageSource" | "reviewContextSummary" | "sandboxTokenId" | "createdAt">;
+type PushRunPushJobRow = Pick<PushJobRow, "id" | "userId" | "instanceId" | "channel" | "status" | "createdAt"> & {
+  mode: PushJobRow["source"];
+  userText: PushJobRow["message"];
+  errorMessage: PushJobRow["lastError"];
+  // push 查询没有选出 origin_run_id，聚合里读到的恒为 undefined。
+  originRunId?: undefined;
+};
+type PushRunTaskRow = Pick<ScheduledTaskRunRow, "userId" | "instanceId" | "status" | "errorMessage" | "finishedAt" | "pushJobId" | "createdAt"> & {
+  id: ScheduledTaskRunRow["taskKey"];
+  mode: ScheduledTaskRunRow["taskType"];
+  userText: ScheduledTaskRunRow["taskKey"];
+  // task 查询把 task_key 选成了 id，聚合里按 taskKey 读到的恒为 undefined。
+  taskKey?: undefined;
+};
+
+function aggregatePushRuns(input: { traceRows: PushRunTraceRow[]; pushRows: PushRunPushJobRow[]; taskRows: PushRunTaskRow[]; limit: number }) {
   const traces = [...input.traceRows];
   const pushes = [...input.pushRows];
   const pushById = new Map(pushes.map((item) => [item.id, item]));
-  const tracesByRunId = new Map<string, any>();
+  const tracesByRunId = new Map<string, PushRunTraceRow>();
   for (const trace of traces) {
     if (trace.runId && !tracesByRunId.has(String(trace.runId))) tracesByRunId.set(String(trace.runId), trace);
   }
@@ -453,7 +480,7 @@ function aggregatePushRuns(input: { traceRows: any[]; pushRows: any[]; taskRows:
     // is a display-only fallback for legacy rows and is flagged as such so it
     // is never mistaken for governance evidence.
     let traceLink: "run_id" | "time_proximity" | "none" = "none";
-    let trace = task.taskKey ? tracesByRunId.get(String(task.taskKey)) : undefined;
+    let trace: PushRunTraceRow | null | undefined = task.taskKey ? tracesByRunId.get(String(task.taskKey)) : undefined;
     if (trace) {
       traceLink = "run_id";
     } else {
@@ -469,8 +496,9 @@ function aggregatePushRuns(input: { traceRows: any[]; pushRows: any[]; taskRows:
   for (const trace of traces) {
     if (usedTraceIds.has(String(trace.id))) continue;
     // Explicit first: a push whose originRunId equals this trace's runId.
-    const push = (trace.runId && pushes.find((item) => String(item.originRunId || "") === String(trace.runId) && !usedPushIds.has(String(item.id))))
-      ?? nearestPush(trace.createdAt, pushes, usedPushIds);
+    // runId 为空串时 && 会把空串本身当作结果、跳过 ?? 兜底；聚合只认「命中的行或 null」。
+    const push = ((trace.runId && pushes.find((item) => String(item.originRunId || "") === String(trace.runId) && !usedPushIds.has(String(item.id))))
+      ?? nearestPush(trace.createdAt, pushes, usedPushIds)) as PushRunPushJobRow | null;
     if (push) usedPushIds.add(String(push.id));
     runs.push(buildPushRun({ trace, push, traceLink: trace ? "none" : "none" }));
   }
@@ -485,7 +513,7 @@ function aggregatePushRuns(input: { traceRows: any[]; pushRows: any[]; taskRows:
     .slice(0, input.limit);
 }
 
-function buildPushRun(input: { task?: any; trace?: any; push?: any; traceLink?: "run_id" | "time_proximity" | "none" }) {
+function buildPushRun(input: { task?: PushRunTaskRow; trace?: PushRunTraceRow | null; push?: PushRunPushJobRow | null; traceLink?: "run_id" | "time_proximity" | "none" }) {
   const { task, trace, push } = input;
   const status = push?.status || task?.status || trace?.status || "unknown";
   return {
@@ -533,18 +561,18 @@ function buildPushRun(input: { task?: any; trace?: any; push?: any; traceLink?: 
 // Legacy display-only correlation: used solely for rows written before WP3
 // added explicit runId linkage. Never treat a time-proximity match as
 // governance evidence (WP3 ④).
-function nearestTrace(anchor: string | null | undefined, traces: any[], used: Set<string>) {
+function nearestTrace(anchor: string | null | undefined, traces: PushRunTraceRow[], used: Set<string>) {
   return nearestByTime(anchor, traces.filter((item) => !used.has(String(item.id))), 5 * 60 * 1000);
 }
 
-function nearestPush(anchor: string | null | undefined, pushes: any[], used: Set<string>) {
+function nearestPush(anchor: string | null | undefined, pushes: PushRunPushJobRow[], used: Set<string>) {
   return nearestByTime(anchor, pushes.filter((item) => !used.has(String(item.id))), 5 * 1000);
 }
 
-function nearestByTime(anchor: string | null | undefined, items: any[], maxDeltaMs: number) {
+function nearestByTime<Row extends { id: string | number; createdAt: string }>(anchor: string | null | undefined, items: Row[], maxDeltaMs: number) {
   const time = Date.parse(String(anchor || ""));
   if (!Number.isFinite(time)) return null;
-  let best: any = null;
+  let best: Row | null = null;
   let bestDelta = Number.POSITIVE_INFINITY;
   for (const item of items) {
     const itemTime = Date.parse(String(item.createdAt || ""));

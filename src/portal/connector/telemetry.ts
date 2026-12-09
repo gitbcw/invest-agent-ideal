@@ -3,7 +3,7 @@ import { CREATED_AT_BEIJING_DAY_SQL } from "../../lib/beijing-day.js";
 import { usageRange } from "../usage-range.js";
 import { modelRoutingSnapshot, resolveAutoModel } from "../../services/model-health.js";
 import { pricingSummary } from "../../services/model-pricing.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
@@ -19,7 +19,7 @@ function usageLimit(message: { payload?: unknown }): number {
   const limit = Number(payload.limit);
   return Number.isFinite(limit) && limit >= 1 && limit <= 200 ? Math.floor(limit) : 50;
 }
-export async function handleTelemetryCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleTelemetryCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.TRACE_GET: {
       const traceId = String(message.payload?.traceId || "").trim();

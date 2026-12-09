@@ -32,8 +32,10 @@ export function registerMcpRoutes(app: FastifyInstance) {
   app.post<{ Params: { serverId: string }; Body: { reason?: string } }>(
     "/api/platform/mcp/servers/:serverId/disable",
     safe(async (request, reply) => {
-      const { serverId } = request.params;
-      const ok = applyMcpServerOverride(serverId, false, request.body?.reason);
+      const params = request.params as { serverId: string };
+      const body = request.body as { reason?: string } | undefined;
+      const { serverId } = params;
+      const ok = applyMcpServerOverride(serverId, false, body?.reason);
       if (!ok) return reply.status(404).send({ ok: false, error: `未注册的 MCP server: ${serverId} (需先配置 env 并激活)` });
       return { ok: true, serverId, enabled: false };
     }),
@@ -42,7 +44,8 @@ export function registerMcpRoutes(app: FastifyInstance) {
   app.post<{ Params: { serverId: string } }>(
     "/api/platform/mcp/servers/:serverId/enable",
     safe(async (request, reply) => {
-      const { serverId } = request.params;
+      const params = request.params as { serverId: string };
+      const { serverId } = params;
       const ok = applyMcpServerOverride(serverId, true);
       if (!ok) return reply.status(404).send({ ok: false, error: `未注册的 MCP server: ${serverId} (需先配置 env 并激活)` });
       return { ok: true, serverId, enabled: true };
@@ -52,7 +55,8 @@ export function registerMcpRoutes(app: FastifyInstance) {
   app.delete<{ Params: { serverId: string } }>(
     "/api/platform/mcp/servers/:serverId/override",
     safe(async (request) => {
-      const { serverId } = request.params;
+      const params = request.params as { serverId: string };
+      const { serverId } = params;
       const removed = clearMcpServerOverride(serverId);
       return { ok: true, serverId, removed };
     }),

@@ -6,13 +6,15 @@ import { archiveUserAsset, deleteUserAsset, createUserAsset, convertUserAssetCsv
 import { assertUploadRequestSize, getStorageUsage } from "../../services/user-storage-quota.js";
 import { backfillFormalReportAssetMappings, listReportAssetMappings } from "../../services/report-asset-mappings.js";
 import { listPortalWorkspaceUsageForAsset } from "../../services/agent-space/portal-actions.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { isStrictBase64, sanitizeAssetVersion, sanitizeAssetDescriptor, workspaceString, agentSpaceCall } from "./payload.js";
 
-export async function handleAssetsCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+type ListUserAssetsInput = Parameters<typeof listUserAssets>[0];
+
+export async function handleAssetsCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.ASSET_LIST: {
       const rawStatus = message.payload?.status;
@@ -23,8 +25,9 @@ export async function handleAssetsCommand(scope: ConnectorScope,  _commandScope:
         ...automationScope(scope),
         status: rawStatus === "archived" ? "archived" : rawStatus === "all" ? "all" : "active",
         search: typeof message.payload?.search === "string" ? message.payload.search : undefined,
-        format: typeof message.payload?.format === "string" ? message.payload.format as any : undefined,
-        source: typeof message.payload?.source === "string" ? message.payload.source as any : undefined,
+        // format/source 由浏览器自报、这里不校验，按服务层入参类型透传（非法值由 listUserAssets 报错）。
+        format: typeof message.payload?.format === "string" ? message.payload.format as ListUserAssetsInput["format"] : undefined,
+        source: typeof message.payload?.source === "string" ? message.payload.source as ListUserAssetsInput["source"] : undefined,
         folderId: typeof message.payload?.folderId === "string" ? message.payload.folderId : message.payload?.folderId === null ? null : undefined,
         limit: message.payload?.limit === undefined ? undefined : Number(message.payload.limit),
       });

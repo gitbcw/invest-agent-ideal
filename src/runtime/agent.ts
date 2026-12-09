@@ -65,11 +65,11 @@ export async function isInitializationUnfinished(userContext: UserContext): Prom
     const state = await store.readOnboardingState();
     if (state?.completed_at) return false;
     if (await hasAnyTypedScheduledTask(userContext)) return false;
-    const portfolio = readMastraPortfolioProjection(userContext.userId, instanceId) as
-      | { holdings?: unknown[]; watchlist?: unknown[] }
-      | null;
-    const hasHoldings = Array.isArray(portfolio?.holdings) && portfolio!.holdings!.length > 0;
-    const hasWatchlist = Array.isArray(portfolio?.watchlist) && portfolio!.watchlist!.length > 0;
+    const portfolio = readMastraPortfolioProjection(userContext.userId, instanceId);
+    const holdings = portfolio.holdings;
+    const watchlist = portfolio.watchlist;
+    const hasHoldings = Array.isArray(holdings) && holdings.length > 0;
+    const hasWatchlist = Array.isArray(watchlist) && watchlist.length > 0;
     // 2026-10-08 两层模型：新策略域（framework/strategy 任一已采用）即视为
     // 已有策略；老策略库（历史用户）仍作为兼容判定。
     const strategies = readMastraTradingStrategies({ userId: userContext.userId, projectId, instanceId });

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, beforeEach, test } from "node:test";
+import type { QqGatewayManager } from "../src/channels/qq-gateway.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-qq-gateway-"));
 process.env.NODE_ENV = "test";
@@ -44,7 +45,7 @@ class FakeWebSocket {
     FakeWebSocket.instances.push(this);
   }
 
-  addEventListener(event: string, listener: (ev: any) => void): void {
+  addEventListener(event: string, listener: (ev: unknown) => void): void {
     const list = this.#listeners.get(event) ?? [];
     list.push(listener);
     this.#listeners.set(event, list);
@@ -76,6 +77,13 @@ class FakeWebSocket {
     this.#emit("message", { data: JSON.stringify(frame) });
   }
 }
+
+/**
+ * 替身只实现网关用到的四个成员（见 qq-gateway.ts 的 AnyWebSocket），按构造器的真实类型传入。
+ * 类型引用在运行时被擦除，不会抢在环境变量之前加载模块。
+ */
+type GatewayDeps = NonNullable<ConstructorParameters<typeof QqGatewayManager>[0]>;
+const fakeWebSocketCtor = FakeWebSocket as unknown as NonNullable<GatewayDeps["webSocketImpl"]>;
 
 function fakeFetch(): typeof fetch {
   return (async (input: RequestInfo | URL) => {
@@ -111,7 +119,7 @@ test("refresh 为已绑定实例建连，IDENTIFY 订阅 C2C intents 并路由�
   writeBindingFile();
   const received: Array<{ binding: { instanceId: string }; event: { id: string; content: string } }> = [];
   const manager = new QqGatewayManager({
-    webSocketImpl: FakeWebSocket as unknown as new (url: string) => any,
+    webSocketImpl: fakeWebSocketCtor,
     fetchImpl: fakeFetch(),
     onMessage: async (input) => {
       received.push({ binding: input.binding, event: input.event });
@@ -159,7 +167,7 @@ test("绑定删除后 refresh 下线连接，stop 收尾全部连接", async () 
   const { QqGatewayManager } = await import("../src/channels/qq-gateway.js");
   writeBindingFile();
   const manager = new QqGatewayManager({
-    webSocketImpl: FakeWebSocket as unknown as new (url: string) => any,
+    webSocketImpl: fakeWebSocketCtor,
     fetchImpl: fakeFetch(),
     onMessage: async () => {},
   });
@@ -178,3 +186,4 @@ test("绑定删除后 refresh 下线连接，stop 收尾全部连接", async () 
     manager.stop();
   }
 });
+

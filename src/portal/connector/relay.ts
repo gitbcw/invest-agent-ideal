@@ -6,7 +6,8 @@ export type AnyWebSocket = {
   readyState: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
-  addEventListener(event: string, listener: (...args: any[]) => void): void;
+  // 事件对象的类型由各监听点按事件名自行声明；never 只放开入参，不在回调参数上扩散宽类型。
+  addEventListener(event: string, listener: (...args: never[]) => void): void;
 };
 export function send(socket: AnyWebSocket, message: PortalEnvelope | PortalResponse) {
   if (socket.readyState !== 1) return false;

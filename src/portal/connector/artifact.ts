@@ -1,13 +1,13 @@
 import { sqlite } from "../../db/index.js";
 import { ConversationArtifactError, logArtifactEvent, readConversationArtifactPayload } from "../../services/conversation-artifacts.js";
 import { findRunByArtifactId } from "../../services/backtest-runs.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope } from "./scope.js";
 import { isArtifactEventName } from "./payload.js";
 
-export async function handleArtifactCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleArtifactCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.ARTIFACT_GET: {
       const artifactId = String(message.payload?.artifactId || "");

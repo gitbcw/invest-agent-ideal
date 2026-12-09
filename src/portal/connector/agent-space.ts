@@ -2,13 +2,13 @@ import { AgentSpaceError } from "../../services/agent-space/core.js";
 import { listProjectSkillPreviews } from "../../services/agent-space/project-skills.js";
 import { createStrategy, editStrategy, listStrategies, setPrimaryStrategy } from "../../services/agent-space/strategy-actions.js";
 import { comparePortalSkillVersions, diffPortalMethodVersions, getPortalMethodCard, getPortalMethodDetail, getPortalSkillDetail, listPortalAgents, listPortalInstalledSkills, listPortalSkillCatalog, listPortalMethodAssets, listPortalPrivateSkills, portalAdoptMethodVersion, portalApproveSkillVersion, portalCreateSkill, portalEditSkill, portalInstallSkill, portalReadoptMethodVersion, portalRemoveInstalledSkill, portalSetInstalledSkillEnabled, portalRetireMethod, resolvePortalAgent, resolveSkillInstallTarget, assertPortalManageableSkill } from "../../services/agent-space/portal-actions.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { workspaceString, workspaceText, workspaceConstraints, workspaceActionKey, portalActor, agentSpaceCall } from "./payload.js";
 
-export async function handleAgentSpaceCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleAgentSpaceCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.METHOD_LIST: {
       const s = automationScope(scope);
@@ -206,11 +206,13 @@ export async function handleAgentSpaceCommand(scope: ConnectorScope,  _commandSc
       if (typeof message.payload?.enabled !== "boolean") {
         return finish(fail(message.type, message.requestId, "INVALID_REQUEST", "enabled must be boolean"));
       }
+      // 属性收窄进不了下面的闭包，先落到局部常量。
+      const enabled = message.payload.enabled;
       const agentId = workspaceString(message.payload, "agentId", { max: 100 });
       const ctx = { scope: s, actor: portalActor(scope), idempotencyKey: workspaceActionKey(message, message.payload) };
       return finish(await agentSpaceCall(message, () => {
         const agent = resolvePortalAgent(s, agentId);
-        return { agent, result: portalSetInstalledSkillEnabled(ctx, agent.agentId, skillId, message.payload.enabled) };
+        return { agent, result: portalSetInstalledSkillEnabled(ctx, agent.agentId, skillId, enabled) };
       }));
     }
     default:

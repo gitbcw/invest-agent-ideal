@@ -1,25 +1,26 @@
 import { cancelConversationChat, chatViaConversationLog, getConversation, listConversations, setConversationMessageFeedback } from "../../services/conversation-log.js";
 import { ConversationContextRefError, resolveConversationContextRefs } from "../../services/conversation-context-refs.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import { progressForwarders } from "./relay.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope } from "./scope.js";
 
-export async function handleConversationCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleConversationCommand(scope: ConnectorScope,  commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+  // 未校验字段原样透传给服务层（由服务层归一或校验），类型按服务层入参声明。
   switch (message.type) {
     case TYPES.CONVERSATION_LIST:
       return finish(ok(message.type, message.requestId, listConversations({
         ...commandScope,
-        cursor: message.payload?.cursor,
-        limit: message.payload?.limit,
+        cursor: message.payload?.cursor as string | undefined,
+        limit: message.payload?.limit as number | undefined,
       })));
     case TYPES.CONVERSATION_GET:
       return finish(ok(message.type, message.requestId, getConversation({
         ...commandScope,
         conversationId: String(message.payload?.conversationId || ""),
-        cursor: message.payload?.cursor,
-        limit: message.payload?.limit,
+        cursor: message.payload?.cursor as string | undefined,
+        limit: message.payload?.limit as number | undefined,
       })));
     case TYPES.CONVERSATION_CHAT: {
       if (!String(message.payload?.text || "").trim() && (!Array.isArray(message.payload?.attachments) || message.payload.attachments.length === 0)) {
@@ -37,12 +38,12 @@ export async function handleConversationCommand(scope: ConnectorScope,  commandS
         return finish(ok(message.type, message.requestId, await chatViaConversationLog({
           ...commandScope,
           conversationId: String(message.payload?.conversationId || ""),
-          userMessageId: message.payload?.userMessageId,
+          userMessageId: message.payload?.userMessageId as string | undefined,
           text: String(message.payload?.text || ""),
           attachments: Array.isArray(message.payload?.attachments) ? message.payload.attachments : undefined,
           contextRefs,
-          idempotencyKey: message.payload?.idempotencyKey,
-          clientSentAt: message.payload?.clientSentAt,
+          idempotencyKey: message.payload?.idempotencyKey as string | undefined,
+          clientSentAt: message.payload?.clientSentAt as string | undefined,
           model: typeof message.payload?.model === "string" && message.payload.model.trim() ? message.payload.model.trim() : undefined,
           ...(forwardProgress ? { onProgress: forwardProgress } : {}),
         })));
@@ -66,7 +67,7 @@ export async function handleConversationCommand(scope: ConnectorScope,  commandS
         ...commandScope,
         conversationId,
         regenerateAssistantMessageId: regenerateMessageId,
-        idempotencyKey: message.payload?.idempotencyKey,
+        idempotencyKey: message.payload?.idempotencyKey as string | undefined,
         model: typeof message.payload?.model === "string" && message.payload.model.trim() ? message.payload.model.trim() : undefined,
         onProgress: progressForward,
       })));

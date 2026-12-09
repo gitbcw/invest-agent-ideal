@@ -37,7 +37,7 @@ export async function planPortfolioChanges(
   input: Record<string, unknown>,
   context: ServiceToolContext
 ): Promise<PlannedPortfolioChanges> {
-  const current = readMastraPortfolioProjection(context.userId, context.instanceId) as PortfolioYaml;
+  const current = readMastraPortfolioProjection(context.userId, context.instanceId);
   const currentRevision = getMastraPortfolioRevision(context.userId, context.instanceId);
   // expectedLastConfirmedAt 缺省时服务端在规划时点绑定当前版本，乐观并发语义不变；
   // 显式传入时登记即须与当前版本一致。

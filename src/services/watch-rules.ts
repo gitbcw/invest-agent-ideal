@@ -985,7 +985,7 @@ function deserializeWatchRule(row: typeof alertRules.$inferSelect): WatchRuleRec
   };
 }
 
-function parseJson(value: string): Record<string, any> {
+function parseJson(value: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(value);
     return parsed && typeof parsed === "object" ? parsed : {};

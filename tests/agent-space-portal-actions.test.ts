@@ -205,9 +205,7 @@ test("private skill: create draft → approve (enable) → install → list inst
     versionPolicy: "pinned", pinnedVersionId: created.version.version_id, actor: "portal:pa-user-a" });
   const boundCard = space.listPortalInstalledSkills(scopeA).items[0];
   assert.ok(boundCard);
-  // PortalInstalledSkillCard 类型未声明 taskBindingCount，listPortalInstalledSkills 运行时会填：按运行时形状收窄。
-  const taskBindingCount = "taskBindingCount" in boundCard ? boundCard.taskBindingCount : undefined;
-  assert.equal(taskBindingCount, 1);
+  assert.equal(boundCard.taskBindingCount, 1);
   assert.throws(() => space.portalRemoveInstalledSkill({ scope: scopeA, actor: "portal:pa-user-a", idempotencyKey: "pa:blocked-remove" }, agent.agent_id, skillId), /ADOPTION_CONSTRAINT/);
   assert.equal(space.listPortalInstalledSkills(scopeA).items.length, 1, "被任务引用时不得误称已卸载");
   sqlite.prepare("DELETE FROM agent_space_task_dependencies WHERE task_id='pa-skill-task'").run();

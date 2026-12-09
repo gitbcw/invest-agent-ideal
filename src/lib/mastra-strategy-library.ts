@@ -22,7 +22,7 @@ function resolveProjectId(scope: MastraStrategyLibraryScope): string {
   return scope.projectId || process.env.MASTRA_PROJECT_ID?.trim() || DEFAULT_PROJECT_ID;
 }
 
-function readProfileObject(scope: MastraStrategyLibraryScope, projectId: string): Record<string, any> | null {
+function readProfileObject(scope: MastraStrategyLibraryScope, projectId: string): Record<string, unknown> | null {
   const row = sqlite.prepare("SELECT profile_json AS value FROM mastra_project_profiles WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1")
     .get(scope.userId, projectId, scope.instanceId) as { value?: string } | undefined;
   if (!row) return null;
@@ -35,7 +35,7 @@ function readProfileObject(scope: MastraStrategyLibraryScope, projectId: string)
   }
 }
 
-function strategiesOf(profile: Record<string, any>): TradingStrategy[] {
+function strategiesOf(profile: Record<string, unknown>): TradingStrategy[] {
   const raw = profile.tradingStrategies;
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw) || raw.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
@@ -44,7 +44,7 @@ function strategiesOf(profile: Record<string, any>): TradingStrategy[] {
   return raw as TradingStrategy[];
 }
 
-function persistProfile(scope: MastraStrategyLibraryScope, projectId: string, profile: Record<string, any>): void {
+function persistProfile(scope: MastraStrategyLibraryScope, projectId: string, profile: Record<string, unknown>): void {
   const now = new Date().toISOString();
   const exists = sqlite.prepare("SELECT 1 AS one FROM mastra_project_profiles WHERE user_id=? AND project_id=? AND instance_id=? LIMIT 1")
     .get(scope.userId, projectId, scope.instanceId);

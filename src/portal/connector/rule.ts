@@ -1,13 +1,13 @@
 import { getRulePatrolStatus, listRulePatrolRuns, runRulePatrolNow } from "../../services/rule-patrol.js";
 import { createWatchRule, deleteWatchRule, dryRunWatchRuleById, getWatchRuleById, listWatchRules, updateWatchRule, validateWatchRule, type WatchRuleType } from "../../services/watch-rules.js";
 import { recordSandboxAudit } from "../../lib/sandbox-audit.js";
-import type { PortalEnvelope, PortalResponse } from "./protocol.js";
+import type { PortalEnvelope, PortalPayload, PortalResponse } from "./protocol.js";
 import { TYPES, ok, fail } from "./protocol.js";
 import type { ConnectorScope } from "./scope.js";
 import { localPayloadScope, automationScope } from "./scope.js";
 import { PATROL_RULE_PARAM_FIELDS, normalizePatrolRuleType, buildPatrolRuleParams } from "./payload.js";
 
-export async function handleRuleCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
+export async function handleRuleCommand(scope: ConnectorScope,  _commandScope: ReturnType<typeof localPayloadScope>,  message: PortalEnvelope<PortalPayload>,  finish: (response: PortalResponse) => PortalResponse): Promise<PortalResponse> {
   switch (message.type) {
     case TYPES.RULE_PATROL_STATUS: {
       const patrolScope = automationScope(scope);
@@ -29,7 +29,8 @@ export async function handleRuleCommand(scope: ConnectorScope,  _commandScope: R
         return finish(fail(message.type, message.requestId, "RULE_PATROL_RULE_INVALID", "不支持的 ruleType（仅支持规则目录中的 active 类型）"));
       }
       const params = buildPatrolRuleParams(ruleType, message.payload);
-      const input = {
+      // 显式标注服务层入参类型：收窄出的 priority 字面量放进对象字面量会被拓宽成 string。
+      const input: Parameters<typeof createWatchRule>[0] = {
         userId: patrolScope.userId,
         instanceId: patrolScope.instanceId,
         stockCode: String(message.payload?.stockCode || "").trim(),

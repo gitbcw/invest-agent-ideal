@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import type { FastifyRequest } from "fastify";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
@@ -47,6 +48,26 @@ export interface PlatformAuthContext {
   authType: "account" | "service_token" | "legacy_local";
 }
 
+declare module "fastify" {
+  interface FastifyRequest {
+    /** 鉴权钩子挂上的平台身份；没经过鉴权的请求上没有这个属性。 */
+    platformAuth?: PlatformAuthContext;
+  }
+}
+
+/** 生成账号上下文所需的账号与角色信息；会话查询结果和登录时取到的行都是这个形状。 */
+interface AccountRow {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  mustChangePassword: boolean;
+  roleId: string | null;
+  roleName: string | null;
+  permissionsJson: string | null;
+}
+
+type RoleRow = Pick<AccountRow, "roleId" | "roleName" | "permissionsJson">;
+
 function cookieValue(cookieHeader: string | undefined, name: string) {
   if (!cookieHeader) return undefined;
   return cookieHeader
@@ -56,13 +77,13 @@ function cookieValue(cookieHeader: string | undefined, name: string) {
     ?.slice(name.length + 1);
 }
 
-function userAgent(request: any) {
-  const value = request?.headers?.["user-agent"];
+function userAgent(request: FastifyRequest) {
+  const value = request.headers["user-agent"];
   return Array.isArray(value) ? value[0] : value || null;
 }
 
-function requestIp(request: any) {
-  return typeof request?.ip === "string" ? request.ip : null;
+function requestIp(request: FastifyRequest) {
+  return request.ip;
 }
 
 function parseRole(value: string | null | undefined): PlatformRole {
@@ -79,7 +100,7 @@ function rolePermissions(role: PlatformRole, raw: string | null | undefined) {
   }
 }
 
-function accountContext(row: any, authType: "account" | "service_token" | "legacy_local", sessionId?: string): PlatformAuthContext {
+function accountContext(row: AccountRow, authType: "account" | "service_token" | "legacy_local", sessionId?: string): PlatformAuthContext {
   const role = parseRole(row.roleId || row.roleName);
   return {
     userId: row.userId,
@@ -151,14 +172,14 @@ async function findSessionContext(sessionId: string) {
   return accountContext(row, "account", sessionId);
 }
 
-export async function getPlatformAuthContext(request: any): Promise<PlatformAuthContext | null> {
-  if (hasServiceApiAuthorization(request?.headers || {})) return serviceContext();
-  const cookie = cookieValue(request?.headers?.cookie, PLATFORM_AUTH_COOKIE);
+export async function getPlatformAuthContext(request: FastifyRequest): Promise<PlatformAuthContext | null> {
+  if (hasServiceApiAuthorization(request.headers)) return serviceContext();
+  const cookie = cookieValue(request.headers.cookie, PLATFORM_AUTH_COOKIE);
   if (cookie) {
     const context = await findSessionContext(cookie);
     if (context) return context;
   }
-  if (hasPlatformSession(request?.headers?.cookie)) return legacyLocalContext();
+  if (hasPlatformSession(request.headers.cookie)) return legacyLocalContext();
   return null;
 }
 
@@ -199,7 +220,7 @@ async function recordLoginEvent(input: {
   platformUserId?: string;
   result: string;
   reason?: string;
-  request: any;
+  request: FastifyRequest;
 }) {
   await db.insert(platformLoginEvents).values({
     username: input.username,
@@ -212,7 +233,7 @@ async function recordLoginEvent(input: {
   });
 }
 
-async function createSession(user: typeof platformUsers.$inferSelect, request: any, roleRow: any) {
+async function createSession(user: typeof platformUsers.$inferSelect, request: FastifyRequest, roleRow: RoleRow) {
   const now = new Date();
   const id = randomBytes(32).toString("base64url");
   await db.insert(platformSessions).values({
@@ -238,7 +259,7 @@ async function createSession(user: typeof platformUsers.$inferSelect, request: a
   };
 }
 
-export async function authenticatePlatformUser(input: { username: string; password: string; request: any }) {
+export async function authenticatePlatformUser(input: { username: string; password: string; request: FastifyRequest }) {
   const username = input.username.trim();
   const userRows = await db
     .select()
@@ -305,8 +326,8 @@ export async function authenticatePlatformUser(input: { username: string; passwo
   return { ok: true as const, ...session, mustChangePassword: user.mustChangePassword };
 }
 
-export async function revokePlatformSession(request: any) {
-  const cookie = cookieValue(request?.headers?.cookie, PLATFORM_AUTH_COOKIE);
+export async function revokePlatformSession(request: FastifyRequest) {
+  const cookie = cookieValue(request.headers.cookie, PLATFORM_AUTH_COOKIE);
   if (!cookie) return false;
   const result = await db
     .update(platformSessions)
@@ -316,7 +337,7 @@ export async function revokePlatformSession(request: any) {
 }
 
 export async function recordPlatformAudit(input: {
-  request: any;
+  request: FastifyRequest;
   context: PlatformAuthContext | null;
   action: string;
   route: string;
@@ -333,7 +354,7 @@ export async function recordPlatformAudit(input: {
     route: input.route,
     permission: input.permission,
     targetCustomerKey: input.targetCustomerKey,
-    requestId: input.request?.id,
+    requestId: input.request.id,
     ipAddress: requestIp(input.request),
     userAgent: userAgent(input.request),
     status: input.status,
