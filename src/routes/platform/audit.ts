@@ -217,6 +217,7 @@ export async function loadAuditTimeline(input: { userId?: string; instanceId?: s
       channel: pushJobs.channel,
       mode: pushJobs.source,
       status: pushJobs.status,
+      originRunId: pushJobs.originRunId,
       conversationId: sql<string | null>`NULL`.as("conversationId"),
       messageId: sql<string | null>`NULL`.as("messageId"),
       userText: pushJobs.message,
@@ -453,15 +454,12 @@ type PushRunPushJobRow = Pick<PushJobRow, "id" | "userId" | "instanceId" | "chan
   mode: PushJobRow["source"];
   userText: PushJobRow["message"];
   errorMessage: PushJobRow["lastError"];
-  // push 查询没有选出 origin_run_id，聚合里读到的恒为 undefined。
-  originRunId?: undefined;
+  originRunId: PushJobRow["originRunId"];
 };
 type PushRunTaskRow = Pick<ScheduledTaskRunRow, "userId" | "instanceId" | "status" | "errorMessage" | "finishedAt" | "pushJobId" | "createdAt"> & {
   id: ScheduledTaskRunRow["taskKey"];
   mode: ScheduledTaskRunRow["taskType"];
   userText: ScheduledTaskRunRow["taskKey"];
-  // task 查询把 task_key 选成了 id，聚合里按 taskKey 读到的恒为 undefined。
-  taskKey?: undefined;
 };
 
 function aggregatePushRuns(input: { traceRows: PushRunTraceRow[]; pushRows: PushRunPushJobRow[]; taskRows: PushRunTaskRow[]; limit: number }) {
@@ -480,7 +478,8 @@ function aggregatePushRuns(input: { traceRows: PushRunTraceRow[]; pushRows: Push
     // is a display-only fallback for legacy rows and is flagged as such so it
     // is never mistaken for governance evidence.
     let traceLink: "run_id" | "time_proximity" | "none" = "none";
-    let trace: PushRunTraceRow | null | undefined = task.taskKey ? tracesByRunId.get(String(task.taskKey)) : undefined;
+    // 任务行的 id 就是 task_key（见上方查询的列别名）。
+    let trace: PushRunTraceRow | null | undefined = tracesByRunId.get(task.id);
     if (trace) {
       traceLink = "run_id";
     } else {
@@ -496,9 +495,9 @@ function aggregatePushRuns(input: { traceRows: PushRunTraceRow[]; pushRows: Push
   for (const trace of traces) {
     if (usedTraceIds.has(String(trace.id))) continue;
     // Explicit first: a push whose originRunId equals this trace's runId.
-    // runId 为空串时 && 会把空串本身当作结果、跳过 ?? 兜底；聚合只认「命中的行或 null」。
-    const push = ((trace.runId && pushes.find((item) => String(item.originRunId || "") === String(trace.runId) && !usedPushIds.has(String(item.id))))
-      ?? nearestPush(trace.createdAt, pushes, usedPushIds)) as PushRunPushJobRow | null;
+    // runId 为空串时不能把空串当作“已找到”，否则会跳过时间邻近的兜底。
+    const push = (trace.runId ? pushes.find((item) => String(item.originRunId || "") === String(trace.runId) && !usedPushIds.has(String(item.id))) : undefined)
+      ?? nearestPush(trace.createdAt, pushes, usedPushIds);
     if (push) usedPushIds.add(String(push.id));
     runs.push(buildPushRun({ trace, push, traceLink: trace ? "none" : "none" }));
   }
