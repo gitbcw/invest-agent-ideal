@@ -5,8 +5,8 @@
 
 ## 适用边界
 
-- Workspace 内的 Codex ACP 通过具名 MCP 服务工具访问确定性能力，不使用 sandbox HTTP API。
-- `/api/sandbox/*` 是 Platform、兼容调用者和非 Agent 集成的适配器，不是 Agent 的能力发现面。
+- Workspace 内的 Agent 通过具名 MCP 服务工具访问确定性能力。
+- `/api/sandbox/*` HTTP 路由已退役（sandbox token 不再有签发方）；没有除 MCP 服务工具之外的入口。
 - 服务层必须在所有入口复用同一套 scope、确认、锁和审计语义；HTTP 路由本身不是业务真相来源。
 - Skill、Workspace 文件或提示词不能承担访问控制、安全确认或审计保证。
 
@@ -55,7 +55,7 @@
 
 ## 当前限制
 
-Codex ACP 进程当前仍拥有其绑定 Workspace 内的文件写权限。尚未存在覆盖所有 ACP 文件写入的服务层 allowlist，因此不能把 Portal 的只读读取面（artifact.get / attachment.get）误写成完整的 Agent 文件系统沙箱。涉及 Workspace 资产替换仍必须遵守用户所有权、逐文件确认与备份红线。
+Agent runtime 进程当前仍拥有其绑定 Workspace 内的文件写权限。尚未存在覆盖所有 Agent 文件写入的服务层 allowlist，因此不能把 Portal 的只读读取面（artifact.get / attachment.get）误写成完整的 Agent 文件系统沙箱。涉及 Workspace 资产替换仍必须遵守用户所有权、逐文件确认与备份红线。
 
 ## 权威实现与验证
 

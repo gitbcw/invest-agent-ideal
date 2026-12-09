@@ -1,8 +1,8 @@
 # Service Tools MCP
 
-`invest-agent-service-tools` is the service-owned stdio MCP server attached to Codex ACP sessions. It is the only **service-owned** capability surface exposed to workspace Agents — it carries confirmed writes and service state reads. HTTP remains an adapter for Dashboard, Platform, Portal, operations, and compatibility callers, but workspace prompts and skills must not instruct Agents to call it.
+`invest-agent-service-tools` is the service-owned stdio MCP server attached to Agent sessions. It is the only **service-owned** capability surface exposed to workspace Agents — it carries confirmed writes and service state reads. HTTP remains an adapter for Dashboard, Platform, Portal, operations, and compatibility callers, but workspace prompts and skills must not instruct Agents to call it.
 
-> **WP2/WP3 update**: ACP sessions can now also assemble **trusted external read-only MCP servers** (such as `market-data-tool`) via the MCP registry. ACP discovers their tools dynamically via `tools/list`; service tools and external MCPs coexist. Service tools are **not** the only ACP data source for open-ended research.
+> **WP2/WP3 update**: Agent sessions can now also assemble **trusted external read-only MCP servers** (such as `market-data-tool`) via the MCP registry. The Agent discovers their tools dynamically via `tools/list`; service tools and external MCPs coexist. Service tools are **not** the only ACP data source for open-ended research.
 >
 > **External MCP registration supports declarative stdio and HTTP transports.** Stdio launch values use generic `<env:NAME>` tokens in `command`/`args`; HTTP servers declare a URL and explicitly mapped credential headers. Both transports resolve from environment references without shell execution or per-tool adapters. Key guarantees:
 >
@@ -28,7 +28,7 @@ Implementation:
 - Tool entry: `src/mcp/service-tools-core.ts` (locks, error audit, prefix forwarding). Tool families live in `src/mcp/service-tools/<family>.ts`, each with its own `dispatch<Family>` switch; cross-cutting modules there are `context`, `common`, `portfolio-changes`, `artifact-publication` and `confirmation`. Lower layers never import higher ones (checked by `tests/service-tools-module-boundaries.test.ts`).
 - Smoke: `npm run smoke:mcp-service-tools`
 
-Codex ACP receives an explicit MCP child-process environment. The wiring must carry the resolved database, Workspace root/template, backend mode, runtime-data root, reviews root, and sandbox-secret configuration together with the trusted user/instance/conversation scope. The child must not fall back to repository defaults, because local isolation and Volcano production use non-default state roots. Credentials stay in the child environment and must never be logged or returned in tool/customer output.
+The Agent runtime gives it an explicit MCP child-process environment. The wiring must carry the resolved database, Workspace root/template, backend mode, runtime-data root, reviews root, and sandbox-secret configuration together with the trusted user/instance/conversation scope. The child must not fall back to repository defaults, because local isolation and Volcano production use non-default state roots. Credentials stay in the child environment and must never be logged or returned in tool/customer output.
 
 ## Tool Policy
 
@@ -40,7 +40,7 @@ Codex ACP receives an explicit MCP child-process environment. The wiring must ca
 - The service binds confirmations to user, project, instance, conversation, operation, and payload; confirmations expire and can be consumed only once.
 - A confirmation is consumed only after the durable write succeeds. Failed validation or state progression remains auditable and leaves the confirmation pending instead of forcing the user to confirm the same draft again.
 - Write tools must record service audit.
-- ACP sessions may set a service-owned MCP allowlist for an isolated task phase. When present, the stdio server registers only those named tools; the scheduled review publication probe uses this boundary to expose only `reviews.save`.
+- Agent sessions may set a service-owned MCP allowlist for an isolated task phase. When present, the stdio server registers only those named tools; the scheduled review publication probe uses this boundary to expose only `reviews.save`.
 - Holding removal and watchlist transition are exposed only as part of the revision-bound `portfolio.apply_changes` transaction. Other deletion, disabling, active push, and forced scheduler triggers are not exposed in the first write batch.
 - When a required MCP capability is unavailable, the Agent reports the capability or data gap. It must not discover or call hidden HTTP routes, tokens, ports, or local files as a fallback.
 - MCP and HTTP adapters reuse the same deterministic service functions; neither adapter owns independent product semantics.
@@ -50,7 +50,7 @@ Codex ACP receives an explicit MCP child-process environment. The wiring must ca
 
 Read tools:
 
-- Service-owned `market.*` facade tools are retired and archived under `docs/archive/service-market-data-retirement-2026-07-31/`. ACP market/provider facts should come from the external `market-data-tool` MCP discovered through the normal MCP manifest. The former `market_watch.snapshot` reader was retired on 2026-08-28 (snapshot table frozen at 2026-07-31, the tool kept serving stale facts to intraday tasks); historical rows remain in the database for audit only, with no tool entry point.
+- Service-owned `market.*` facade tools are retired and archived under `docs/archive/service-market-data-retirement-2026-07-31/`. Agent market/provider facts should come from the external `market-data-tool` MCP discovered through the normal MCP manifest. The former `market_watch.snapshot` reader was retired on 2026-08-28 (snapshot table frozen at 2026-07-31, the tool kept serving stale facts to intraday tasks); historical rows remain in the database for audit only, with no tool entry point.
 - `research.news_search`：当结构化服务数据或个股证据不足时，按关键词检索公开财经新闻；返回媒体、发布时间、链接、抓取时间和 warning，仅作为二级证据，不能填充缺失行情或财报字段。
 - `research.web_search`：通用公开网页检索，用于专业数据和财经新闻工具未覆盖的长尾问题；返回排名、标题、摘要、URL、provider、抓取时间和 warning。摘要只用于发现来源，必须继续读取原文核验。provider 链按确定性顺序：配置 `DOUBAO_SEARCH_API_KEY`（且未用 `DOUBAO_SEARCH_ENABLED=false` 关闭）时优先使用豆包搜索 Custom，无可用结果或失败时回退到自建 SearXNG JSON 后端（`EXTERNAL_WEB_SEARCH_SEARXNG_URL`）；两者都未配置时使用低置信度搜狗结果页。回退只用于发现来源，不表示 SearXNG “验证”或“修正”了豆包结果；MCP 输出、审计和遥测中始终保留实际命中的 provider 身份。
 - `research.web_read`：读取搜索所得的公开 HTTP(S) 页面并返回清洗正文；拒绝凭据 URL、本机/内网/保留地址和非文本内容，逐跳校验重定向，并限制超时、响应大小和最大字符数。它不是任意 HTTP 代理或文件下载器。

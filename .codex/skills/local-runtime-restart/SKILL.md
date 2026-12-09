@@ -1,68 +1,41 @@
 ---
 name: local-runtime-restart
-description: Restart and verify the local Invest Agent runtime on port 22655. Use when the user asks to start, restart, refresh, or recover the local Platform/Dashboard service, when port 22655 is occupied, or when a code change requires the PM2-managed local service to reload.
+description: Restart and verify the local Invest Agent runtime. Use when the user asks to start, restart, refresh, or recover the local service, when the local port is occupied, or when a running local service needs a reload.
 ---
-
 # Local Runtime Restart
-
-Operate the local development runtime only. The managed process is normally PM2 application `invest-agent-codex`, with working directory `/Users/combo/MyFile/projects/invest-agent-ideal` and HTTP port `22655`.
+Operate the local development runtime only. The local service is `npm run dev` from the repository root (`tsx watch src/index.ts`). It reloads on source changes by itself, so a restart is only needed after a crash, a stuck process, an environment change, or a port conflict. The port is `22655` unless `PORT` is set in `.env`.
 
 ## Guardrails
-
 - Treat this as local-only. Do not apply these commands to Volcano Cloud or another host.
 - Do not print `.env`, tokens, connector URLs, or raw logs that may include credentials.
-- Do not kill a `node` listener repeatedly: PM2 will recreate it. Identify the parent process first.
-- Do not stop unrelated PM2 applications.
+- Do not kill a listener before identifying its parent: a process manager recreates it.
+- Do not stop unrelated processes.
 
-## Restart Workflow
-
-1. Confirm the listener and owner:
-
+## Workflow
+1. Find the listener and its owner:
 ```bash
-lsof -nP -iTCP:22655 -sTCP:LISTEN
-pm2 describe invest-agent-codex
+lsof -nP -iTCP:<port> -sTCP:LISTEN
+ps -p <listener-pid> -o pid=,ppid=,command=
+```
+   If the parent is a process manager, restart through it. The process name and port come from the manager's config, not from this page: `pm2 list`, and for PM2 with this repository's `ecosystem.config.js` the name is `invest-agent-mastra` on port `23655`.
+2. Start the service from the repository root:
+```bash
+npm run dev
+```
+3. Verify the new process owns the port and the service is healthy:
+```bash
+curl -fsS http://127.0.0.1:<port>/health
+lsof -nP -iTCP:<port> -sTCP:LISTEN
+```
+4. On failure, inspect errors without relaying sensitive content:
+```bash
+npm run logs:errors
 ```
 
-2. When source changes are not already compiled, run:
-
-```bash
-npm run build
-```
-
-3. Restart the managed service and refresh its environment:
-
-```bash
-pm2 restart invest-agent-codex --update-env
-```
-
-4. Verify the new process owns the port and the service is healthy:
-
-```bash
-curl -fsS http://127.0.0.1:22655/health
-lsof -nP -iTCP:22655 -sTCP:LISTEN
-pm2 list
-```
-
-5. On failure, inspect a short log tail without relaying sensitive content:
-
-```bash
-pm2 logs invest-agent-codex --lines 20 --nostream
-```
-
-Report the PM2 application state, health response, listening port, and any actionable error category.
+Report the process state, health response, listening port, and any actionable error category.
 
 ## Port Conflict
+If the port is occupied by this repository's own stale service, stop that process and continue. If it belongs to another application or to a manager-managed service you did not identify, stop and report the owner rather than killing it.
 
-If `npm start` returns `EADDRINUSE` for port `22655`, do not retry it. Inspect the listener's parent process:
-
-```bash
-ps -p <listener-pid> -o pid=,ppid=,command=
-ps -p <parent-pid> -o pid=,ppid=,command=
-pm2 list
-```
-
-If the chain belongs to `invest-agent-codex`, use the PM2 restart workflow. If it belongs to another application, stop and report the owner rather than killing it.
-
-## Direct Start Exception
-
-Use `npm start` only when port `22655` is free and `invest-agent-codex` is intentionally not PM2-managed. Keep the process supervised for startup output, then verify `/health`.
+## Separate Experiment Runtime
+`npm run mastra:local` starts a separate experiment runtime on port `23656`. Restart it by stopping that process and re-running the command; the workflow above is for the main service.

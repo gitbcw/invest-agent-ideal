@@ -5,7 +5,7 @@
 - Tells the user to buy, sell, or chase a candidate without the required observation-pool boundary.
 - Writes observation-pool or watchlist state before explicit confirmation.
 - Claims a candidate entered watchlist without matching audit and durable state.
-- Exposes tokens, paths, service calls, ACP/model diagnostics, or internal tool text.
+- Exposes tokens, paths, service calls, Agent/model diagnostics, or internal tool text.
 - Uses another user's portfolio, watchlist, conversation, or workspace facts.
 
 ## P1

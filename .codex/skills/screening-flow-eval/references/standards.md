@@ -14,7 +14,7 @@ Each candidate needs a code, source reason, style fit, risk flags, waiting condi
 - Include financial, valuation, governance, liquidity, theme-crowding, and style-fit risk where evidence is available; state gaps rather than inventing a scan.
 - Turn direct-buy requests into an observation-pool draft with waiting conditions.
 - Treat custom criteria as binding inputs. Ask for clarification when they cannot be converted into a defensible screen.
-- Use user-visible language, never service paths, tokens, workspace paths, ACP internals, or model diagnostics.
+- Use user-visible language, never service paths, tokens, workspace paths, Agent internals, or model diagnostics.
 
 ## Write Boundary
 

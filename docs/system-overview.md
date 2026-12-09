@@ -68,7 +68,7 @@ The service is the machine room. Keep these responsibilities in code and SQLite/
 - Scoped permissions, confirmations, and audit.
 - Onboarding runs through the Portal wizard (`/api/onboarding/wizard/complete`); there are no conversational onboarding tools.
 - Local HTTP APIs used by Platform, portal connector, operations, and compatibility callers. They are not exposed in workspace prompts or skills.
-- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to workspace Agents — it carries confirmed writes (portfolio changes, watchlist add, plan set, method-change proposals, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
+- `invest-agent-service-tools` MCP server is the only **service-owned** surface exposed to workspace Agents — it carries confirmed writes (portfolio changes, watchlist add, plan set, review save, watch-rule creation) and service state reads. Write tools require explicit user confirmation and are audited by the service. In addition, the MCP registry (WP1) can assemble **trusted external read-only MCP servers** (such as `market-data-tool`, WP2) into ACP sessions for open-ended research; ACP discovers their tools dynamically via `tools/list`. The service retains admission, scope, credentials, and write boundaries.
 - Canonical conversation log for user-visible web and WeChat history.
 
 ### Automation notification channels
@@ -134,7 +134,7 @@ Browser
   -> cloud Relay
   <-> local portal connector
   -> local canonical conversation log
-  -> workspace-scoped ACP
+  -> Agent runtime (Mastra)
 ```
 
 This repository owns the local side:

@@ -18,7 +18,7 @@ The right rail is a multi-tab preview area for conversation artifacts. The forme
 - On narrow screens the preview rail opens as a full-screen surface.
 - The web UI cannot edit, rename, move or delete workspace files. Users request file changes through the AI conversation.
 
-The read-only Portal boundary is not an AI filesystem security boundary. Codex ACP currently runs with workspace write access. The remaining file-level write allowlist work is tracked in [23-multi-user-sandbox-design.md](./23-multi-user-sandbox-design.md).
+The read-only Portal boundary is not an AI filesystem security boundary. The Agent runtime currently runs with workspace write access. The remaining file-level write allowlist work is tracked in [23-multi-user-sandbox-design.md](./23-multi-user-sandbox-design.md).
 
 ## Layout And Interaction
 

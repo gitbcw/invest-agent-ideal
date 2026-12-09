@@ -10,8 +10,8 @@ Use this skill to evaluate real Invest Agent behavior from the repo root.
 The current product model is:
 
 - Skills, workspace context, and accumulated engineering experience are the long-lived quality baseline.
-- Codex is the default semantic evaluator because it has project context and can read actual interaction evidence.
-- Conversation logs, sandbox audit logs, ACP traces, workspace artifacts, and deterministic contract results are the evidence base.
+- The evaluating Agent is the semantic evaluator: it has project context and can read actual interaction evidence.
+- Conversation logs, sandbox audit logs, Agent traces (`agent_traces`), workspace artifacts, and deterministic contract results are the evidence base.
 - External AI judges, golden-case libraries, evaluation workbenches, and report queues are not part of the evaluation loop.
 
 Also use this skill when a real incident should become a Skill/prompt improvement, a deterministic contract, an audit checklist addition, or an archived observation.
@@ -20,8 +20,8 @@ Also use this skill when a real incident should become a Skill/prompt improvemen
 
 1. State the product behavior or risk being evaluated.
 2. Choose the smallest real interaction that exercises it. Use a fresh, explicitly named user/workspace when state is involved; do not reuse `primary`, a shared workspace, or a fixed default port. Treat the fresh identity as a retained evaluation fixture by default so its evidence remains available for human review.
-3. Retain the actual inputs, outputs, identity IDs, and conversation ID in the Codex conversation.
-4. Inspect `conversation_messages`, `sandbox_audit_logs`, `codex_acp_traces`, and relevant workspace artifacts.
+3. Retain the actual inputs, outputs, identity IDs, and conversation ID in the evaluating Agent's conversation.
+4. Inspect `conversation_messages`, `sandbox_audit_logs`, `agent_traces`, and relevant workspace artifacts.
 5. Judge behavior against `AGENTS.md`, the relevant workspace Skills, and the user's stated intent.
 6. Classify the outcome as a service defect, Skill/prompt gap, missing deterministic contract, documentation gap, or archived observation.
 
@@ -31,7 +31,7 @@ For every evaluation, perform the smallest relevant real interaction and inspect
 
 ## Evaluation Fixture Lifecycle
 
-When an evaluation creates a user or workspace, record `runId`, `userId`, `instanceId`, `conversationId`, workspace path, and `retention=retain|cleanup` before executing. Default to `retain`; the user may inspect the complete Platform logs, ACP traces, audits, and workspace artifacts after the run.
+When an evaluation creates a user or workspace, record `runId`, `userId`, `instanceId`, `conversationId`, workspace path, and `retention=retain|cleanup` before executing. Default to `retain`; the user may inspect the complete Platform logs, Agent traces, audits, and workspace artifacts after the run.
 
 Only delete when the user explicitly asks to clean the exact run or asks for immediate cleanup before it starts. Use `eval-instance-cleanup`, which calls `deleteInvestAgentInstance(instanceId)` and verifies that the instance, user-scoped records, and workspace are gone. Do not delete individual tables or workspace files by hand. If cleanup fails, report the IDs and failure explicitly.
 

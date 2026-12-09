@@ -45,7 +45,7 @@ order by created_at desc
 limit 50;
 ```
 
-4. Check user-visible and ACP traces:
+4. Check user-visible messages and Agent traces (`agent_traces` replaced the retired `agent_traces`; nothing writes the old table any more):
 
 ```sql
 select created_at, channel, role, substr(content,1,400)
@@ -55,7 +55,7 @@ order by created_at desc
 limit 50;
 
 select created_at, mode, status, substr(user_text,1,200), substr(reply_text_sanitized,1,300)
-from codex_acp_traces
+from agent_traces
 where user_id = '<user>' or instance_id = '<instance>'
 order by created_at desc
 limit 50;

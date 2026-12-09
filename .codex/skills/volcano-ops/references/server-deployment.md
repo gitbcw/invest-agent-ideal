@@ -175,7 +175,7 @@ node scripts/volcano-acceptance.mjs --json=true   # 机器可读，供发布记�
 7. 自 PM2 启动时间（或 `--since`）以来日志无新增 `ERROR`；微信 listener 恢复行缺失只报 WARN——`connected`/`pushReady` 的复核仍是人工项。
 8. `.env` 存在且值不被输出。
 
-退出码：0 = 全过；1 = 有 FAIL。微信 `connected`/`pushReady` 状态目前依赖内存态，脚本只做日志级提示，需人工复核。
+退出码：0 = 全过；1 = 有 FAIL；2 = 没有 FAIL 但有需人工收尾的 MANUAL 项。微信 `connected`/`pushReady` 状态目前依赖内存态，脚本只做日志级提示，需人工复核。
 
 验收应按变更点单点执行。除非用户明确授权，不给真实用户发送测试微信，不创建规则，不触发主动推送，不运行完整交易日流程。
 

@@ -175,7 +175,7 @@ curl -s -X POST http://localhost:22655/api/testing/scheduler/trigger \
 
 ```bash
 sqlite3 data/invest-agent.db "select task_key, task_type, status, push_job_id, finished_at from scheduled_task_runs where user_id='primary' and instance_id='invest-agent-primary' order by updated_at desc limit 5;"
-sqlite3 data/invest-agent.db "select id, mode, status, elapsed_ms, created_at from codex_acp_traces where user_id='primary' and instance_id='invest-agent-primary' order by created_at desc limit 5;"
+sqlite3 data/invest-agent.db "select id, mode, status, elapsed_ms, created_at from agent_traces where user_id='primary' and instance_id='invest-agent-primary' order by created_at desc limit 5;"
 sqlite3 data/invest-agent.db "select id, source, status, attempts, last_error, created_at from push_jobs where user_id='primary' and instance_id='invest-agent-primary' order by created_at desc limit 5;"
 sqlite3 data/invest-agent.db "select business_key, json_extract(payload_json,'$.generated_at'), substr(json_extract(payload_json,'$.summary'),1,80) from mastra_review_memory_records where record_type='daily_plan' and instance_id='invest-agent-primary' order by business_key desc limit 3;"
 ```
@@ -211,7 +211,7 @@ daily_review:
 通过标准:
 
 - 服务日志出现 `触发 daily 复盘 user=primary instance=invest-agent-primary`
-- `codex_acp_traces` 中有 `mode=scheduled-daily-review`
+- `agent_traces` 中有 `mode=scheduled-daily-review`
 - `mastra_review_memory_records` 中有当天 `daily_plan` 记录
 - `push_jobs` 中出现 `source=scheduler` 的记录
 - 手机微信收到复盘摘要,或 push job 进入 retry/dead 并有错误原因
@@ -219,7 +219,7 @@ daily_review:
 查询示例:
 
 ```bash
-sqlite3 data/invest-agent.db "select id, mode, status, elapsed_ms, created_at from codex_acp_traces where user_id='primary' order by created_at desc limit 5;"
+sqlite3 data/invest-agent.db "select id, mode, status, elapsed_ms, created_at from agent_traces where user_id='primary' order by created_at desc limit 5;"
 sqlite3 data/invest-agent.db "select id, source, status, attempts, last_error, created_at from push_jobs where user_id='primary' order by created_at desc limit 5;"
 ```
 
@@ -258,8 +258,8 @@ curl -s -X POST http://localhost:22655/api/testing/scheduler/trigger \
 - 返回 `ok=true`
 - 返回 `taskKey`
 - `trace.mode=scheduled-market-watch`
-- ACP backend 返回 `NO_PUSH` 时,`taskRun.status=skipped` 且不产生新的 `pushJobId`
-- ACP backend 返回正文时,返回 `pushJobId` 并真实推送
+- Agent backend 返回 `NO_PUSH` 时,`taskRun.status=skipped` 且不产生新的 `pushJobId`
+- Agent backend 返回正文时,返回 `pushJobId` 并真实推送
 
 2026-06-28 当前验收记录:
 
@@ -274,9 +274,9 @@ curl -s -X POST http://localhost:22655/api/testing/scheduler/trigger \
 通过标准:
 
 - 服务日志显示行情巡检命中对应 scope。
-- `codex_acp_traces` 中有 `mode=scheduled-market-watch`。
-- ACP backend 返回 `NO_PUSH` 时不产生新的 push job。
-- ACP backend 返回正文时产生 `push_jobs` 记录并真实推送。
+- `agent_traces` 中有 `mode=scheduled-market-watch`。
+- Agent backend 返回 `NO_PUSH` 时不产生新的 push job。
+- Agent backend 返回正文时产生 `push_jobs` 记录并真实推送。
 
 验收后恢复:
 

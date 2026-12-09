@@ -170,7 +170,7 @@
 | `invest-eval` | 审计驱动的评估、证据复核与问题分类 |
 | `screening-flow-eval` | 选股、候选风险扫描、观察池写入与转自选评估 |
 | `eval-instance-cleanup` | 评估用户/工作空间的检查与用后永久清理 |
-| `local-runtime-restart` | 重启并验证本机 PM2 管理的 runtime（端口 `22655`） |
+| `local-runtime-restart` | 重启并验证本机 runtime（`npm run dev`，默认端口 `22655`；经 PM2 托管时按 `ecosystem.config.js`） |
 | `optimize-project-context` | 基于证据、分阶段的项目 Agent 上下文清理 |
 
 长 runbook 放在对应 Skill 的 `references/` 目录，执行路径和详细操作说明在一起。备份与恢复：[workspace-backup-operations.md](./workspace-backup-operations.md)（每日工作区备份范围与门禁）、[disaster-recovery-restore-sop.md](./disaster-recovery-restore-sop.md)（纯用户数据快照的真实恢复路径）；发布快照、known-good 与代码回滚的现行做法见 `.codex/skills/volcano-ops/references/server-deployment.md`。

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 火山云发布后最小验收（volcano-ops/references/server-deployment.md 第 8 节）一条命令化。
 // 在服务器上于生产目录内运行：node scripts/volcano-acceptance.mjs [--fast] [--json=true] [--since=<iso>]
-// 覆盖第 8 节 1–8 项；第 9 项（只读主进程 ACP 单点验收）按变更点人工执行，输出为 MANUAL 指引。
+// 覆盖第 8 节全部条目；微信 connected / pushReady 的复核是人工项，脚本只在日志里给提示。
 //
 // 退出码：0 = 全部通过（无 FAIL）；1 = 有 FAIL；2 = 无 FAIL 但存在需人工收尾的 MANUAL 项。
 // WARN 只提示不影响退出码。`.env` 的值只读取使用，永不输出。

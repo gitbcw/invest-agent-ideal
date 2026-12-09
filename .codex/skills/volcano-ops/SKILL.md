@@ -14,9 +14,9 @@ Use this skill from the repo root for production or staging work on the Volcano 
 - Never print secrets, sandbox tokens, portal tokens, QR login state, or `.env` values.
 - Prefer read-only inspection before deployment or rollback.
 - Keep local/dev and production ports separate. Local Platform is usually `localhost:22655`; production may use SSH tunnel or cloud-side process ports.
-- Treat `main` as the active maintained and production release baseline (promoted from `feat/mastra-migration` on 2026-08-28; the old-system line is archived as the tag `archive/pre-mastra`, formerly the branch `legacy/pre-mastra`). Do not target the archived tag, the old system, or old ports for production unless the user explicitly changes the cutover decision.
+- Treat `main` as the maintained and production release baseline. Do not target the archived tag `archive/pre-mastra`, the old system, or old ports for production unless the user explicitly changes the baseline.
 - Production runtime facts: PM2 `invest-agent-mastra`, `/home/claude/invest-agent-mastra`, port `23655`; `mastra-portal` on `23657/23658`. Create release snapshots from this branch's committed HEAD and record the branch/commit in the audit evidence.
-- Production ACP paths, models, and credentials belong to the server `.env`, not PM2's retained process environment. If PM2 still carries old `CODEX_*` overrides, delete and recreate the process from a clean shell before acceptance.
+- Models and credentials belong to the server `.env`, not PM2's retained process environment. If PM2 still carries model overrides, delete and recreate the process from a clean shell before acceptance.
 
 ## Mandatory Deployment Mode Rule
 
@@ -63,7 +63,7 @@ npm run smoke:portal-conversation-log
 curl http://127.0.0.1:<PORT>/health
 ```
 
-`volcano:acceptance` automates section 8 items 1–8 of `references/server-deployment.md`; item 9 (read-only ACP single-point acceptance) stays manual per changed capability.
+`volcano:acceptance` automates section 8 of `references/server-deployment.md`. The WeChat `connected`/`pushReady` check stays manual.
 
 Use the exact port and process manager from the production environment; do not assume the local port.
 
@@ -77,9 +77,9 @@ Use the exact port and process manager from the production environment; do not a
    - Incremental release (production must diverge from `main`): `release:increment manifest` → review the manifest → `release:increment deploy` (forced dry-run reconciliation; deletions are rejected). Never hand-assemble release trees or carry ad-hoc script copies with extra excludes.
    - Explicit data migration/recovery: stop writes, use the package/apply scripts, verify backup and SHA, and record the replacement scope.
 5. Restart or reload the production process according to the documented process manager.
-6. Verify PM2 has not retained ACP/model overrides that shadow `.env`; never print the secret-bearing environment while checking.
+6. Verify PM2 has not retained model overrides that shadow `.env`; never print the secret-bearing environment while checking.
 7. Verify `/health`, Platform tunnel access if applicable, WeChat status, portal connector if enabled, active push jobs, and logs since the new process uptime.
-8. Run the smallest authorized real-process ACP acceptance for the changed capability. Do not send a real WeChat test message unless the user explicitly authorized it.
+8. Run the smallest authorized real-process acceptance for the changed capability. Do not send a real WeChat test message unless the user explicitly authorized it.
 9. Report what changed, what was verified, residual risk, and rollback path.
 
 ## Rollback Workflow
@@ -97,7 +97,7 @@ For “production did not send/reply/run” issues, gather:
 
 - Process health and restart history.
 - Latest app logs and error logs.
-- `scheduled_task_runs`, `push_jobs`, `conversation_messages`, `codex_acp_traces`, and `sandbox_audit_logs` rows for the affected user/instance/time.
+- `scheduled_task_runs`, `push_jobs`, `conversation_messages`, `agent_traces`, and `sandbox_audit_logs` rows for the affected user/instance/time.
 - WeChat login/session state and send result codes.
 - Workspace path and config files for the affected user.
 - Whether local and production are accidentally sharing or diverging on DB/workspace/state.

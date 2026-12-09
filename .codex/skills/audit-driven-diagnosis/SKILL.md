@@ -1,6 +1,6 @@
 ---
 name: audit-driven-diagnosis
-description: "Diagnose Invest Agent behavior from audit evidence over a specified time range. Use when Codex needs to investigate real user/session problems, scan conversation messages, ACP traces, sandbox audits, scheduler or delivery records, correlate cases across users or workflows, identify evidence-backed failure stages and likely root causes, and write a human-reviewable diagnosis report. This skill is read-only: it does not decide product correctness where standards are undefined, change production state, replay jobs, deploy fixes, or modify user Workspaces."
+description: "Diagnose Invest Agent behavior from audit evidence over a specified time range. Use when an Agent needs to investigate real user/session problems, scan conversation messages, Agent traces, sandbox audits, scheduler or delivery records, correlate cases across users or workflows, identify evidence-backed failure stages and likely root causes, and write a human-reviewable diagnosis report. This skill is read-only: it does not decide product correctness where standards are undefined, change production state, replay jobs, deploy fixes, or modify user Workspaces."
 ---
 
 # Audit-Driven Diagnosis
@@ -21,7 +21,7 @@ If the range or environment is missing, ask for it unless it can be derived unam
 ## Diagnostic Workflow
 
 1. **Define the question and baseline.** State what behavior is being diagnosed and which current contract, Skill, workspace rule, or user expectation is the comparison baseline. If no baseline exists, record that as an evaluation gap rather than inventing one.
-2. **Collect evidence.** Inspect the smallest relevant set of `conversation_messages`, `codex_acp_traces`, `sandbox_audit_logs`, scheduler/delivery records, application logs, and workspace artifacts. Preserve IDs and exact timestamps (with timezone), but redact secrets and minimize user content in the report.
+2. **Collect evidence.** Inspect the smallest relevant set of `conversation_messages`, `agent_traces`, `sandbox_audit_logs`, scheduler/delivery records, application logs, and workspace artifacts. Preserve IDs and exact timestamps (with timezone), but redact secrets and minimize user content in the report.
 3. **Build case records.** For every candidate anomaly, record the user intent, observed behavior, expected behavior if known, evidence references, affected scope, and an initial classification: service defect, Skill/prompt gap, deterministic-contract gap, configuration/data issue, delivery/operations issue, documentation gap, normal behavior, or insufficient evidence.
 4. **Separate facts from interpretation.** Keep observed facts, applicable standard, inference, and missing evidence in distinct fields. Do not infer a root cause from a single error string when the trace does not establish the failing stage.
 5. **Cluster related cases.** Group cases with the same failure signature or causal chain across users and workflows. Keep every case linked to one or more problem-cluster IDs. Do not merge merely because the user-visible symptom has the same wording.

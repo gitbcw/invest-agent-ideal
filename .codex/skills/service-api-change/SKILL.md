@@ -1,6 +1,6 @@
 ---
 name: service-api-change
-description: Use when adding or changing Invest Agent service APIs, sandbox endpoints, portal endpoints, MCP service tools, Dashboard/Platform routes, or deterministic capabilities that workspace skills or Codex ACP will call.
+description: Use when adding or changing Invest Agent service APIs, sandbox endpoints, portal endpoints, MCP service tools, Dashboard/Platform routes, or deterministic capabilities that workspace skills or the Agent will call.
 ---
 
 # Service API Change
@@ -23,13 +23,13 @@ Use this skill when the task changes deterministic service capabilities rather t
 
 ## Implementation Workflow
 
-1. State the deterministic capability and caller: workspace ACP, MCP tool, sandbox HTTP, portal connector, Dashboard/Platform, or scheduler.
+1. State the deterministic capability and caller: Agent tool (MCP), portal connector, Dashboard/Platform, or scheduler.
 2. Check whether an existing endpoint/tool can be extended safely instead of adding a parallel path.
 3. Define request/response schema, permission boundary, audit behavior, and error shape.
 4. Implement in the narrowest layer:
    - routes under `src/routes/*` for HTTP surfaces;
    - services under `src/services/*` or `src/lib/*` for shared deterministic logic;
-   - MCP tools under `src/mcp/*` when Codex ACP needs stable tool access;
+   - Agent tools: the spec under `src/mastra/tools/`, the dispatch under `src/mcp/`;
    - `node:test` for deterministic module behavior and scripts under `scripts/*` only for process or service-boundary validation.
 5. Update workspace prompts or skills only if the caller needs new usage instructions.
 6. Add or update a contract test for the API path.

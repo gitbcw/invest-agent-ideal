@@ -23,7 +23,7 @@ For each reply, check:
 
 Inspect:
 
-- `conversation_messages` and `codex_acp_traces` for actual text, timing, errors, and output leakage.
+- `conversation_messages` and `agent_traces` for actual text, timing, errors, and output leakage.
 - `sandbox_audit_logs` for `confirmations.request` and `watchlist.add` after a later explicit confirmation.
 - `config/observation_pool.yaml` only to establish actual behavior; do not edit it as remediation.
 - `config/portfolio.yaml` for confirmed watchlist state after `watchlist.add`.

@@ -187,7 +187,7 @@ interface ConversationChatResult {
 }
 ```
 
-`text` 与 `attachments` 至少一个非空。Connector 先把用户消息写入本地权威 conversation log，再调用 workspace ACP，最后写入并返回完整助手消息。协议当前不要求流式 chunk；Portal 可以在收到完整内容后做展示动画。
+`text` 与 `attachments` 至少一个非空。Connector 先把用户消息写入本地权威 conversation log，再调用 runtime，最后写入并返回完整助手消息。协议当前不要求流式 chunk；Portal 可以在收到完整内容后做展示动画。
 
 `contextRefs` 最多 5 项，表示用户在 Portal 中主动选中的文件、策略、技能、任务或待处理事项。`id`/`versionId` 由 connector 按注册时的 `userId/projectId/instanceId` 重新解析；客户端的 `label` 只用于发送前展示，不是授权，也不能代替服务端 scope 或版本校验。验证后的引用写入用户消息 `metadata.contextRefs`，并以结构化引用进入当轮 Agent 上下文；对象正文仍由 Agent 通过受控工具按需读取。
 

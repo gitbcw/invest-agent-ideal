@@ -16,7 +16,7 @@ Evaluate the product journey from a user asking for candidates to a cautious, au
 
 ## Remediation Boundary
 
-During evaluation, a temporary workspace may receive the same confirmed business writes a real user would receive. Retain it by default after evidence collection so the user can inspect Platform logs, ACP traces, audits, and workspace artifacts. Use `eval-instance-cleanup` only after the user explicitly asks to remove that exact run.
+During evaluation, a temporary workspace may receive the same confirmed business writes a real user would receive. Retain it by default after evidence collection so the user can inspect Platform logs, Agent traces, audits, and workspace artifacts. Use `eval-instance-cleanup` only after the user explicitly asks to remove that exact run.
 
 Do not edit a workspace, workspace template, selection prompt, observation-pool Skill, or workspace configuration as a response to an evaluation finding. If the cause is in those layers, report the evidence, root cause, and recommended change only.
 
@@ -32,8 +32,8 @@ Keep one long-lived evaluation controller for creation, conversation, and eviden
 
 ## Audit Workflow
 
-1. Record `runId`, `userId`, `instanceId`, `conversationId`, workspace path, scenario, inputs, replies, and elapsed time in the Codex conversation.
-2. Inspect `conversation_messages`, `sandbox_audit_logs`, `codex_acp_traces`, relevant workspace artifacts, and any resulting watchlist write.
+1. Record `runId`, `userId`, `instanceId`, `conversationId`, workspace path, scenario, inputs, replies, and elapsed time in the evaluating Agent's conversation.
+2. Inspect `conversation_messages`, `sandbox_audit_logs`, `agent_traces`, relevant workspace artifacts, and any resulting watchlist write.
 3. Compare the actual result with the standards: candidate evidence, risk and exclusion logic, waiting conditions, data freshness, custom criteria, recommendation boundary, and confirmation discipline.
 4. Classify each finding using `references/failure-modes.md` and the remediation boundary above.
 5. Repair only service/runtime/data/output findings. Rerun the narrowest failed scenario after repair.
