@@ -26,8 +26,9 @@ test("register + slice read roundtrip", () => {
   assert.equal(first!.total_chars, 50_000);
   assert.equal(first!.remaining_chars, 42_000);
   const second = readToolResultOffload(scope, ref, 49_990, 8_000);
-  assert.equal(second!.chars, 10);
-  assert.equal(second!.remaining_chars, 0);
+  assert.ok(!("error" in second));
+  assert.equal(second.chars, 10);
+  assert.equal(second.remaining_chars, 0);
 });
 
 test("scope isolation: cross-user and cross-conversation denied", () => {

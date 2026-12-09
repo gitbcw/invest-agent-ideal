@@ -97,7 +97,10 @@ test("tool summaries contain sizes only, never raw input or output", () => {
 test("Mastra map is constructed through the official createTool binding", async () => {
   const created: Array<Record<string, unknown>> = [];
   const tools = await createMastraToolMap(baseContext, {
-    Agent: class { stream() { throw new Error("not used"); } },
+    Agent: class {
+      // 与 MastraAgentLike 对齐的占位 Agent：本用例只验证 createTool 绑定，永不调用 stream。
+      stream(): never { throw new Error("not used"); }
+    },
     createTool: (options) => { created.push(options); return options; },
   });
   assert.equal(Object.keys(tools).length, 70);
@@ -110,7 +113,10 @@ test("Mastra execution abortSignal reaches the in-process service context", asyn
   const created: Array<Record<string, unknown>> = [];
   let seenContext: { userId?: string; abortSignal?: AbortSignal } | undefined;
   const tools = await createMastraToolMap(baseContext, {
-    Agent: class { stream() { throw new Error("not used"); } },
+    Agent: class {
+      // 与 MastraAgentLike 对齐的占位 Agent：本用例只验证 createTool 绑定，永不调用 stream。
+      stream(): never { throw new Error("not used"); }
+    },
     createTool: (options) => { created.push(options); return options; },
   }, {
     callServiceTool: async (_name, _input, context) => {

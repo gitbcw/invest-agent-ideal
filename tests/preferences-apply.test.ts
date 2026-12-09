@@ -5,6 +5,18 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** schedules / notification 偏好是宽泛的 Record<string, unknown>：按段取出并收窄，缺段即断言失败。 */
+function sectionOf(container: unknown, key: string): Record<string, unknown> {
+  assert.ok(isPlainObject(container), `expected an object holding the "${key}" section`);
+  const section = container[key];
+  assert.ok(isPlainObject(section), `expected the "${key}" preference section to be an object`);
+  return section;
+}
+
 test("preferences.apply updates confirmed schedule and notification settings", async () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-preferences-"));
   process.env.NODE_ENV = "test";
@@ -17,7 +29,7 @@ test("preferences.apply updates confirmed schedule and notification settings", a
   try {
     const { and, eq } = await import("drizzle-orm");
     const { db, initDb } = await import("../src/db/index.js");
-    const { conversationMessages, conversationSessions, pendingSandboxConfirmations, sandboxAuditLogs } = await import("../src/db/schema.js");
+    const { conversationMessages, conversationSessions, sandboxAuditLogs } = await import("../src/db/schema.js");
     const { MastraUserPreferenceStore } = await import("../src/services/user-preferences.js");
     const { callServiceTool } = await import("../src/mcp/service-tools-core.js");
     const { findArtifactsForTurn } = await import("../src/services/conversation-artifacts.js");
@@ -98,10 +110,10 @@ test("preferences.apply updates confirmed schedule and notification settings", a
     }
     assert.equal(result.ok, true);
     assert.deepEqual(result.changedPaths.sort(), ["config/notification.yaml", "config/schedules.yaml"]);
-    assert.equal((await store.readSchedules())?.daily_review?.default_time, "20:00");
-    assert.deepEqual((await store.readSchedules())?.market_watch?.default_windows, ["10:00", "14:00"]);
-    assert.equal((await store.readNotification())?.preference?.mode, "active_watch");
-    assert.equal((await store.readSchedules())?.market_watch?.push_mode, "scheduled_intraday_brief");
+    assert.equal(sectionOf(await store.readSchedules(), "daily_review").default_time, "20:00");
+    assert.deepEqual(sectionOf(await store.readSchedules(), "market_watch").default_windows, ["10:00", "14:00"]);
+    assert.equal(sectionOf(await store.readNotification(), "preference").mode, "active_watch");
+    assert.equal(sectionOf(await store.readSchedules(), "market_watch").push_mode, "scheduled_intraday_brief");
     // (E8) config file snapshot artifacts retired; projections are the record.
     assert.deepEqual(result.artifacts ?? [], []);
 
@@ -154,7 +166,7 @@ test("preferences.apply updates confirmed schedule and notification settings", a
       ...recoveryPayload,
     }, context) as { ok: boolean; changedPaths: string[] };
     assert.equal(recoveryResult.ok, true);
-    assert.equal((await store.readSchedules())?.daily_review?.default_time, "21:00");
+    assert.equal(sectionOf(await store.readSchedules(), "daily_review").default_time, "21:00");
     assert.deepEqual(recoveryResult.changedPaths, ["config/schedules.yaml"]);
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -184,9 +196,9 @@ test("reviewSchedule report_format: 校验枚举、别名归一化并随 plan �
 
     // 中文别名归一化为标准枚举
     const plan = await planUserPreferenceChange(store, { reviewSchedule: { weekly_review: { report_format: "简短" } } });
-    assert.equal(plan.schedules.weekly_review.report_format, "brief");
+    assert.equal(sectionOf(plan.schedules, "weekly_review").report_format, "brief");
     // 未指定的 monthly_review 不被写入口径（缺省即 html）
-    assert.equal(plan.schedules.monthly_review.report_format, undefined);
+    assert.equal(sectionOf(plan.schedules, "monthly_review").report_format, undefined);
     assert.equal(resolveReviewReportFormat(plan.schedules, "monthly"), "html");
 
     // apply 持久化后回读一致

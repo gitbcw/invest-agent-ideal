@@ -18,6 +18,7 @@ import {
   startFakeQsse,
   waitForTerminal,
 } from "./helpers/backtest-fixture.js";
+import type { ServiceToolContext } from "../src/mcp/service-tools-core.js";
 
 const root = prepareTempRoot("invest-agent-backtest-notify-");
 process.once("exit", () => cleanupTempRoot(root));
@@ -74,7 +75,7 @@ async function freezeProtocol(f: Fixture) {
   return frozen.protocol as { protocolId: string };
 }
 
-async function startRun(f: Fixture, context: Record<string, unknown>, protocolId: string, input: Record<string, unknown> = {}) {
+async function startRun(f: Fixture, context: ServiceToolContext, protocolId: string, input: Record<string, unknown> = {}) {
   const started = await f.tools.callServiceTool("backtest.run.start", { protocolId, ...input }, context) as Record<string, any>;
   assert.equal(started.status, "started", JSON.stringify(started));
   return started.run as { runId: string; status: string };

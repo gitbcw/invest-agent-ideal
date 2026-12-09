@@ -96,7 +96,6 @@ test("W7 前置：docx 进资产白名单（zip 签名校验，伪字节拒绝�
 });
 
 test("new yaml uploads take the normal validated path", async () => {
-  const db = await import("../src/db/index.js");
   const assets = await import("../src/services/user-assets.js");
   const created = await assets.createUserAsset({
     ...scope,
@@ -166,8 +165,10 @@ test("T-348: legacy CSV head converts to a standard XLSX version and replays ide
   const readonlyInventory = await runBackfill(["--dry-run"], { DB_PATH: dryRunDbPath });
   assert.match(readonlyInventory.stdout, /mode=dry-run candidates=0/);
   const postInventoryDb = new Database(dryRunDbPath, { readonly: true });
-  assert.equal(postInventoryDb.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'").get().count, 2);
+  const tableCount = postInventoryDb.prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'").get();
   postInventoryDb.close();
+  assert.ok(tableCount, "the table inventory must be readable");
+  assert.equal(tableCount.count, 2);
 
   const dryRun = await runBackfill(["--dry-run"]);
   assert.match(dryRun.stdout, /mode=dry-run candidates=1/);
@@ -182,6 +183,7 @@ test("T-348: legacy CSV head converts to a standard XLSX version and replays ide
   assert.match(replayed.stdout, /mode=apply candidates=0/);
 
   const converted = await assets.getUserAsset({ ...scope, assetId });
+  assert.ok(converted, "the converted asset must still be readable");
   assert.equal(converted.currentVersion?.format, "xlsx");
   assert.equal(converted.currentVersion?.fileName, "行业复盘.xlsx");
   const headBytes = await assets.readCurrentUserAsset({ ...scope, assetId });

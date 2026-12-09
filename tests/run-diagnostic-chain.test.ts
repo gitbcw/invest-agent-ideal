@@ -21,7 +21,6 @@ test("run diagnostic chain resolves portal conversation and scheduler/push chain
   process.env.INVEST_AGENT_SANDBOX_SECRET_FILE = path.join(tempRoot, ".sandbox-secret");
 
   try {
-    const { eq } = await import("drizzle-orm");
     const { db, initDb, sqlite } = await import("../src/db/index.js");
     const { conversationMessages, conversationSessions } = await import("../src/db/schema.js");
     const { ensureWorkspace, resolveWorkspacePath } = await import("../src/lib/workspace.js");

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { ServiceToolContext } from "../src/mcp/service-tools/context.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-reviews-idem-"));
 process.env.NODE_ENV = "test";
@@ -32,7 +33,7 @@ test("reviews.save retries rewrite the same decision/source memory rows instead 
     ...scope,
     projectRoot,
   });
-  const context = {
+  const context: ServiceToolContext = {
     ...scope,
     conversationId: `scheduler:daily-review:${scope.userId}:${scope.instanceId}`,
     expectedReviewKind: "daily",

@@ -50,7 +50,7 @@ const CONSTRUCTED_CASES: Array<{ id: string; mode: "interactive" | "automation";
   },
 ];
 
-function parseArgs(): { n: number; concurrency: number; only: string | null; headers: boolean; intervalMs: number; forceMode: "interactive" | "automation" | null } {
+function parseArgs(): { n: number; concurrency: number; only: string | null; headers: boolean; intervalMs: number; forceMode: "interactive" | "automation" | null; model: string | null } {
   const argv = process.argv.slice(2);
   const get = (flag: string): string | null => {
     const i = argv.indexOf(flag);

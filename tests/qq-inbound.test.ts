@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import type { RuntimeAgent } from "../src/runtime/agent.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-qq-inbound-"));
 process.env.NODE_ENV = "test";
@@ -81,19 +82,18 @@ after(() => {
 async function loadModules() {
   const inbound = await import("../src/channels/qq-inbound.js");
   const store = await import("../src/channels/qq-binding-store.js");
-  const runtime = await import("../src/runtime/agent.js");
-  return { inbound, store, runtime };
+  return { inbound, store };
 }
 
 function makeFakeAgent(replyFor: (text: string) => string) {
   const calls: Array<{ id: string; text: string; context: Record<string, unknown> }> = [];
-  const agent = {
+  const agent: RuntimeAgent = {
     agentId: "test",
     agentName: "test",
     capabilities: [],
-    handleMessage: async (message: { id: string; content: { text?: string }; context?: Record<string, unknown> }) => {
+    async handleMessage(message) {
       calls.push({ id: message.id, text: String(message.content.text ?? ""), context: message.context ?? {} });
-      return { content: { type: "text" as const, text: replyFor(String(message.content.text ?? "")) }, finished: true };
+      return { content: { type: "text", text: replyFor(String(message.content.text ?? "")) }, finished: true };
     },
   };
   return { agent, calls };
@@ -106,9 +106,9 @@ async function resetInboundState() {
 
 test("QQ 入站消息进入 Agent 主链路：channel/scope 正确、回复走被动引用、会话落库", async () => {
   await resetInboundState();
-  const { inbound, store, runtime } = await loadModules();
+  const { inbound, store } = await loadModules();
   const { agent, calls } = makeFakeAgent(() => "这是回复。");
-  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
 
   const binding = store.listQqBindings()[0];
@@ -133,9 +133,10 @@ test("QQ 入站消息进入 Agent 主链路：channel/scope 正确、回复走�
   assert.equal(messageBodies[0].content, "这是回复。");
 
   const { getConversationMessageByIdempotencyKey } = await import("../src/services/conversation-log.js");
+  // 与入站链路落库时的 scope 同形（qq-inbound 以 instanceId 作为 assistantId）。
   const userRow = getConversationMessageByIdempotencyKey({
     idempotencyKey: "m-100",
-    scope: { userId: USER_ID, projectId: "invest-agent", instanceId },
+    scope: { userId: USER_ID, projectId: "invest-agent", instanceId, assistantId: instanceId },
     conversationId: `qq-${instanceId}`,
   });
   assert.ok(userRow, "user 行应已落库");
@@ -144,9 +145,9 @@ test("QQ 入站消息进入 Agent 主链路：channel/scope 正确、回复走�
 
 test("非绑定者消息被忽略；重复 msg_id 幂等跳过", async () => {
   await resetInboundState();
-  const { inbound, store, runtime } = await loadModules();
+  const { inbound, store } = await loadModules();
   const { agent, calls } = makeFakeAgent(() => "ok");
-  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
   const binding = store.listQqBindings()[0];
 
@@ -172,7 +173,7 @@ test("单条消息处理抛错时入口仍 resolve，不把异常抛回连接", 
   await resetInboundState();
   const { inbound, store } = await loadModules();
   let handled = 0;
-  const agent = {
+  const agent: RuntimeAgent = {
     agentId: "test",
     agentName: "test",
     capabilities: [],
@@ -181,7 +182,7 @@ test("单条消息处理抛错时入口仍 resolve，不把异常抛回连接", 
       throw new Error("agent exploded");
     },
   };
-  inbound.setQqInboundAgentForTests(agent as Parameters<typeof inbound.setQqInboundAgentForTests>[0]);
+  inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
   const binding = store.listQqBindings()[0];
   const msgId = `m-err-${process.pid}-${Date.now()}`;
@@ -197,9 +198,9 @@ test("单条消息处理抛错时入口仍 resolve，不把异常抛回连接", 
 
 test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
   await resetInboundState();
-  const { inbound, store, runtime } = await loadModules();
+  const { inbound, store } = await loadModules();
   const { agent } = makeFakeAgent(() => "## 持仓早报\n\n- **贵州茅台** 涨 `2.1%`\n- *宁德时代* 平盘\n\n详见 [数据说明](https://example.com/a)。");
-  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
   const binding = store.listQqBindings()[0];
 
@@ -217,10 +218,10 @@ test("Markdown 回复降级为 QQ 纯文本后发送", async () => {
 
 test("长回复分片：前 4 片被动（msg_seq 递增），第 5 片起走主动消息", async () => {
   await resetInboundState();
-  const { inbound, store, runtime } = await loadModules();
+  const { inbound, store } = await loadModules();
   const longReply = "段".repeat(5_000 * 4 + 100); // 5 片
   const { agent } = makeFakeAgent(() => longReply);
-  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  inbound.setQqInboundAgentForTests(agent);
   installFakeFetch();
   const binding = store.listQqBindings()[0];
 
@@ -239,9 +240,9 @@ test("长回复分片：前 4 片被动（msg_seq 递增），第 5 片起走主
 
 test("被动回复超限（40034128）回落主动；重复 seq（40054005）视为已发送", async () => {
   await resetInboundState();
-  const { inbound, store, runtime } = await loadModules();
+  const { inbound, store } = await loadModules();
   const { agent } = makeFakeAgent(() => "回复一|回复二"); // 单片，两次入站各一条
-  inbound.setQqInboundAgentForTests(agent as unknown as runtime.RuntimeAgent);
+  inbound.setQqInboundAgentForTests(agent);
   const binding = store.listQqBindings()[0];
 
   // 第一轮：被动请求被平台拒绝（超量）→ 回落主动重发。

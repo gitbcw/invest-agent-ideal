@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { AutomationSchedulerDependencies } from "../src/scheduler/automation.js";
 
 // Import the runtime only after this test has isolated all persistent paths.
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-automation-reliability-"));
@@ -283,7 +284,7 @@ test("concurrent claim callers serialize through the SQLite task mutex", async (
 });
 
 test("scheduler tick suppresses same-process duplicate dispatch while a run is in flight", async () => {
-  const { automation } = await fixture();
+  await fixture();
   const scheduler = await import("../src/scheduler/automation.js");
   scheduler.__test__.runningAutomationTasks.clear();
   const task = await createActiveTask();
@@ -299,7 +300,7 @@ test("scheduler tick suppresses same-process duplicate dispatch while a run is i
       await runGate;
       return { run: { runId: `fake-${calls}`, status: "succeeded" }, task: dueTask } as never;
     },
-  } as scheduler.AutomationSchedulerDependencies;
+  } satisfies AutomationSchedulerDependencies;
 
   const firstTick = await scheduler.runAutomationSchedulerTick(new Date("2020-01-01T00:01:00.000Z"), dependencies);
   const secondTick = await scheduler.runAutomationSchedulerTick(new Date("2020-01-01T00:01:01.000Z"), dependencies);
@@ -340,7 +341,7 @@ test("scheduler admission caps process-wide concurrency and leaves later due wor
       await new Promise<void>((resolve) => releases.push(resolve));
       return { run: { runId: `fake-${calls.length}`, status: "succeeded" }, task: due.find((item) => item.taskId === input.taskId) } as never;
     },
-  } as scheduler.AutomationSchedulerDependencies;
+  } satisfies AutomationSchedulerDependencies;
   try {
     const firstTick = await scheduler.runAutomationSchedulerTick(new Date("2020-01-01T00:02:00.000Z"), dependencies);
     assert.deepEqual(firstTick, { due: 2, started: 1 });
@@ -365,7 +366,7 @@ test("scheduler admission caps process-wide concurrency and leaves later due wor
 });
 
 test("stale scheduled queue slots terminalize as expired without invoking the model", async () => {
-  const { automation } = await fixture();
+  await fixture();
   const scheduler = await import("../src/scheduler/automation.js");
   scheduler.__test__.runningAutomationTasks.clear();
   const task = await createActiveTask();
@@ -386,7 +387,7 @@ test("stale scheduled queue slots terminalize as expired without invoking the mo
       modelCalls += 1;
       throw new Error("stale queue slots must not start the model");
     },
-  } as scheduler.AutomationSchedulerDependencies;
+  } satisfies AutomationSchedulerDependencies;
   try {
     const result = await scheduler.runAutomationSchedulerTick(new Date("2020-01-01T02:00:01.000Z"), dependencies);
     assert.deepEqual(result, { due: 1, started: 0 });
@@ -468,7 +469,7 @@ test("a queue slot expired by the scheduler tick reaches the failure notificatio
         modelCalls += 1;
         throw new Error("an expired slot must not start the model");
       },
-    } as scheduler.AutomationSchedulerDependencies);
+    } satisfies AutomationSchedulerDependencies);
     assert.deepEqual(result, { due: 1, started: 0 });
     assert.equal(modelCalls, 0);
 

@@ -147,7 +147,6 @@ test("apply with an explicit drifted payload is still rejected after the reuse f
   process.env.INVEST_AGENT_SANDBOX_SECRET_FILE = path.join(tempRoot, ".sandbox-secret");
 
   try {
-    const { eq } = await import("drizzle-orm");
     const { db, initDb } = await import("../src/db/index.js");
     const { conversationMessages, conversationSessions } = await import("../src/db/schema.js");
     const { ensureWorkspace, resolveWorkspacePath } = await import("../src/lib/workspace.js");

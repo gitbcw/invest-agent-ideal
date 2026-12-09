@@ -1,13 +1,13 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { buildMobilePrompt } from "../src/runtime/mobile-prompt.js";
+import { buildMobilePrompt, type CompactDailyReviewContext } from "../src/runtime/mobile-prompt.js";
 
-const reviewContext = {
+const reviewContext: CompactDailyReviewContext = {
   date: "2026-07-22",
   generatedAt: "2026-07-22T10:00:00.000Z",
   previousReview: null,
   openViewpoints: [],
-  marketIndex: null,
+  marketIndex: [],
   sourceQuality: [],
   holdings: [],
   watchlist: [],

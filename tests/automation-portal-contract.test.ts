@@ -31,8 +31,13 @@ const scopeA = {
 };
 const scopeB = { ...scopeA, userId: "portal-automation-b", assistantId: "portal-automation-instance-b", instanceId: "portal-automation-instance-b" };
 
-function command(scope: typeof scopeA, type: string, payload: Record<string, unknown> = {}) {
+function command(_scope: typeof scopeA, type: string, payload: Record<string, unknown> = {}) {
   return { protocolVersion: "2026-08-05", requestId: `req-${Math.random()}`, type, sentAt: new Date().toISOString(), payload };
+}
+
+/** PortalResponse.data 是 unknown：只认带字符串 taskId 的任务对象。 */
+function isCreatedTask(value: unknown): value is { taskId: string } {
+  return typeof value === "object" && value !== null && "taskId" in value && typeof value.taskId === "string";
 }
 
 test("Portal connector preserves the registered instance's owning project scope", async () => {
@@ -60,6 +65,7 @@ test("Portal automation commands use registered scope and expose the task contra
     instruction: "根据规则整理一份简短的维护说明。",
   }) as any);
   assert.equal(malicious.ok, false);
+  assert.ok(malicious.error, "a rejected command carries a structured error");
   assert.equal(malicious.error.code, "INVALID_REQUEST");
   const created = await connector.__test__.handleCommand(scopeA, command(scopeA, "automation.create", {
     name: "Portal 任务",
@@ -88,6 +94,7 @@ test("Portal connector rejects cross-user run, run-detail, and continue requests
     instruction: "根据规则整理一份简短的维护说明。",
   }) as any);
   const task = created.data;
+  assert.ok(isCreatedTask(task), "automation.create returns the created task object");
   const claimed = await automation.claimAutomationTaskRun({
     userId: scopeA.userId,
     instanceId: scopeA.instanceId,

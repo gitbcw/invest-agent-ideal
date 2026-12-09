@@ -46,6 +46,10 @@ function fakeClient(options: { statuses?: string[]; reject?: string; statusThrow
   const queue = [...(options.statuses ?? [])];
   const financialHash = options.financialHash ?? `fh_${"c".repeat(20)}`;
   const client: BacktestQsseClient = {
+    async preflight(request) {
+      calls.push({ tool: "preflight", input: request });
+      return {};
+    },
     async run(input) {
       calls.push({ tool: "run", input });
       if (options.reject) throw new BacktestError("BACKTEST_QSSE_REJECTED", options.reject);
@@ -99,7 +103,9 @@ test("judgments are validated against the contract and stamped with server prove
   const f = await fixture;
   const protocol = { signals: [{ rule_key: "news" }] };
   const [judgment] = f.runs.normalizeJudgments([JUDGMENT], f.context, protocol);
-  assert.equal(judgment.qsse.provenance.model.id, "test-model-a");
+  const stampedModel = judgment.qsse.provenance.model;
+  assert.ok(typeof stampedModel === "object" && stampedModel !== null && "id" in stampedModel, "provenance.model must be stamped as an object");
+  assert.equal(stampedModel.id, "test-model-a");
   assert.equal(judgment.qsse.provenance.recorded_by, "invest-agent-service");
   assert.equal(judgment.qsse.valid_to, null, "no end date = stays effective until overridden");
   assert.deepEqual(judgment.qsse.unknowns, []);
@@ -193,8 +199,11 @@ test("a rejected submission fails the run with the engine's reason; nothing is f
   await f.runner.runBacktest({ context: f.context, runId: started.run.runId, clientFactory: () => fake.client, pollIntervalMs: 1 });
   const view = f.runs.publicBacktestRun(f.runs.getBacktestRun(f.context, started.run.runId));
   assert.equal(view.status, "failed");
-  assert.equal(view.error.code, "BACKTEST_QSSE_REJECTED");
-  assert.match(view.error.message as string, /INVALID_PARAMETER/);
+  const failure = view.error;
+  assert.ok(failure, "a failed run carries the engine's reason");
+  assert.equal(failure.code, "BACKTEST_QSSE_REJECTED");
+  assert.ok(typeof failure.message === "string", "the engine's message is kept as text");
+  assert.match(failure.message, /INVALID_PARAMETER/);
   assert.equal(view.summary, null, "failed is a program error, not a quant result");
   assert.equal(view.financialHash, null);
 });

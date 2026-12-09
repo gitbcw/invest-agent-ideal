@@ -50,7 +50,11 @@ async function rowsOf(bytes: Buffer, sheetName: string): Promise<unknown[][]> {
   await workbook.xlsx.load(bytes as unknown as ExcelJS.Buffer);
   const sheet = workbook.getWorksheet(sheetName);
   assert.ok(sheet, `sheet ${sheetName} exists`);
-  return (sheet.getRows(1, sheet.rowCount) ?? []).map((row) => row.values?.slice(1) ?? []);
+  return (sheet.getRows(1, sheet.rowCount) ?? []).map((row) => {
+    // exceljs 行值既可能是数组也可能是列名映射；报告按位置断言，取第 2 列起。
+    assert.ok(Array.isArray(row.values), "row values must be positional");
+    return row.values.slice(1);
+  });
 }
 
 test("the workbook reproduces the sections verbatim with typed numbers", async () => {

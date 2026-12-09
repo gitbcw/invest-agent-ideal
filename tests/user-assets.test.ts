@@ -176,7 +176,9 @@ test("normalizes newly submitted CSV into a formatted XLSX asset", async () => {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
   const payload = await assets.readCurrentUserAsset({ ...scopeA, assetId: created.assetId });
-  await (workbook.xlsx.load as unknown as (input: ArrayBuffer) => Promise<unknown>)(payload.bytes.buffer.slice(payload.bytes.byteOffset, payload.bytes.byteOffset + payload.bytes.byteLength));
+  // exceljs 的类型把 load 入参声明为 `interface Buffer extends ArrayBuffer`，与 Node 的 Buffer 不是同一个类型：
+  // 传按 byteOffset 切出的独立 ArrayBuffer 副本，才能按真实类型对上。
+  await workbook.xlsx.load(payload.bytes.buffer.slice(payload.bytes.byteOffset, payload.bytes.byteOffset + payload.bytes.byteLength) as ArrayBuffer);
   const sheet = workbook.getWorksheet("数据")!;
   assert.equal(sheet.getCell("A1").value, "日期");
   assert.equal(sheet.getCell("C2").value, "含,逗号");

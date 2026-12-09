@@ -208,10 +208,12 @@ test("portfolio.apply_changes applies one confirmed, revision-bound portfolio tr
       operation: "portfolio.apply_changes",
       payload: stalePayload,
     }, context) as { confirmationId: string };
-    replaceMastraPortfolioProjection(userId, instanceId, {
+    // 投影运行时保留完整载荷（含 last_confirmed_at）；先落变量再传入，类型按 Projection 收窄。
+    const staleProjection = {
       ...readMastraPortfolioProjection(userId, instanceId),
       last_confirmed_at: "2026-07-26T12:00:00.000Z",
-    }, result.revision);
+    };
+    replaceMastraPortfolioProjection(userId, instanceId, staleProjection, result.revision);
     await db.insert(conversationMessages).values({
       messageId: "portfolio-change-stale-confirmation-message",
       conversationId,

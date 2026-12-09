@@ -70,11 +70,14 @@ export async function createContext(scope: TestScope, options: { withProvenance?
 }
 
 export async function createStrategy(tools: unknown, context: Record<string, unknown>, name: string, text: string) {
+  // strategy.create 返回的 strategy 是 StrategyCard：当前版本字段名为 currentVersionId。
   const created = await (tools as { callServiceTool: Function }).callServiceTool("strategy.create", { name, text }, context) as {
-    ok: boolean; strategy: { strategyId: string; versionId: string };
+    ok: boolean; strategy: { strategyId: string; currentVersionId: string | null };
   };
   if (!created.ok) throw new Error(`strategy.create failed: ${JSON.stringify(created)}`);
-  return { strategyId: created.strategy.strategyId, versionId: created.strategy.currentVersionId as string };
+  const { strategyId, currentVersionId } = created.strategy;
+  if (!currentVersionId) throw new Error(`strategy.create left the strategy without an adopted version: ${JSON.stringify(created)}`);
+  return { strategyId, versionId: currentVersionId };
 }
 
 export function seedConversation(db: { sqlite: { prepare: (sql: string) => { run: (...args: unknown[]) => unknown } } }, scope: TestScope): void {

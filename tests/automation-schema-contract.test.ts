@@ -384,7 +384,7 @@ test("text-kind column rules survive the task-edit boundary intact (2026-09-12 c
 
   // 编辑边界同一条链路：updateAutomationTask 也不能剥字段。
   const updated = await automation.updateAutomationTask({
-    ...baseScope, taskId: task.taskId, editSource: "test",
+    ...baseScope, taskId: task.taskId, editSource: "portal",
     instruction: "按 17 列契约追加当日行业复盘行（编辑后）。",
   });
   const afterEdit = updated.revision.output.mode === "update"

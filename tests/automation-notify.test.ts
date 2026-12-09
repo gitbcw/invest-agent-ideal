@@ -150,7 +150,7 @@ test("new generic tasks inherit the user default delivery only when delivery is 
 
 test("second consecutive failure stays aggregated (no new job); recovery default-silent (T-539) with attention resolved", async () => {
   const task = await createScheduledTask("notify-aggregate");
-  const f1 = await failRun(task.taskId, "na-fail-1");
+  await failRun(task.taskId, "na-fail-1");
   const f2 = await failRun(task.taskId, "na-fail-2");
   assert.equal(f2.run.status, "failed");
   let jobs = notifyJobs(task.taskId);
@@ -275,7 +275,7 @@ async function attentionItemsFor(taskId: string, status?: "open" | "resolved") {
 }
 
 test("T-539: failure writes attention fact + wechat job; consecutive failures dedup into one open item", async () => {
-  const { db } = await fixture;
+  await fixture;
   const task = await createScheduledTask("notify-t539-a");
   await failRun(task.taskId, "t539a-f1");
   let items = await attentionItemsFor(task.taskId, "open");

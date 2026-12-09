@@ -169,7 +169,8 @@ test("90 天滚动清理：只删过期载荷行，不碰主体记录", async ()
 
   const result = retention.purgeExpiredAutomationToolPayloads({ now });
   assert.equal(result.deleted, 2);
-  const remaining = sqlite.prepare("SELECT run_id FROM automation_tool_payloads ORDER BY run_id").all().map((r: { run_id: string }) => r.run_id);
+  const remaining = (sqlite.prepare("SELECT run_id FROM automation_tool_payloads ORDER BY run_id").all() as Array<{ run_id: string }>)
+    .map((row) => row.run_id);
   assert.deepEqual(remaining.filter((runId) => runId.startsWith("atrun_old") || runId.startsWith("atrun_edge")), []);
   assert.ok(remaining.includes("atrun_recent"));
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM agent_traces WHERE trace_id = 'keep-trace'").get().n, 1);

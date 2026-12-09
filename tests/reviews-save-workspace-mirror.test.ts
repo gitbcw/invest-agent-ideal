@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { ServiceToolContext } from "../src/mcp/service-tools-core.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-reviews-mirror-"));
 process.env.NODE_ENV = "test";
@@ -27,7 +28,7 @@ test("scheduled daily reviews.save mirrors the server-side report into the regis
   await mkdir(projectRoot, { recursive: true });
   await mastraWorkspaceRegistry.register({ ...scope, projectRoot });
 
-  const context = {
+  const context: ServiceToolContext = {
     ...scope,
     conversationId: `scheduler:daily-review:${scope.userId}:${scope.instanceId}`,
     expectedReviewKind: "daily",

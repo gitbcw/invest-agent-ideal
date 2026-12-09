@@ -4,11 +4,9 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-
-type SessionModule = typeof import("../src/channels/qq-bind-session.js");
-type ConnectModule = typeof import("../src/channels/qq-connect.js");
-type StoreModule = typeof import("../src/channels/qq-binding-store.js");
-type BotModule = typeof import("../src/channels/qq-bot.js");
+// 仅取类型、编译期擦除：运行时仍在下方 env 就绪后动态 import。
+import type * as SessionTypes from "../src/channels/qq-bind-session.js";
+import type * as ConnectTypes from "../src/channels/qq-connect.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-qq-binding-"));
 process.env.NODE_ENV = "test";
@@ -87,11 +85,13 @@ function qqConnectStub(polls: Array<"pending" | "expired" | "error" | "done">, o
   return { calls, fetchImpl };
 }
 
-type ConnectStarter = NonNullable<SessionModule["QqBindSessionDependencies"]["startConnect"]>;
+type ConnectCallbacks = ConnectTypes.QqConnectCallbacks;
+type ConnectCredentials = ConnectTypes.QqConnectCredentials;
+type ConnectStarter = NonNullable<SessionTypes.QqBindSessionDependencies["startConnect"]>;
 
 /** 同步回调的连接替身：会话层必须经得起连接在 stop() 里立刻回调 onFailure。 */
-function connectStub(): { started: Array<{ callbacks: ConnectModule["QqConnectCallbacks"]; stopped: boolean }>; startConnect: ConnectStarter; last: () => { callbacks: ConnectModule["QqConnectCallbacks"]; stopped: boolean } } {
-  const started: Array<{ callbacks: ConnectModule["QqConnectCallbacks"]; stopped: boolean }> = [];
+function connectStub(): { started: Array<{ callbacks: ConnectCallbacks; stopped: boolean }>; startConnect: ConnectStarter; last: () => { callbacks: ConnectCallbacks; stopped: boolean } } {
+  const started: Array<{ callbacks: ConnectCallbacks; stopped: boolean }> = [];
   const startConnect: ConnectStarter = (callbacks) => {
     const entry = { callbacks, stopped: false };
     started.push(entry);
@@ -107,7 +107,7 @@ function connectStub(): { started: Array<{ callbacks: ConnectModule["QqConnectCa
 async function sessionsWith(
   startConnect: ConnectStarter,
   extra: { renderQrcode?: (url: string) => Promise<string>; idleTimeoutMs?: number } = {},
-): Promise<SessionModule["QqBindSessions"]> {
+): Promise<SessionTypes.QqBindSessions> {
   const { QqBindSessions } = (await mod).sessions;
   return new QqBindSessions({
     startConnect,
@@ -129,7 +129,7 @@ test("QR connect creates a bind task, shows its link, polls, and returns the dec
   const { connect } = await mod;
   const stub = qqConnectStub(["pending", "done"]);
   const events: string[] = [];
-  let credentials: ConnectModule["QqConnectCredentials"] | undefined;
+  let credentials: ConnectCredentials | undefined;
   let failure: Error | undefined;
   const stop = connect.startQqConnect({
     onSuccess: (next) => { credentials = next; events.push("success"); },
@@ -149,7 +149,7 @@ test("QR connect rides out a transient poll failure and refreshes the task after
   const stub = qqConnectStub(["error", "pending", "expired", "done"]);
   const links: string[] = [];
   let expired = 0;
-  let credentials: ConnectModule["QqConnectCredentials"] | undefined;
+  let credentials: ConnectCredentials | undefined;
   const stop = connect.startQqConnect({
     onSuccess: (next) => { credentials = next; },
     onFailure: () => {},

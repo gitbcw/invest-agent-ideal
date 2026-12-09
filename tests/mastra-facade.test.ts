@@ -457,7 +457,7 @@ test("tool-error events survive verbatim on the forensics sink (T-328)", async (
 test("progress events carry strictly increasing seq and a throwing callback never fails the turn", async () => {
   const runner = createMastraTurnRunner();
   const suffix = `${process.pid}-${Date.now()}`;
-  const seen: Array<{ seq: number; conversationId: string; kind: string }> = [];
+  const seen: Array<{ seq: number; conversationId: string | undefined; kind: string }> = [];
   const healthy = await runner({
     conversationId: `progress-seq-${suffix}`,
     text: "你好",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { z } from "zod/v4";
 
 import { ALL_SERVICE_TOOL_SPECS } from "../src/mastra/tools/tool-specs.js";
 import { TOOL_SPECS as MASTRA_TOOL_SPECS } from "../src/mastra/tools/registry.js";
@@ -59,15 +60,16 @@ test("automation schedule and list filters agree on the monthly frequency (8-31 
   assert.ok(create);
   const schedule = create.inputSchema.schedule;
   assert.ok(schedule, "automation.create must define schedule");
-  const monthlySchedule = schedule.safeParse?.({ frequency: "monthly", time: "09:00", timezone: "Asia/Shanghai", monthlyDay: 1 });
-  assert.equal(monthlySchedule?.success, true, "automation.create schedule must accept monthly");
+  // inputSchema 的字段类型是 zod 基类 $ZodType（没有 safeParse 方法），用独立函数 z.safeParse 解析。
+  const monthlySchedule = z.safeParse(schedule, { frequency: "monthly", time: "09:00", timezone: "Asia/Shanghai", monthlyDay: 1 });
+  assert.equal(monthlySchedule.success, true, "automation.create schedule must accept monthly");
 
   const list = ALL_SERVICE_TOOL_SPECS.find((spec) => spec.id === "automation.list");
   assert.ok(list);
   const frequencies = list.inputSchema.frequencies;
   assert.ok(frequencies, "automation.list must define frequencies");
-  const monthlyFilter = frequencies.safeParse?.(["monthly"]);
-  assert.equal(monthlyFilter?.success, true, "automation.list frequencies must accept monthly");
+  const monthlyFilter = z.safeParse(frequencies, ["monthly"]);
+  assert.equal(monthlyFilter.success, true, "automation.list frequencies must accept monthly");
 });
 
 test("write tools are not marked readOnly", () => {

@@ -54,9 +54,11 @@ test("运行列表只含当前 scope，并带策略显示名", async () => {
   });
   const mine = views.listBacktestRunViews(scope).find((item) => item.runId === started.run.runId);
   assert.ok(mine, "own run is listed");
-  assert.equal(mine?.strategyId, undefined, "视图不暴露内部主键之外的 scope 字段");
   assert.equal(typeof mine?.strategyName, "string");
-  assert.ok(!("userId" in (mine ?? {})), "list view carries no scope columns");
+  // 视图只暴露内部主键（runId / protocolId），不携带 scope 列（userId / projectId / instanceId）。
+  for (const column of ["userId", "projectId", "instanceId"]) {
+    assert.equal(column in mine, false, `list view must not carry scope column: ${column}`);
+  }
   for (const other of [
     { userId: "brv-user-b", projectId: PROJECT_ID, instanceId: "brv-instance-a" },
     { userId: "brv-user-a", projectId: PROJECT_ID, instanceId: "brv-instance-b" },

@@ -50,7 +50,7 @@ test("partner cost breakdown buckets instances as cus_ keys, never groups by use
       });
       assert.equal(response.statusCode, 200, response.body);
       const body = response.json();
-      const groups = body.agentUsage.groups as Array<{ bucket: string; customerLabel?: string }>;
+      const groups = body.agentUsage.groups as Array<{ bucket: string; customerLabel?: string; totalTokens: number }>;
       const { createHmac } = await import("node:crypto");
       const expectedKey = "cus_" + createHmac("sha256", process.env.PLATFORM_ANONYMIZATION_SECRET!).update(instanceId).digest("hex").slice(0, 12);
       // Partner 不能按明文 scope 筛选：响应里是全部客户的桶，其中本实例的用量落在它自己的客户键下。

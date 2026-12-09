@@ -166,7 +166,7 @@ test("rejects a fake XLSX conversation delivery", async () => {
 });
 
 test("daily, weekly and monthly reports atomically create quota-counted mappings", async () => {
-  const { workspaceRoot, mod, sqlite } = await getCtx();
+  const { mod, sqlite } = await getCtx();
   const userId = "mapped-report-user";
   const instanceId = "mapped-report-instance";
   const projectId = "mapped-report-project";
@@ -194,7 +194,7 @@ test("daily, weekly and monthly reports atomically create quota-counted mappings
 });
 
 test("report quota failure rolls back the artifact row, mapping and reservation", async () => {
-  const { workspaceRoot, mod, sqlite } = await getCtx();
+  const { mod, sqlite } = await getCtx();
   const userId = "mapped-report-full-user";
   const instanceId = "mapped-report-full-instance";
   const projectId = "mapped-report-full-project";

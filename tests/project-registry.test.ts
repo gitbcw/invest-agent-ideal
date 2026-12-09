@@ -18,7 +18,7 @@ const LEGACY_USER_ID = "test-deleted-user";
 const LEGACY_INSTANCE_ID = "invest-agent-test-deleted-user";
 
 interface Modules {
-  db: import("../src/db/index.js").db;
+  db: typeof import("../src/db/index.js").db;
   schema: typeof import("../src/db/schema.js");
   registry: typeof import("../src/platform/project-registry.js");
   workspace: typeof import("../src/lib/workspace.js");

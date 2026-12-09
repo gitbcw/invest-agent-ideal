@@ -241,7 +241,10 @@ test("feedback comment: dislike dialog submit, omit preserves, empty clears, rev
     rating: "dislike",
     comment: "x".repeat(600),
   });
-  assert.equal(truncated.metadata?.userFeedbackComment?.length, 500);
+  // metadata.userFeedbackComment 在类型上是 unknown：先确认仍是字符串，再量长度。
+  const truncatedComment: unknown = truncated.metadata?.userFeedbackComment;
+  assert.ok(typeof truncatedComment === "string", "truncated comment must stay a string");
+  assert.equal(truncatedComment.length, 500);
 
   // 撤销标注（再次点击踩按钮）：rating 与 comment 一并清除。
   const revoked = conversations.setConversationMessageFeedback({

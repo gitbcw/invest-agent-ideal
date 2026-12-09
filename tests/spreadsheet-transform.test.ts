@@ -4,6 +4,13 @@ import { readFile, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import type { CellValue, RowValues } from "exceljs";
+
+/** exceljs 行值既可能是按列号排列的数组，也可能是列名映射；本用例按位置断言。 */
+function cellAt(row: RowValues, index: number): CellValue | undefined {
+  assert.ok(Array.isArray(row), "row values must be positional");
+  return row[index];
+}
 
 test("spreadsheet.transform applies structured changes to a staged workbook", async () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), "invest-agent-sheet-transform-"));
@@ -59,10 +66,10 @@ test("spreadsheet.transform applies structured changes to a staged workbook", as
     );
     const rows = reopened.getWorksheet("热点")!.getSheetValues().filter(Boolean);
     assert.equal(rows.length, 4, "nested appendRows must expand into one row per record");
-    assert.equal(String(rows[2][1]), "2026-W33");
-    assert.equal(String(rows[3][2]), "AI 算力");
+    assert.equal(String(cellAt(rows[2], 1)), "2026-W33");
+    assert.equal(String(cellAt(rows[3], 2)), "AI 算力");
     // 每个单元格必须是标量，不允许整行被压成 JSON 字符串。
-    assert.ok(!String(rows[2][1]).startsWith("["));
+    assert.ok(!String(cellAt(rows[2], 1)).startsWith("["));
 
     // 越界路径必须被拒绝（暂存目录之外不可读写）。
     const escape = await callServiceTool("spreadsheet.transform", {

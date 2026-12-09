@@ -18,6 +18,7 @@ process.once("exit", () => rmSync(TEST_ROOT, { recursive: true, force: true }));
 
 type AutomationModule = typeof import("../src/services/automation-tasks.js");
 type DbModule = typeof import("../src/db/index.js");
+type GenericAutomationExecutor = import("../src/services/generic-automation-runner.js").GenericAutomationExecutor;
 
 const scopeA = { userId: "automation-user-a", instanceId: "automation-instance-a", projectId: "invest-agent" };
 const scopeB = { userId: "automation-user-b", instanceId: "automation-instance-b", projectId: "invest-agent" };
@@ -304,7 +305,7 @@ test("keeps all automation runs out of chat until the user explicitly continues"
   const genericRunner = await import("../src/services/generic-automation-runner.js");
   const task = await createTask();
   let executorCalls = 0;
-  const executor: typeof genericRunner.GenericAutomationExecutor = async ({ scope, run }) => {
+  const executor: GenericAutomationExecutor = async ({ scope, run }) => {
     executorCalls += 1;
     assert.equal(scope.userId, scopeA.userId);
     assert.ok(run.runId);

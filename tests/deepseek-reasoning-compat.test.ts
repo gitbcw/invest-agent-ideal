@@ -19,8 +19,9 @@ import { runMastraTurn } from "../src/mastra/run-turn.js";
  */
 const toolCallPart = { type: "tool-call", toolCallId: "call_00", toolName: "get_price", input: {} };
 
-function assistantMessage(parts: unknown[]) {
-  return { role: "assistant", content: parts };
+/** assistant 消息的 content 既可以是 parts 数组，也可以是纯文本等非数组值。 */
+function assistantMessage(content: unknown) {
+  return { role: "assistant", content };
 }
 
 test("isDeepseekModel matches gateway descriptor, string, object and array forms", () => {
@@ -78,7 +79,7 @@ test("text-only assistant left by history filtering gains a reasoning placeholde
   const prompt = [assistantMessage([{ type: "text", text: "先读取数据" }])];
   const patched = ensureDeepseekReasoningPlaceholders(prompt);
   assert.ok(patched);
-  const parts = patched[0].content as Array<{ type: string; text?: string }>;
+  const parts = (patched[0] as { content: Array<{ type: string; text?: string }> }).content;
   assert.equal(parts[0]?.type, "reasoning");
   assert.equal(parts[0]?.text, " ");
   assert.deepEqual(parts[1], { type: "text", text: "先读取数据" });
@@ -149,9 +150,8 @@ test("deepseek instance patches reasoning_content on its own outbound wire body 
     }) as typeof fetch,
   });
 
-  const model = gateway.resolve("deepseek-flash") as {
-    doGenerate: (options: unknown) => Promise<unknown>;
-  };
+  const model = gateway.resolve("deepseek-flash");
+  assert.ok("doGenerate" in model, "deepseek must resolve to a language model instance, not a bare config (T-600)");
   await model.doGenerate({
     prompt: [
       { role: "user", content: [{ type: "text", text: "go" }] },

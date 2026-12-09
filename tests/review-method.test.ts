@@ -118,7 +118,7 @@ test("结果校验：缺项、状态不在契约里、同一实体重复都被�
   assert.throws(() => contract.normalizeReviewResult(normalizedContract, badStatus), /状态「通过」不在契约里/);
 
   const duplicated = draftResult();
-  const rows = (duplicated.items as Array<Record<string, unknown>>)[0].rows as unknown[];
+  const rows = (duplicated.items as Array<Record<string, unknown>>)[0].rows as Array<Record<string, unknown>>;
   rows.push({ ...rows[0] });
   assert.throws(() => contract.normalizeReviewResult(normalizedContract, duplicated), /同一个实体和日期/);
 

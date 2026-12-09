@@ -3,21 +3,22 @@ import { readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { createSandboxToken, sandboxContextFromUserContext, verifySandboxToken } from "../src/lib/sandbox-context.js";
+import { createSandboxToken, sandboxContextFromUserContext, verifySandboxToken, type SandboxContext } from "../src/lib/sandbox-context.js";
 
-const context = {
+const context: SandboxContext = {
   userId: "sandbox-test-user",
   projectId: "invest-agent",
   instanceId: "invest-agent-sandbox-test-user",
-  role: "user" as const,
-  channel: "weixin-mobile" as const,
-  backend: "codex" as const,
+  role: "user",
+  channel: "weixin-mobile",
+  // RuntimeBackend 类型现在只有 "mastra" 一个合法值。
+  backend: "mastra",
   conversationId: "sandbox-test-conversation",
-  permissions: ["read:self", "write:self"] as const,
+  permissions: ["read:self", "write:self"],
 };
 
 test("sandbox tokens preserve scope and reject tampering or expiry", () => {
-  const token = createSandboxToken({ ...context, permissions: [...context.permissions] }, 60_000);
+  const token = createSandboxToken(context, 60_000);
   const verified = verifySandboxToken(token);
 
   assert.equal(verified.userId, context.userId);
@@ -29,7 +30,7 @@ test("sandbox tokens preserve scope and reject tampering or expiry", () => {
   assert.ok(verified.expiresAt);
 
   assert.throws(() => verifySandboxToken(`${token.slice(0, -1)}x`), /SANDBOX_TOKEN_INVALID/);
-  const expired = createSandboxToken({ ...context, permissions: [...context.permissions] }, -1);
+  const expired = createSandboxToken(context, -1);
   assert.throws(() => verifySandboxToken(expired), /SANDBOX_TOKEN_EXPIRED/);
 });
 

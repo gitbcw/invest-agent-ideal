@@ -199,11 +199,6 @@
       "count": 1
     }
   },
-  "tests/agent-space-domain.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/automation-generic-tasks.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

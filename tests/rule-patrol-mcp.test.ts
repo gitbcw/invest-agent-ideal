@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { WatchRuleRecord } from "../src/services/watch-rules.js";
 
 process.env.WORKSPACE_BACKEND = "mastra";
 process.env.NODE_ENV = "test";
@@ -146,13 +147,17 @@ test("ma_cross dry-run reproduces production cross semantics", async () => {
 
   rules.setDailyKlineFetcherForTests(async () => klines);
   try {
-    const baseRule = {
+    // 与 createWatchRule 落库后的记录同形：schedule/severity/relationToPlan/source
+    // 由服务端派生（scheduleForRule / severityFromPriority / WATCH_RULE_RELATION）。
+    const baseRule: WatchRuleRecord = {
       id: 1, userId: "mg", instanceId: "invest-agent-mg", stockCode: "000629", stockName: "钒钛股份",
-      ruleType: "ma_cross" as const, targetScope: "holding" as const,
+      ruleType: "ma_cross", targetScope: "holding",
       params: { period: 25, direction: "break_below" },
       cooldown: { mode: "state", minutes: 240 },
-      notification: { priority: "P0" as const, push: true },
-      enabled: true, createdAt: "", updatedAt: "",
+      notification: { priority: "P0", push: true },
+      enabled: true,
+      schedule: "intraday", severity: "high", relationToPlan: "stage2_watch_rule", source: { kind: "service_api" },
+      createdAt: "", updatedAt: "",
     };
     const below = await rules.dryRunWatchRule(baseRule);
     assert.equal(below.triggered, true, "下穿应触发");
@@ -207,12 +212,15 @@ function makeKlines(bars: Array<{ close: number; high?: number; low?: number }>)
 test("revived indicator rules evaluate with production semantics", async () => {
   const rules = await import("../src/services/watch-rules.js");
 
-  const baseRule = {
+  // ruleType/params 由各条用例按指标类型补齐。
+  const baseRule: Omit<WatchRuleRecord, "ruleType" | "params"> = {
     id: 1, userId: "mg", instanceId: "invest-agent-mg", stockCode: "000629", stockName: "钒钛股份",
-    targetScope: "holding" as const,
+    targetScope: "holding",
     cooldown: { mode: "state", minutes: 240 },
-    notification: { priority: "P1" as const, push: true },
-    enabled: true, createdAt: "", updatedAt: "",
+    notification: { priority: "P1", push: true },
+    enabled: true,
+    schedule: "intraday", severity: "medium", relationToPlan: "stage2_watch_rule", source: { kind: "service_api" },
+    createdAt: "", updatedAt: "",
   };
 
   // MACD：110 天缓跌（100→67.3）+ 末日反弹到 75 → DIF(-1.461) 上穿 DEA(-1.971)

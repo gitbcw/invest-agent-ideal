@@ -200,6 +200,7 @@ test("validates create Markdown output and preserves immutable generic revisions
   });
   assert.equal(updated.status, "paused");
   assert.equal(updated.currentRevision, 2);
+  assert.equal(updated.revision.output.mode, "create");
   assert.equal(updated.revision.output.fileName, "detailed-note.md");
   assert.deepEqual((await automation.listAutomationTaskRevisions({ ...scope, taskId: task.taskId })).map((item) => item.revision), [2, 1]);
   assert.ok((await automation.listAutomationTasks(scope, { outputModes: ["create"] })).some((item) => item.taskId === task.taskId));
@@ -699,8 +700,7 @@ test("T-337: misprefixed or absolute filePath recovers via the unique staging ba
 });
 
 test("new automation spreadsheet outputs reject CSV in favor of XLSX", async () => {
-  const { automation, assets } = await fixture;
-  const runner = await import("../src/services/generic-automation-runner.js");
+  const { automation } = await fixture;
   await assert.rejects(() => automation.createAutomationTask({
     ...scope,
     taskId: "generic-create-csv-for-conversion",
@@ -1004,16 +1004,17 @@ test("typed review runs require a service-published artifact for the exact sched
 
   // 报告产出默认归组（2026-10-08）：周/月复盘 system 资产进「报告」文件夹。
   const userAssets = await import("../src/services/user-assets.js");
-  const db = await import("../src/db/index.js").then((m) => (m.default ?? m));
+  const db = await import("../src/db/index.js");
   const artifactRow = db.sqlite.prepare(
     "SELECT asset_id AS assetId FROM conversation_artifacts WHERE user_id=? AND instance_id=? AND relative_path=? AND deleted_at IS NULL LIMIT 1",
   ).get(scope.userId, scope.instanceId, "reports/weekly/2026-08-22_weekly.md") as { assetId?: string } | undefined;
   assert.ok(artifactRow?.assetId, "周复盘工件已绑定资产");
-  const reviewAsset = await userAssets.getUserAsset({ ...scope, assetId: artifactRow!.assetId! });
+  const reviewAsset = await userAssets.getUserAsset({ ...scope, assetId: artifactRow.assetId });
+  assert.ok(reviewAsset, "周复盘资产可按工件绑定的 assetId 读回");
   const folders = await userAssets.listUserAssetFolders(scope);
   const reportFolder = folders.find((f) => f.name === userAssets.DEFAULT_REPORT_FOLDER_NAME && !f.parentFolderId);
   assert.ok(reportFolder, "「报告」文件夹已自动创建");
-  assert.equal(reviewAsset.folderId, reportFolder!.folderId, "复盘资产已归入「报告」文件夹");
+  assert.equal(reviewAsset.folderId, reportFolder.folderId, "复盘资产已归入「报告」文件夹");
 });
 
 test("generic latest update uses the head read at run start and advances it once", async () => {
@@ -1213,7 +1214,6 @@ test("update run without stagedOutput fails unless outputSkipped is explicit (si
 test("appendRows guards: stale monthly rollover and malformed rows fail with teaching messages", async () => {
   const { automation, assets } = await fixture;
   const { convertCsvBytesToXlsx } = await import("../src/services/csv-xlsx-conversion.js");
-  const { instantiateMonthlyFileName } = await import("../src/services/automation-tasks.js");
   const runner = await import("../src/services/generic-automation-runner.js");
   const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 

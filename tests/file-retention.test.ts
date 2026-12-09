@@ -578,7 +578,7 @@ test("trash purge physically removes files only after the 30-day window and is i
     assert.ok(existsSync(trashPath));
 
     // Within the 30-day window — purge does nothing for THIS user's row.
-    const within = await fixture.deletionMod.purgeExpiredArtifactTrash({ now: new Date(Date.parse(confirmed.purgeAt) - 1) });
+    await fixture.deletionMod.purgeExpiredArtifactTrash({ now: new Date(Date.parse(confirmed.purgeAt) - 1) });
     // Our file must still be present even if other tests' rows were due.
     assert.ok(existsSync(trashPath));
 

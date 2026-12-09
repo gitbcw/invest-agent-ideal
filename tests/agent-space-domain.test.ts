@@ -237,15 +237,17 @@ async function setStateStatus(kind: StateKind, objectId: string, status: "disabl
   db.sqlite.prepare(`UPDATE agent_space_${kind}s SET status=?, updated_at=? WHERE ${idColumn}=?`).run(status, now, objectId);
 }
 
-function expectAgentSpaceError(fn: () => unknown, code: string): void {
+/** 断言 fn 同步抛出以 `${code}:` 开头的错误；description 说明该用例的业务含义，只进入失败信息。 */
+function expectAgentSpaceError(fn: () => unknown, code: string, description?: string): void {
+  const context = description ? ` (${description})` : "";
   try {
     fn();
   } catch (error) {
     const message = (error as Error).message;
-    assert.ok(message.startsWith(`${code}:`), `expected ${code}, got ${message}`);
+    assert.ok(message.startsWith(`${code}:`), `expected ${code}${context}, got ${message}`);
     return;
   }
-  assert.fail(`expected ${code} error, but call succeeded`);
+  assert.fail(`expected ${code} error${context}, but call succeeded`);
 }
 
 const CONTENT_A = { assetId: "asset_a1", assetVersionId: "ver_a1", contentChecksum: "chk_a1" } as const;
@@ -1293,7 +1295,7 @@ test("W2-R1: readopt can never make history-only versions current (owner channel
 
 test("W3-R1: system-template bytes are preserved at publish; template updates/deletions never break installed versions", async () => {
   const { db, space } = await fixture;
-  const { readFileSync, writeFileSync: wf, rmSync: rmf, mkdirSync: mkd } = await import("node:fs");
+  const { readFileSync, writeFileSync: wf, rmSync: rmf } = await import("node:fs");
   const tplRoot = process.env.SYSTEM_SKILLS_TEMPLATE_ROOT!;
   const contentRoot = db.sqlite === db.sqlite ? (process.env.SYSTEM_SKILLS_CONTENT_ROOT || path.join(process.env.RUNTIME_DATA_ROOT!, "system-skill-content")) : "";
   const storePath = (chk: string) => path.join(contentRoot, chk);
@@ -1312,7 +1314,7 @@ test("W3-R1: system-template bytes are preserved at publish; template updates/de
   const sysSkill = space.upsertSkill({ domain: "system", scope: null, slug: "w3r1-sys", name: "W3R1系统技能", ownerToken: OWNER_TOKEN, actor: "owner" });
   const sv1 = await space.addSkillVersion({ domain: "system", scope: null, skillId: sysSkill.skill_id, contentRef: { contentRefType: "system_template", systemTemplatePath: "w3r1-skill/SKILL.md", contentChecksum: CHK_OLD }, origin: "system_seed", ownerToken: OWNER_TOKEN, actor: "owner" });
   space.approveSkillVersion({ domain: "system", scope: null, skillId: sysSkill.skill_id, versionId: sv1.version_id, approvedBy: "owner", approvalRef: "owner-decision:2026-09-20/w3r1-v1", ownerToken: OWNER_TOKEN, actor: "owner" });
-  const rel1 = space.publishSkillRelease({ domain: "system", scope: null, skillId: sysSkill.skill_id, versionId: sv1.version_id, releaseVersion: "1.0.0", visibility: "public", publishedBy: "owner", isDefault: true, ownerToken: OWNER_TOKEN, actor: "owner" });
+  space.publishSkillRelease({ domain: "system", scope: null, skillId: sysSkill.skill_id, versionId: sv1.version_id, releaseVersion: "1.0.0", visibility: "public", publishedBy: "owner", isDefault: true, ownerToken: OWNER_TOKEN, actor: "owner" });
   const agentOld = space.createAgent({ scope: scopeA, name: "W3R1旧版助手", actor: "user:a" });
   space.applyDefaultSkillManifest({ scope: scopeA, agentId: agentOld.agent_id, actor: "system" });
   assert.ok((await space.resolveInstalledSkillContent(scopeA, agentOld.agent_id, sysSkill.skill_id)).bytes.equals(OLD), "v1 install reads the published bytes");
@@ -1760,7 +1762,7 @@ test("W4 rework R1: real-entry wiring — isolated injection captures the final 
     id: convMessageId,
     from: scopeA.userId,
     timestamp: Date.now(),
-    content: { text: "W4 装配模式验证" },
+    content: { type: "text", text: "W4 装配模式验证" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(convResponse.content?.type ?? "text", "text");
@@ -1784,7 +1786,7 @@ test("W4 rework R1: real-entry wiring — isolated injection captures the final 
     id: autoMessageId,
     from: scopeA.userId,
     timestamp: Date.now(),
-    content: { text: "W4 自动化装配验证" },
+    content: { type: "text", text: "W4 自动化装配验证" },
     context: {
       conversationId: `automation-run:${autoMessageId}`,
       channel: "automation",
@@ -1839,7 +1841,7 @@ test("W4 rework R1: real-entry wiring — isolated injection captures the final 
     id: legacyMessageId,
     from: scopeB.userId,
     timestamp: Date.now(),
-    content: { text: "W4 关闭模式验证" },
+    content: { type: "text", text: "W4 关闭模式验证" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeB.userId, projectId: scopeB.projectId, instanceId: scopeB.instanceId },
   });
   const legacyCapture = captured[captured.length - 1]!;
@@ -1912,7 +1914,7 @@ test("W4 rework R5-R9 at the model boundary: platform base, content blocking, st
   const r5MessageId = randomUUID();
   await runtimeAgent.handleMessage({
     id: r5MessageId, from: scopeA.userId, timestamp: Date.now(),
-    content: { text: "R5 平台段验证" },
+    content: { type: "text", text: "R5 平台段验证" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   const r5System = systemPromptOf(assemblyCaptures()[assemblyCaptures().length - 1]!);
@@ -2077,7 +2079,7 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   const webIndex = assemblyCaptures().length;
   await runtimeAgent.handleMessage({
     id: webMessageId, from: scopeA.userId, timestamp: Date.now(),
-    content: { text: "R5 web 通道验证" },
+    content: { type: "text", text: "R5 web 通道验证" },
     context: { conversationId: "conv_w1", channel: "web", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(assemblyCaptures().length, webIndex + 1, "the web turn reached the model boundary");
@@ -2094,7 +2096,7 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   } as never);
   await runtimeAgent.handleMessage({
     id: weixinMessageId, from: scopeA.userId, timestamp: Date.now(),
-    content: { text: "R5 微信通道验证" },
+    content: { type: "text", text: "R5 微信通道验证" },
     context: { conversationId: "conv_w1", channel: "weixin-mobile", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(assemblyCaptures().length, weixinIndex + 1, "the weixin-mobile turn reached the model boundary (onboarding completed)");
@@ -2119,7 +2121,7 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   assert.notEqual(modelHealthBeforeBlocked, undefined, "precondition: the earlier successful turn wrote model health state");
   await runtimeAgent.handleMessage({
     id: r6MessageId, from: scopeA.userId, timestamp: Date.now(),
-    content: { text: "R6 真实入口阻断验证" },
+    content: { type: "text", text: "R6 真实入口阻断验证" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(assemblyCaptures().length, beforeBlocked, "real conversation entry makes ZERO assembly model calls while required method content is broken");
@@ -2129,7 +2131,7 @@ test("W4 rework round 3 (R5/R6/R9 residual): channel policy at real entries, con
   wf(v1File, v1Original);
   await runtimeAgent.handleMessage({
     id: r6MessageId, from: scopeA.userId, timestamp: Date.now(),
-    content: { text: "R6 真实入口阻断验证（恢复后重试）" },
+    content: { type: "text", text: "R6 真实入口阻断验证（恢复后重试）" },
     context: { conversationId: "conv_w1", channel: "api", userId: scopeA.userId, projectId: scopeA.projectId, instanceId: scopeA.instanceId },
   });
   assert.equal(assemblyCaptures().length, beforeBlocked + 1, "the same request succeeds at the real entry after bytes are restored");

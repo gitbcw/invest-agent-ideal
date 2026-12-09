@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import type { ServiceToolContext } from "../src/mcp/service-tools-core.js";
 import type { RuntimeAgent } from "../src/runtime/agent.js";
 
 test("Portal receipts use committed rule IDs and bound downloadable files", async (t) => {
@@ -25,9 +26,8 @@ test("Portal receipts use committed rule IDs and bound downloadable files", asyn
   const conversationId = "web_receipt_test";
   initDb();
   await ensureWorkspace({ ...scope, tenantId: scope.userId });
-  const toolContext = { ...scope, conversationId, workspacePath: resolveWorkspacePath(scope.userId), channel: "web" };
+  const toolContext: ServiceToolContext = { ...scope, conversationId, workspacePath: resolveWorkspacePath(scope.userId), channel: "web" };
   const chat = (text: string, reply: (traceId: string) => Promise<string>) => chatViaConversationLog({
-    scope,
     ...scope,
     conversationId,
     text,

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -182,7 +183,10 @@ test("non-empty failures never trigger the repair turn", async () => {
 test("failed review runs with a published artifact still deliver the archived report (T-595 compensation)", async () => {
   const { automation, sqlite } = await fixture;
   const runner = await import("../src/services/generic-automation-runner.js");
-  const { publishServiceOwnedReviewArtifact } = await import("../src/services/conversation-artifacts.js");
+  // 日报落稿走 reviews.save 的真实分支：报告镜像进项目目录后登记为产物。
+  // publishServiceOwnedReviewArtifact 只受理周/月复盘，日报不经过它。
+  const { publishConversationArtifact } = await import("../src/services/conversation-artifacts.js");
+  const { resolveProjectStorageRoot } = await import("../src/services/project-storage-root.js");
   const task = await automation.createAutomationTask({
     ...scope,
     taskId: "empty-repair-compensate-delivery",
@@ -204,13 +208,22 @@ test("failed review runs with a published artifact still deliver the archived re
     idempotencyKey: "empty-repair-compensate-once",
     executor: async (input) => {
       const target = runner.resolveGenericAutomationReviewTarget(task, input.run)!;
-      await publishServiceOwnedReviewArtifact({
-        ...scope,
-        assistantId: scope.instanceId,
-        conversationId: target.conversationId,
-        kind: target.kind,
-        reportKey: target.reportKey,
-        content: "# daily report\n",
+      const reportPath = `reports/${target.kind}/${target.reportKey}.md`;
+      const projectRoot = await resolveProjectStorageRoot(scope);
+      await mkdir(path.join(projectRoot, "reports", target.kind), { recursive: true });
+      await writeFile(path.join(projectRoot, reportPath), "# daily report\n");
+      await publishConversationArtifact({
+        userId: scope.userId,
+        instanceId: scope.instanceId,
+        relativePath: reportPath,
+        kind: "report",
+        title: `每日复盘 ${target.reportKey}`,
+        scope: {
+          projectId: scope.projectId,
+          assistantId: scope.instanceId,
+          conversationId: target.conversationId,
+          source: "reviews.save",
+        },
       });
       return emptyResponseFailure();
     },
@@ -340,6 +353,8 @@ test("force-final review repair can publish the required artifact before complet
         repairCanPublish = input.repairContext.allowReviewPublication;
         if (repairCanPublish) {
           const target = runner.resolveGenericAutomationReviewTarget(task, input.run)!;
+          // 服务持有的产物发布只受理周/月复盘：本用例是周复盘任务，目标必然是周/月。
+          assert.ok(target.kind === "weekly" || target.kind === "monthly", "weekly review repair publishes a periodic review");
           await publishServiceOwnedReviewArtifact({
             ...scope,
             assistantId: scope.instanceId,

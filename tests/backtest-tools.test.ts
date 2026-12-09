@@ -19,6 +19,11 @@ import {
   startFakeQsse,
   waitForTerminal,
 } from "./helpers/backtest-fixture.js";
+import type { ServiceToolContext } from "../src/mcp/service-tools-core.js";
+import type { publicProtocol } from "../src/services/backtest-protocols.js";
+
+/** 冻结/复用后返回给模型的协议公开视图（服务端 publicProtocol 的返回形状）。 */
+type PublicProtocol = ReturnType<typeof publicProtocol>;
 
 const root = prepareTempRoot("invest-agent-backtest-tools-");
 process.once("exit", () => cleanupTempRoot(root));
@@ -48,29 +53,25 @@ const PROTOCOL = {
   selection: { mode: "top_n", top_n: 2, order: "desc", expression: "$close" },
 };
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** 冻结一份协议：准备（服务端登记确认草案）→ 用户确认 → 冻结。 */
 async function freezeProtocol(
   f: Fixture,
-  context: Record<string, unknown>,
+  context: ServiceToolContext,
   strategy: { strategyId: string },
   protocol: unknown = PROTOCOL,
   key = "k1",
   scope: { userId: string; projectId: string; instanceId: string; conversationId: string } = f.scopeA,
-) {
+): Promise<PublicProtocol> {
   const prepared = await f.tools.callServiceTool("backtest.prepare", { strategyId: strategy.strategyId, protocol }, context) as Record<string, any>;
   // 同版本同内容的协议第二次直接复用——这正是设计要的“零二次确认”
-  if (prepared.status === "reused") return prepared.protocol as { protocolId: string; protocolHash: string; summary: string[]; strategyVersionId: string };
+  if (prepared.status === "reused") return prepared.protocol;
   assert.equal(prepared.status, "requires_confirmation", JSON.stringify(prepared));
   assert.ok(prepared.confirmationId, "prepare registers the confirmation draft itself");
   addUserConfirmation(f.db, scope, `msg-freeze-${key}`, "确认");
   const frozen = await f.tools.callServiceTool("backtest.protocol.freeze", { confirmationId: prepared.confirmationId, confirmedByUser: true }, context) as Record<string, any>;
   assert.equal(frozen.status, "frozen", JSON.stringify(frozen));
   assert.equal("canonicalJson" in frozen.protocol, false, "frozen answer exposes the public view, not the DB row");
-  return frozen.protocol as { protocolId: string; protocolHash: string; summary: string[]; strategyVersionId: string };
+  return frozen.protocol;
 }
 
 function draftRow(f: Fixture, confirmationId: string): { operation: string; request_body: string } {
@@ -455,6 +456,7 @@ test("null in a confirmed draft survives the confirmation flow: a no-limit proto
   f.engine.mode = "default";   // 只要协议保留涨跌停约束，这个引擎就会要求同意近似
   const noLimit = { ...PROTOCOL, execution: { limit_threshold: null, volume_limit: null }, selection: { ...PROTOCOL.selection, top_n: 7 } };
   const protocol = await freezeProtocol(f, f.contextA, f.strategy, noLimit, "k-null");
+  assert.ok(protocol.protocol.execution, "the frozen protocol carries the execution semantics");
   assert.equal(protocol.protocol.execution.limit_threshold, null, "the frozen protocol keeps the explicit null");
   const started = await f.tools.callServiceTool("backtest.run.start", { protocolId: protocol.protocolId }, f.contextA) as Record<string, any>;
   assert.equal(started.status, "started", `no constraint → nothing to approximate → no confirmation: ${JSON.stringify(started).slice(0, 300)}`);

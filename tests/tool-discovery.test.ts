@@ -87,9 +87,9 @@ test("service track keeps core tools and exposes catalog + dispatch shell", asyn
   assert.equal(spies.get("automation.create")?.length, 1, "shell must delegate to the original tool object");
 
   // 未知工具：结构化错误 + 目录指引（不抛异常，模型可自纠）。
-  const unknown = await shell.execute({ name: "no_such_tool" }) as { error: string };
+  const unknown = await shell.execute({ name: "no_such_tool" }) as { error: string; message: string };
   assert.equal(unknown.error, "TOOL_NOT_IN_CATALOG");
-  assert.ok(String((unknown as { message: string }).message).includes("svc.catalog"));
+  assert.ok(unknown.message.includes("svc.catalog"));
 });
 
 test("external track keeps mdt top5 and routes long tail through the shell", async () => {

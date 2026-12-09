@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createMastraAgent, type MastraAgentLike } from "../src/mastra/agent-factory.js";
+import { createMastraAgent } from "../src/mastra/agent-factory.js";
+import type { MastraAgentLike } from "../src/mastra/types.js";
 import {
   createRegisteredMastraWorkspace,
   MastraWorkspaceRegistry,
@@ -110,7 +111,7 @@ test("scoped Workspace has containment, private skills, no sandbox, and an expli
     const workspace = await createRegisteredMastraWorkspace({
       scope: alpha,
       registry,
-      bindings: { Agent: class { stream() { return { text: "unused" }; } } as unknown as new () => MastraAgentLike, Workspace: FakeWorkspace, LocalFilesystem: FakeFilesystem },
+      bindings: { Agent: class { stream() { return { text: "unused" }; } }, Workspace: FakeWorkspace, LocalFilesystem: FakeFilesystem },
     });
     assert.ok(workspace);
     assert.deepEqual(filesystemOptions && {
@@ -130,23 +131,27 @@ test("scoped Workspace has containment, private skills, no sandbox, and an expli
     assert.equal(tools.mastra_workspace_write_file.requireReadBeforeWrite, true);
 
     // fileWrites=false（装配模式）：写/改/建目录全部关闭，读工具保留；
-    // autoLoadSkills=false：不挂载 skills/ 目录。
-    workspaceOptions = undefined;
+    // autoLoadSkills=false：不挂载 skills/ 目录。第二阶段单独捕获 Workspace 入参，
+    // 不复用上一阶段的变量，避免把上一阶段的配置误当成本阶段产物。
+    let readOnlyOptions: Record<string, unknown> | undefined;
+    class ReadOnlyWorkspace {
+      constructor(options: Record<string, unknown>) { readOnlyOptions = options; }
+    }
     await createRegisteredMastraWorkspace({
       scope: alpha,
       registry,
       autoLoadSkills: false,
       fileWrites: false,
-      bindings: { Agent: class { stream() { return { text: "unused" }; } } as unknown as new () => MastraAgentLike, Workspace: FakeWorkspace, LocalFilesystem: FakeFilesystem },
+      bindings: { Agent: class { stream() { return { text: "unused" }; } }, Workspace: ReadOnlyWorkspace, LocalFilesystem: FakeFilesystem },
     });
-    const readOnlyTools = workspaceOptions?.tools as Record<string, Record<string, unknown>>;
+    const readOnlyTools = readOnlyOptions?.tools as Record<string, Record<string, unknown>>;
     for (const name of ["mastra_workspace_write_file", "mastra_workspace_edit_file", "mastra_workspace_mkdir"]) {
       assert.equal(readOnlyTools[name].enabled, false, `${name} must be disabled when fileWrites=false`);
     }
     for (const name of ["mastra_workspace_read_file", "mastra_workspace_list_files", "mastra_workspace_grep", "mastra_workspace_search"]) {
       assert.equal(readOnlyTools[name].enabled, true, `${name} stays available when fileWrites=false`);
     }
-    assert.equal("skills" in (workspaceOptions ?? {}), false);
+    assert.equal("skills" in (readOnlyOptions ?? {}), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -166,7 +171,7 @@ test("assembly mode (autoLoadSkills: false) builds a Workspace with no skills au
     const workspace = await createRegisteredMastraWorkspace({
       scope: alpha,
       registry,
-      bindings: { Agent: class { stream() { return { text: "unused" }; } } as unknown as new () => MastraAgentLike, Workspace: FakeWorkspace, LocalFilesystem: class {} },
+      bindings: { Agent: class { stream() { return { text: "unused" }; } }, Workspace: FakeWorkspace, LocalFilesystem: class {} },
       autoLoadSkills: false,
     });
     assert.ok(workspace);
@@ -190,7 +195,7 @@ test("unregistered scope never constructs a Workspace and scoped agent factory f
       scope: alpha,
       registry,
       bindings: {
-        Agent: class { stream() { return { text: "unused" }; } } as unknown as new () => MastraAgentLike,
+        Agent: class { stream() { return { text: "unused" }; } },
         Workspace: class { constructor() { workspaceConstructed = true; } },
         LocalFilesystem: class {},
       },

@@ -214,7 +214,8 @@ test("public web reader rejects private and local destinations before fetch", as
 
 test("Doubao primary search constructs the request and normalizes results", async () => {
   resetDoubaoQpsWindowForTests();
-  let captured: { url: string; method: string; auth?: string; ctype?: string; body?: string } | null = null;
+  // TS 不跟踪闭包里对 let 的赋值：用 const 数组承接抓到的请求，断言时才有正确的类型。
+  const capturedRequests: Array<{ url: string; method: string; auth?: string; ctype?: string; body?: string }> = [];
   const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
     const headers = init?.headers;
     const headerGet = (key: string): string | undefined => {
@@ -225,13 +226,13 @@ test("Doubao primary search constructs the request and normalizes results", asyn
       }
       return undefined;
     };
-    captured = {
+    capturedRequests.push({
       url: String(input),
       method: String(init?.method ?? "GET"),
       auth: headerGet("Authorization"),
       ctype: headerGet("Content-Type"),
       body: typeof init?.body === "string" ? init.body : undefined,
-    };
+    });
     return new Response(JSON.stringify({
       ResponseMetadata: { RequestId: "req-1" },
       Result: {
@@ -247,17 +248,18 @@ test("Doubao primary search constructs the request and normalizes results", asyn
     { query: "贵州茅台 经营数据", limit: 5, userId: "doubao-search-test" },
     {
       fetchImpl,
-      env: { ...process.env, DOUBAO_SEARCH_API_KEY: "test-doubao-key", DOUBAO_SEARCH_ENABLED: "true" } as NodeJS.ProcessEnv,
+      env: doubaoEnabledEnv(),
       now: new Date("2026-07-26T00:00:00.000Z"),
     },
   );
 
-  assert.ok(captured);
-  assert.equal(captured!.url, "https://open.feedcoopapi.com/search_api/web_search");
-  assert.equal(captured!.method, "POST");
-  assert.equal(captured!.auth, "Bearer test-doubao-key");
-  assert.equal(captured!.ctype, "application/json");
-  const parsedBody = JSON.parse(captured!.body ?? "{}");
+  const captured = capturedRequests[0];
+  assert.ok(captured, "one Doubao request must have been issued");
+  assert.equal(captured.url, "https://open.feedcoopapi.com/search_api/web_search");
+  assert.equal(captured.method, "POST");
+  assert.equal(captured.auth, "Bearer test-doubao-key");
+  assert.equal(captured.ctype, "application/json");
+  const parsedBody = JSON.parse(captured.body ?? "{}");
   assert.equal(parsedBody.SearchType, "web");
   assert.equal(parsedBody.Count, 5);
   assert.deepEqual(parsedBody.Filter, { NeedUrl: true, NeedContent: false });

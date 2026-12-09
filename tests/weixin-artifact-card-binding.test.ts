@@ -66,7 +66,8 @@ test("微信轮发布的 artifact 绑定到助手消息并可从会话历史读�
     });
     assert.equal(published.turnId, turnId, "活动轮内发布必须记录 turn_id");
 
-    const userMessage = appendConversationMessage({
+    // user 行与助手行共用 requestId；返回值不参与断言，保留调用只为落库这一副作用。
+    appendConversationMessage({
       scope,
       conversationId,
       channel: "weixin-mobile",

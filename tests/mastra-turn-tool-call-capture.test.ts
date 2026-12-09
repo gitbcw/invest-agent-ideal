@@ -50,6 +50,7 @@ test("aggregate payload-wrapped toolCalls/toolResults map to terminal-state summ
   assert.ok(call.inputChars && call.inputChars > 0, "input size retained from call chunk");
   assert.ok(call.outputChars && call.outputChars > 0, "output size retained from result chunk");
   assert.ok(call.completedAt, "terminal completion time present");
+  assert.ok(result.budget.timing, "the completed turn records its timing breakdown");
   assert.equal(result.budget.timing.toolCallEvents, 1);
 });
 
@@ -122,7 +123,7 @@ test("timeout turn carries observed tool payloads on the error (T-459 abort-path
   await assert.rejects(
     runner({ conversationId: "conv-timeout-payload", text: "复盘", timeoutMs: 50 }),
     (error: unknown) => {
-      const e = error as import("../src/mastra/types.js").MastraTurnError & { code?: string };
+      const e = error as import("../src/mastra/run-turn.js").MastraTurnError & { code?: string };
       assert.equal(e.code, "MASTRA_TURN_TIMEOUT");
       assert.ok(Array.isArray(e.toolCalls) && e.toolCalls.length > 0, "T-327: observed call metadata retained");
       assert.ok(Array.isArray(e.toolPayloads) && e.toolPayloads.length > 0, "T-459: payloads retained on timeout path");

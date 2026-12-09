@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+type AutomationSchedulerDependencies = import("../src/scheduler/automation.js").AutomationSchedulerDependencies;
+
 const root = mkdtempSync(path.join(os.tmpdir(), "mastra-automation-activation-"));
 process.env.NODE_ENV = "test";
 process.env.WORKSPACE_BACKEND = "mastra";
@@ -29,11 +31,11 @@ test("P4b: automation scheduler dispatches due tasks regardless of schedulerActi
   const now = new Date("2026-08-13T07:31:00.000Z");
   const prefs = (activation: string) => sqlite.prepare("INSERT INTO mastra_runtime_preferences (user_id,project_id,instance_id,preferences_json,source_checksums_json,source_revision,migration_batch_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,project_id,instance_id) DO UPDATE SET preferences_json=excluded.preferences_json").run(scope.userId, scope.projectId, scope.instanceId, JSON.stringify({ schedulerActivation: activation }), "{}", "test", "test", now.toISOString(), now.toISOString());
   const calls: unknown[] = [];
-  const dependencies = {
+  const dependencies: AutomationSchedulerDependencies = {
     listDueAutomationTasks: async () => [dueTask],
     recoverExpiredAutomationTaskRuns: async () => 0,
     runAutomationTaskNow: async (input: unknown) => { calls.push(input); return { run: { runId: "run-1", status: "succeeded" }, task: dueTask } as never; },
-  } as scheduler.AutomationSchedulerDependencies;
+  };
 
   // The preference field is inert: due tasks dispatch whether the legacy
   // schedulerActivation value is missing, disabled-named, or enabled.

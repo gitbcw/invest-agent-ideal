@@ -13,6 +13,8 @@ process.once("exit", () => rmSync(root, { recursive: true, force: true }));
 
 const baseScope = { userId: "fallback-user", projectId: "invest-agent", instanceId: "fallback-instance" };
 
+let insertRun: { run: (...args: string[]) => unknown };
+
 const fixture = (async () => {
   const db = await import("../src/db/index.js");
   db.initDb();
@@ -26,7 +28,6 @@ const fixture = (async () => {
   return { db, automation, push, weixinDelivery, attention };
 })();
 
-let insertRun: { run: (...args: string[]) => unknown };
 const insertScopedRun = (scope: { userId: string; projectId: string; instanceId: string }, runId: string) =>
   insertRun.run(runId, "fallback-task", "rev-1", scope.userId, scope.projectId, scope.instanceId, `k-${runId}-${process.pid}-${Date.now()}`, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
 
@@ -190,7 +191,7 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
     message: SUMMARY_MESSAGE,
     idempotencyKey: `automation:${deadRunId}:delivery`,
   });
-  const deadOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_not_configured" as const }));
+  const deadOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_not_configured" as const, errorMessage: "QQ bot is not configured", sentChunks: 0 }));
   assert.equal(deadOutcome.dead, 1);
   assert.deepEqual(outcomesFor(deadRunId), [{ kind: "delivery_failed", detailJson: JSON.stringify({ pushJobId: deadJob.id }) }]);
 
@@ -206,7 +207,7 @@ test("a terminal delivery records a run outcome fact bound to its real push job"
     message: SUMMARY_MESSAGE,
     idempotencyKey: `automation:${retryRunId}:delivery`,
   });
-  const retryOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_api_error" as const }));
+  const retryOutcome = await push.processDuePushJobs(async () => ({ ok: false, reason: "qq_api_error" as const, errorMessage: "QQ API error", sentChunks: 0 }));
   assert.equal(retryOutcome.retried, 1);
   assert.deepEqual(outcomesFor(retryRunId), []);
 

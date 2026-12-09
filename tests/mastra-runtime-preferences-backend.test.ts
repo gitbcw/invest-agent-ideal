@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+/** 偏好投影按 Record<string, unknown> 落库：读某一节前先确认它是对象。 */
+function isObjectValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 test("Mastra runtime preferences are scope-bound and workspace-free", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-mastra-preferences-"));
   process.env.NODE_ENV = "test";
@@ -24,8 +29,12 @@ test("Mastra runtime preferences are scope-bound and workspace-free", async () =
       confirmationId: "confirm-a",
     });
     assert.equal(result.revision, result.schedules.last_confirmed_at);
-    assert.equal((await first.readSchedules()).daily_review?.default_time, "20:00");
-    assert.equal((await first.readNotification()).preference?.mode, "active_watch");
+    const schedules = await first.readSchedules();
+    assert.ok(isObjectValue(schedules.daily_review), "daily_review must be written");
+    assert.equal(schedules.daily_review.default_time, "20:00");
+    const notification = await first.readNotification();
+    assert.ok(isObjectValue(notification.preference), "notification preference must be written");
+    assert.equal(notification.preference.mode, "active_watch");
     assert.deepEqual(await second.readSchedules(), {});
     assert.deepEqual(await second.readNotification(), {});
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM mastra_runtime_preferences WHERE user_id = ?").get("alice").count, 1);

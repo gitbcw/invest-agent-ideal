@@ -5,7 +5,7 @@ import {
   coerceStringToType,
   lenientZodObject,
   withLenientInputValidation,
-} from "../src/mastra/lenient-tool-input.ts";
+} from "../src/mastra/lenient-tool-input.js";
 
 /** 2026-09-09/09-10 生产证据（automation_tool_payloads，atrun_65f278cb）：
  * qwen3.7-flash 的出参形态——数字/布尔/对象全部字符串化，Python 风格布尔。 */

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { RuntimeAgent } from "../src/runtime/agent.js";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "invest-agent-portal-busy-"));
 process.env.NODE_ENV = "test";
@@ -28,17 +29,17 @@ const scope = {
   assistantId: "portal-busy-instance",
 };
 
-function busyAgent(plan: Array<{ content: string; data?: Record<string, unknown> }>, seen: Array<Record<string, unknown>> = []) {
+function busyAgent(plan: Array<{ content: string; data?: Record<string, unknown> }>, seen: Array<Record<string, unknown>> = []): RuntimeAgent {
   let call = 0;
   return {
     agentId: "busy-test-agent",
     agentName: "busy test",
     capabilities: ["chat"],
-    async handleMessage(message: Record<string, unknown>) {
+    async handleMessage(message) {
       call += 1;
-      seen.push({ call, text: String((message as { content?: { text?: string } }).content?.text ?? "") });
+      seen.push({ call, text: String(message.content.text ?? "") });
       const step = plan[Math.min(call - 1, plan.length - 1)];
-      return { content: { type: "text" as const, text: step.content }, finished: true, ...(step.data ? { data: step.data } : {}) };
+      return { content: { type: "text", text: step.content }, finished: true, ...(step.data ? { data: step.data } : {}) };
     },
   };
 }

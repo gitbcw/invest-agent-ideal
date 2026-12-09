@@ -11,7 +11,6 @@ import {
 import {
   getMcpRegistry,
   resetMcpRegistryForTest,
-  buildBuiltinServiceToolsRegistration,
   type McpServerRegistration,
 } from "../src/mcp/mcp-registry.js";
 
