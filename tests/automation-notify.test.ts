@@ -54,7 +54,8 @@ function requireFixtureSync(): Awaited<typeof fixture> {
   if (!fixtureRef) throw new Error("fixture not ready");
   return fixtureRef;
 }
-fixture.then((value) => { fixtureRef = value; });
+// 准备失败由各个用例里的 await fixture 报出；这里只需要在成功后交出结果。
+fixture.then((value) => { fixtureRef = value; }, () => undefined);
 
 async function createScheduledTask(taskId: string) {
   const { automation } = await fixture;

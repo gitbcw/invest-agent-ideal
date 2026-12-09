@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,7 +11,7 @@ process.env.WORKSPACE_ROOT = path.join(root, "workspaces");
 process.env.RUNTIME_DATA_ROOT = path.join(root, "runtime");
 process.env.WEIXIN_INBOUND_BATCH_WINDOW_MS = "1";
 process.env.WEIXIN_EXECUTION_BUDGET_MS = "200";
-mkdir(path.join(root, "workspaces"), { recursive: true });
+mkdirSync(path.join(root, "workspaces"), { recursive: true });
 process.once("exit", () => rmSync(root, { recursive: true, force: true }));
 
 test("WeChat waits for a long task and returns the final result", async () => {

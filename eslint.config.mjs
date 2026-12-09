@@ -103,10 +103,16 @@ export default tseslint.config(
     },
   },
   {
-    // 没有处理的 Promise：忘了 await 的请求、没接住的失败。测试里的 test(...) 调用会被误报，
-    // 测试文件不开这条，改为查“不等待结果的异步断言”。
-    files: ["src/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts"],
-    rules: { "@typescript-eslint/no-floating-promises": "error" },
+    // 没有处理的 Promise：忘了 await 的请求、没接住的失败。测试里最要紧的一种是测试体里调了异步
+    // 函数却不等待——断言根本没执行，测试照样是绿的。node:test 的 test / describe / 钩子本身
+    // 返回 Promise、按惯例不处理，按来源精确排除。
+    files: ["src/**/*.ts", "apps/portal/src/**/*.{ts,tsx}", "apps/portal/server.ts", "tests/**/*.ts", "apps/portal/tests/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-floating-promises": ["error", {
+        allowForKnownSafeCalls: ["test", "describe", "it", "before", "after", "beforeEach", "afterEach"]
+          .map((name) => ({ from: "package", name, package: "node:test" })),
+      }],
+    },
   },
   {
     // 棘轮规则：对存量代码命中很多，但新代码不该再引入。现有的存量记在 eslint-suppressions.json 里
@@ -124,18 +130,6 @@ export default tseslint.config(
       "@typescript-eslint/no-unsafe-return": "error",
       "@typescript-eslint/no-unsafe-unary-minus": "error",
       "@typescript-eslint/no-base-to-string": "error",
-    },
-  },
-  {
-    files: ["tests/**/*.ts", "apps/portal/tests/**/*.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "ExpressionStatement > CallExpression[callee.object.name='assert'][callee.property.name=/^(rejects|doesNotReject)$/]",
-          message: "assert.rejects / assert.doesNotReject 返回 Promise：不 await 也不 return，断言就不会执行。前面加 await。",
-        },
-      ],
     },
   },
   {
