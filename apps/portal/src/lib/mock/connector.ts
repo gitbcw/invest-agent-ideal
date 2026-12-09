@@ -31,6 +31,7 @@ import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
 import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { mockReviewStore } from "./review-methods";
 import { MOCK_REVIEW_PRESETS } from "./review-presets";
+import { extraMockCapabilities, extraMockCommands } from "./extra";
 import {
   MOCK_ARTIFACT_BYTES,
   MOCK_ATTACHMENT_BYTES,
@@ -212,7 +213,8 @@ export class MockConnector {
         "asset.upload",
         "asset.conversation.save",
         "asset.rename",
-        "asset.archive"
+        "asset.archive",
+        ...extraMockCapabilities
       ],
       mode: "mock"
     };
@@ -345,8 +347,30 @@ export class MockConnector {
         this.sendResponse(env.type, env.requestId, buildMockBacktestReport(payload.artifactId));
         break;
       }
-      default:
-        this.options.onLog?.(`[mock:${this.options.scenario}] unknown type ${env.type}`);
+      default: {
+        // 不认识的命令立刻回一个错误信封。不回的话请求会挂到超时，页面表现为一直转圈，
+        // 轮询还会占满浏览器的连接（2026-12-09 界面验证时确认）。
+        const command = extraMockCommands[env.type];
+        if (!command) {
+          this.options.onLog?.(`[mock:${this.options.scenario}] unknown type ${env.type}`);
+          this.sendErrorResponse(env.type, env.requestId, {
+            code: "INVALID_REQUEST",
+            message: `模拟连接器不支持该命令：${env.type}`,
+            retryable: false
+          });
+          break;
+        }
+        const ctx = { log: (message: string) => this.options.onLog?.(`[mock:${this.options.scenario}] ${message}`) };
+        void Promise.resolve()
+          .then(() => command(env.payload, ctx))
+          .then((result) => {
+            if (result.ok) this.sendResponse(env.type, env.requestId, result.data);
+            else this.sendErrorResponse(env.type, env.requestId, { code: result.code, message: result.message, retryable: result.retryable ?? false });
+          })
+          .catch((error: unknown) => {
+            this.sendErrorResponse(env.type, env.requestId, { code: "INTERNAL_ERROR", message: String(error), retryable: false });
+          });
+      }
     }
   }
 

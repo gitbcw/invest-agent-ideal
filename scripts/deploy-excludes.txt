@@ -44,3 +44,4 @@ tests/conversation-eval
 /apps/portal/.next-dev
 /docs/weekly/2026-11-*-weekly-*.md
 /apps/portal/tsconfig.tsbuildinfo
+apps/portal/.next-verify-*
