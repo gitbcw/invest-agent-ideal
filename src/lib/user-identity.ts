@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import { db, sqlite as sqliteOf } from "../db/index.js";
+import { db, sqlite } from "../db/index.js";
 import { channelIdentities, channelIdentityInstances, users } from "../db/schema.js";
 import type { UserContext } from "./user-context.js";
 import { DEFAULT_PROJECT_ID } from "./user-context.js";
@@ -61,16 +61,17 @@ export async function resolveOrCreateChannelUser(params: {
     // 账号（网页端仍可查），该微信的下一条消息以原会话 ID 在新账号下开新
     // 会话。既避免 scope mismatch，也不让新档案读到旧账号的投资上下文。
     if (!projectBinding?.sharedUsers && existingRow.userId !== bindingUserId && projectBinding) {
-      const migrate = sqliteOf(db);
-      migrate.transaction(() => {
+      sqlite.transaction(() => {
+        // 消息表外键指向会话 ID，而改名只能一条一条更新：把外键检查推迟到提交时，两条更新都做完再校验。
+        sqlite.pragma("defer_foreign_keys = ON");
         const archivedSuffix = `#prev-${existingRow.userId}`;
-        const rows = migrate.prepare(
+        const rows = sqlite.prepare(
           "SELECT conversation_id AS id FROM conversation_sessions WHERE conversation_id LIKE ? AND user_id=?",
         ).all(`${params.externalUserId}%`, existingRow.userId) as Array<{ id: string }>;
         for (const row of rows) {
           const archivedId = `${row.id}${archivedSuffix}`;
-          migrate.prepare("UPDATE conversation_sessions SET conversation_id=?, updated_at=? WHERE conversation_id=?").run(archivedId, now, row.id);
-          migrate.prepare("UPDATE conversation_messages SET conversation_id=? WHERE conversation_id=?").run(archivedId, row.id);
+          sqlite.prepare("UPDATE conversation_sessions SET conversation_id=?, updated_at=? WHERE conversation_id=?").run(archivedId, now, row.id);
+          sqlite.prepare("UPDATE conversation_messages SET conversation_id=? WHERE conversation_id=?").run(archivedId, row.id);
         }
         console.log(`[channel-rebind] ${params.externalUserId}: ${rows.length} sessions archived under ${existingRow.userId}, new conversations start fresh for ${bindingUserId}`);
       })();
