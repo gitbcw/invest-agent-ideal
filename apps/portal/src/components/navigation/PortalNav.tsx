@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import {
   AlarmClock,
@@ -213,10 +213,10 @@ export function PortalNav({
         </button>
       </div>
       <div className="mt-4 flex min-h-0 flex-1 flex-col justify-evenly gap-4 overflow-y-auto [@media(max-height:720px)]:gap-2">
-        {GROUPS.map((group) => renderGroup(group))}
+        {GROUPS.map((group, index) => <Fragment key={group.title || index}>{renderGroup(group)}</Fragment>)}
       </div>
       <div className="mt-4 border-t border-[#dce0dc] pt-3">
-        {FOOT.map((group) => renderGroup(group))}
+        {FOOT.map((group, index) => <Fragment key={group.title || index}>{renderGroup(group)}</Fragment>)}
         <div className={`${wide ? "hidden lg:block" : "hidden"}`}>
           <UserMenu
             username={username}
