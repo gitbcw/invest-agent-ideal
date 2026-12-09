@@ -92,11 +92,80 @@
 
 第 1 层结束时：`src/` 64,100 行，`apps/portal/src/` 30,520 行；分支 `chore/business-slimming-b`，未合并、未发布。
 
-## 第 2 层 类型与静态检查（待开始）
+## 第 2 层 类型与静态检查（核心部分已完成，2026-12-09）
 
-现状：lint 基线 366 处 / 82 个文件，其中 `no-explicit-any` 303 处（45 个文件）、`no-unused-vars` 39 处、`react-hooks/exhaustive-deps` 16 处、其他 8 处；按位置分，源码 116 处，测试与脚本 250 处。两个 `tsconfig` 已带未使用检查（步骤 1 打开），未开 `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`。
+起点：lint 基线 366 处 / 82 个文件，其中 `no-explicit-any` 303 处（45 个文件）、`no-unused-vars` 39 处、`react-hooks/exhaustive-deps` 16 处、其他 8 处；按位置分，源码 116 处，测试与脚本 250 处。测试与脚本不在类型检查里；两个 `tsconfig` 已带未使用检查，未开 `noUncheckedIndexedAccess`。
+
+### 先看业界怎么做
+
+查证时间 2026-12-09，以官方文档与仓库现状为准：
+
+- TypeScript 6.0 的 `strict` 不含 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes`，但 `tsc --init` 生成的模板默认打开这两项；6.0 起不再自动引入 `@types/*`，需要显式声明（Microsoft/TypeScript 6.0 发布说明与 `tsc --init` 模板）。
+- typescript-eslint 的类型感知规则耗时约等于一次类型检查；它建议开，且没有任何 lint 规则能替代上面两个编译选项（typescript-eslint 文档《Linting with Type Information》与各规则页）。
+- ESLint 10 的抑制基线（`eslint-suppressions.json`）按文件、规则计数：基线建一次之后只收紧（`--prune-suppressions`）；`--suppress-all` 会把当前违规全部吸收（ESLint 文档《Bulk Suppressions》）。
+- eslint-plugin-react-hooks 的推荐配置包含三条编译器规则（`purity`、`refs`、`set-state-in-effect`），不开 React Compiler 也能用；Next 16 的 React Compiler 默认关闭（eslint-plugin-react-hooks README、Next.js 文档《React Compiler》）。
+- 给 Agent 用的检查必须是能返回通过或失败的命令，长时程任务要有外部的客观信号（Anthropic《Claude Code best practices》、OpenAI《Harness engineering》）。
+
+结论：编译选项从严，能开的都开；lint 分两类——存量能清零的开了就零容忍，存量很大的按棘轮方式开（存量入基线、只减不增）。
+
+### 步骤与结果
+
+| 步骤 | 做法 | 结果 | 提交 |
+| --- | --- | --- | --- |
+| 1. 测试与脚本纳入类型检查 | 新建 `tests/tsconfig.json`（模块解析按 tsx 实际运行的 Bundler 方式，沿用生产的 Node16 会多出 100 多个假错误）；`npm run typecheck` 跑两个配置；根配置显式声明 `"types": ["node"]` | 222 处既有类型错误清零，用例数不变 | 05a6b39、d46bd7f |
+| 2. 零成本选项 | `noImplicitOverride`、`noImplicitReturns`、`noFallthroughCasesInSwitch` | 打开即零错误 | 9a4f989 |
+| 3. 前端 Hook | 补 16 处依赖；两份相同的弹层 Hook 合并；开 `react-hooks/purity`、`react-hooks/refs` | 基线里 16 处 `exhaustive-deps` 清零 | b048064、decc2f0 |
+| 4. “取索引必须判空” | `noUncheckedIndexedAccess`：先前端 134 处，再后端源码、测试与脚本 568 处 | 702 处清零 | 32e5646、82f2ff8 |
+| 5. 数据库连接对象 | `sqlite` 由 `any` 改为 `Database` 类型 | 暴露 42 处，清零 | 2a3c190 |
+| 6. 生产代码显式 `any` | 94 处按数据的真实来路换成真实类型：HTTP 层用 `FastifyRequest` / `FastifyReply`，连接器负载用 `unknown` 加类型守卫，SQL 结果补行类型 | `src/` 显式 `any` 为 0 | c1bd0db |
+| 7. 类型感知规则（零容忍） | 开 `await-thenable`、`no-misused-promises`、`no-redundant-type-constituents`、`restrict-template-expressions`、`unbound-method`；生产代码另开 `no-floating-promises`，测试改查“不等待结果的异步断言” | 存量 51 处逐条处理后清零；全仓 lint 约 20 秒 | cc547f8 |
+| 8. 类型感知规则（棘轮） | 开 `no-unsafe-*` 一族、`no-base-to-string`、`react-hooks/set-state-in-effect`，只对生产代码生效 | 存量 436 处记入基线，只减不增 | c516390 |
+
+第 7、8 步开规则前都先绕过基线量过全仓命中。生产代码里的 436 处棘轮存量分布：`no-unsafe-assignment` 95、`no-unsafe-member-access` 84、`no-base-to-string` 153、`react-hooks/set-state-in-effect` 45、`no-unsafe-return` 30、`no-unsafe-argument` 24、`no-unsafe-call` 5。
+
+### 结果
+
+- 编译选项：后端、测试、Portal 三处均为 `strict` + `noUncheckedIndexedAccess` + 未使用检查 + `noImplicitOverride` / `noImplicitReturns` / `noFallthroughCasesInSwitch`。
+- 取巧手段（后端源码）：显式 `any` 94 → 0，`as any` 20 → 0，`as unknown as` 27 → 26，非空断言 148 → 144；没有新增 `@ts-ignore`、`eslint-disable`。
+- lint：零容忍规则在生产代码、脚本上为零；`src/` 在不开任何豁免的情况下为零。基线 640 条 = 生产代码的棘轮存量 436 + 测试代码 204（显式 `any` 201）。
+- 棘轮验证过：新增一处 `String(普通对象)`、一处 `JSON.parse` 结果直接取字段、一处 effect 里 `setState`，`npm run lint` 都会失败。
+
+### 顺带修掉的真实缺陷
+
+类型变严之后暴露出来、逐一核实过的：
+
+- 微信号换绑到专属项目时，归档旧会话的逻辑自 10 月引入以来从未成功执行：先把数据库连接对象当函数调用，修掉后又在消息表的外键上失败。现在归档可用，有回归测试（9fda5e1）。
+- QQ 网关收到字面量 `null` 的帧、Portal 连接器收到非对象的 JSON 帧，都会让进程退出；Portal 中继的消息监听器在处理出错时同样会让进程退出。现在丢弃或回错误信封（384303d、20d468a、cc547f8）。
+- 平台「推送运行」视图从不按运行 ID 关联任务、轨迹与推送，一律落到时间邻近并可能连错；带来源运行 ID 的推送与所属轨迹被拆成两行。现在按契约关联，有回归测试（e6077d0）。
+- 持仓变更返回的修订号与落库的修订号是两次取时，跨毫秒时差 1 毫秒，用户下一次变更会被误判为“持仓已被修改”。现在返回落库的那一个（b34d26a）。
+- 偏好工具里一段自迁移以来永不执行的分支（及其唯一实现）删除（fa50b50）。
+- 清“取索引必须判空”时修掉的：K 线为空时输出 NaN 量比却照常给出结论、把 `status: undefined` 写进结果条目（82f2ff8）；随机密码可能拼进 `undefined`、空策略页面崩溃（32e5646）。
+
+### 发现、未修或待决定
+
+- 微信改绑归档只改了会话表与消息表；其余 14 张带会话 ID 的表（产物、附件、追踪记录等）仍指向旧 ID，归档后的旧会话在网页端可能看不到原来的附件与产物。属于功能设计问题，待决定是否补。
+- 上面这段逻辑在生产上存在了两个月，是否真的触发过需要查生产日志。
+- 平台合作方概览读告警的时间字段（`createdAt` / `timestamp` / `date`）与唯一写入方写的（`created_at`）不一致，告警数永远为 0、数据质量状态恒为 `unknown`（`src/routes/platform/partner.ts`）。写入方所在的数据源已退役，待决定这段是下线还是改读。
+- 审计时间线的时间邻近兜底只按时间关联，没有限定同一用户；它只用于没有运行 ID 的旧行并带 `time_proximity` 标记。
+- Portal 连接器：目录描述符没有像资产描述符那样去掉归属字段；消息的 `channel` 由浏览器自报、未校验就落库；列表筛选出错时返回的是批量动作的错误码。
+- `conversation-artifacts.ts` 的发布入参缺省标题会把日报标成“月复盘”。
+- 根 `tsconfig.json` 没有显式声明 `lib`，默认带 DOM 类型，`src/admin/platform-ui` 与 QQ 网关依赖它；将来显式设 `lib` 而不带 `dom` 会报错。
+- 路由入参的类型只是断言（`request.params as {…}`），没有运行时校验。
+
+### 有意不做
+
+- `noPropertyAccessFromIndexSignature`（约 3,000 处）与 `verbatimModuleSyntax`（约 4,700 处）：纯风格约束，改动量大、查不出缺陷。
+- `require-await`（329 处）、`no-unnecessary-type-assertion`（196 处）：风格规则。
+- `exactOptionalPropertyTypes`（约 393 处）：更严，但收益主要是约束写法；是否开由用户决定。
+- 测试代码里的显式 `any`（201 处）：不影响运行，已有基线锁住不再增长；逐条改要对清每个被测工具的返回形状，留作后续。
+
+把带存量的代码挪到别的文件时，按文件计数的基线会对不上：对目标文件单独跑 `npx eslint <文件> --suppress-all` 再 `--prune-suppressions`，不要对全仓跑 `lint:baseline`。
+
+第 2 层结束时：`src/` 65,065 行，`apps/portal/src/` 30,314 行，`tests/` 32,720 行；分支 `chore/business-slimming-b`，未合并、未发布。
 
 ## 第 3 层 验证（待开始）
+
+已知素材：测试运行没有统一隔离 `MASTRA_PROJECTS_ROOT`，会把项目目录写进仓库本地的 `data/mastra-projects/`；`confirmation-reuse-recovery.test.ts` 每跑一次泄漏一个临时目录；`npm test` 写仓库内的 `data/test.db`；mock 连接器不支持 `automation.*`、`attention.list`、`preference.get`；`tests/weixin-artifact-card-binding.test.ts` 文件头声称的断言并不存在。
 
 ## 第 4 层 散文（待开始）
 
