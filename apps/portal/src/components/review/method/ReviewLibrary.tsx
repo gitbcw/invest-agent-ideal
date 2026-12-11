@@ -264,9 +264,15 @@ function EntityPanel({ label, item, view, layout: _layout, textColumns, children
   // 小节标题：从属表在前、挂载的条目在后，与面板里的顺序一致。
   const [tableTitles, entryTitles] = [childTitles(item, children.tables), childTitles(item, [...children.tables, ...children.entries]).slice(children.tables.length)];
   const own = Object.values(row?.entity ?? {});
+  const parentKeys = item.table?.entityKey ?? [];
   const related = (child: ReviewItem) => {
+    // 从属表按同名的实体列归属到父行（子表实体键比父表多，如下属公司表的 industry / company）。
     const keys = child.table?.entityKey ?? [];
-    return (view.items.find((candidate) => candidate.itemId === child.itemId)?.rows ?? []).filter((candidate) => keys.every((key, index) => candidate.entity[key] === (own[index] ?? parts[index])));
+    const shared = keys.filter((key) => parentKeys.includes(key));
+    const owner = row?.entity ?? {};
+    return (view.items.find((candidate) => candidate.itemId === child.itemId)?.rows ?? []).filter((candidate) => shared.length > 0
+      ? shared.every((key) => candidate.entity[key] === owner[key])
+      : keys.every((key, index) => candidate.entity[key] === (own[index] ?? parts[index])));
   };
   const attached = (child: ReviewItem) => {
     const first = child.entries?.fields[0];
@@ -428,7 +434,7 @@ export function ReviewLibrary() {
   }, [methodId, preview, sampleStore]);
 
   useEffect(() => {
-    if (!method) { setView(null); return; }
+    if (!method) { setView(null); setViewLoading(false); return; }
     if (!period || !method.periods.includes(period)) setPeriod(method.periods[0] ?? null);
   }, [method, period]);
 
@@ -436,9 +442,11 @@ export function ReviewLibrary() {
     if (preview && sampleStore) {
       const sample = sampleStore.result(period);
       setView(sample); setSelected(null); setViewLoading(false);
+      setSeriesLoading(false);
       return;
     }
-    if (!methodId || !period) { setView(null); return; }
+    // 没有结果的方法没有可加载的一期：把上一个方法留下的加载标志复位，否则转圈不会停。
+    if (!methodId || !period) { setView(null); setViewLoading(false); return; }
     let cancelled = false;
     setViewLoading(true);
     fetchJson<ReviewResultView>(`/api/review-methods/${encodeURIComponent(methodId)}/result?period=${encodeURIComponent(period)}`)
@@ -457,6 +465,7 @@ export function ReviewLibrary() {
   }, [chartItem, prefs.metricKey]);
 
   const seriesKey = chartItem && metric ? `${chartItem.itemId}:${metric.key}` : "";
+  const resultless = method !== null && method.periods.length === 0;
   useEffect(() => {
     if (!seriesKey) return;
     if (series[seriesKey]) return;
@@ -467,7 +476,8 @@ export function ReviewLibrary() {
       if (sample) setSeries((current) => ({ ...current, [seriesKey]: sample }));
       return;
     }
-    if (!methodId) return;
+    // 还没有复盘结果的方法没有走势可取：不发请求，免得在空状态旁报“没有这列的走势”。
+    if (!methodId || resultless) return;
     let cancelled = false;
     const [itemId, metricKey] = seriesKey.split(":");
     if (!itemId || !metricKey) return;
@@ -477,7 +487,7 @@ export function ReviewLibrary() {
       .catch((cause) => { if (!cancelled) setNotice(cause instanceof Error ? cause.message : "走势加载失败"); })
       .finally(() => { if (!cancelled) setSeriesLoading(false); });
     return () => { cancelled = true; };
-  }, [methodId, seriesKey, series, preview, sampleStore]);
+  }, [methodId, seriesKey, series, preview, sampleStore, resultless]);
 
   function updatePrefs(patch: Partial<DisplayPrefs>) {
     setPrefs((current) => {
@@ -521,10 +531,10 @@ export function ReviewLibrary() {
       await loadMethods();
       setTemplates(false);
       appNavigate(`/review?method=${encodeURIComponent(result.methodId)}`);
-      setNotice(!result.taskId
-        ? "演示环境：方法已加进列表，不会真的运行。"
-        : !result.created
-          ? "这个模板之前已经采用过，打开的是已有的方法。"
+      setNotice(!result.created
+        ? "这个模板之前已经采用过，打开的是已有的方法。"
+        : !result.taskId
+          ? "演示环境：方法已加进列表，不会真的运行。"
           : result.runError
             ? `已按模板创建「${preset.name}」并开启定时，但第一次复盘没有启动（${result.runError}）。点「立即复盘」可以再试。`
             : `已按模板创建「${preset.name}」，定时已开启，第一次复盘正在运行。通常一到几分钟后结果会出现在这里。`);

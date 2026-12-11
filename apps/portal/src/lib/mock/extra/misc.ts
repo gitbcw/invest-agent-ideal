@@ -186,7 +186,9 @@ export const miscCommands: MockCommandTable = {
       triggered = operator === ">=" ? price >= Number(rule.params.value) : price <= Number(rule.params.value);
       reason = `${rule.stockName} 当前价格 ${price} ${triggered ? "已满足" : "未满足"} ${operator} ${rule.params.value}`;
     }
-    return { ok: true, data: { ok: true, triggered, rule, facts: { currentPrice: price }, reason } };
+    // 与真实服务 dryRunWatchRule 的形状一致：price_cross 给 currentPrice，ma_cross 给当日收盘 closeToday。
+    const facts = rule.ruleType === "ma_cross" ? { closeToday: price, period: Number(rule.params.period), direction: "break_below" } : { currentPrice: price };
+    return { ok: true, data: { ok: true, triggered, rule, facts, reason } };
   },
 
   "rule_patrol.run_now": () => {

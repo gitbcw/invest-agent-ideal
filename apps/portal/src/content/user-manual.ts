@@ -10,7 +10,7 @@ export function buildManualMarkdown(content: ManualContent = userManual): string
     "",
     content.subtitle,
     "",
-    `**最终目标：**${content.finalGoal}`,
+    `**最终目标**：${content.finalGoal}`,
     "",
     `更新日期：${content.updatedAt}`,
     "",
@@ -33,7 +33,7 @@ export function buildManualMarkdown(content: ManualContent = userManual): string
 
   lines.push("## 最终为您实现", "");
   content.outcomes.forEach((outcome) => {
-    lines.push(`- **${outcome.title}：**${outcome.description}`);
+    lines.push(`- **${outcome.title}**：${outcome.description}`);
   });
   lines.push("");
 

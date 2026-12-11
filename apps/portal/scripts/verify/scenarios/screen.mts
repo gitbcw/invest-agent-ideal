@@ -104,13 +104,13 @@ const scenario: Scenario = {
         await page.getByRole("button", { name: "确认，按这个方案创建", exact: true }).click();
         await page.getByRole("heading", { name: "选股 · 半导体放量突破" }).waitFor({ timeout: 20_000 });
         await settle(page);
-        // 启用自动运行是保存后另发的一个请求：给它留出完成时间，再判断页面显示的是什么。
-        await sleep(4000);
+        // 启用自动运行为创建流程的一部分：详情页出来时不等刷新就该是启用后的状态。
         const text = await ctx.text(page);
         const wanted = ["自动运行 · 交易日 15:30", "范围", "半导体、新能源", "候选上限", "10 只", "快速初筛", "这个方案还没有运行过", "还没有运行记录"];
         const missing = wanted.filter((word) => !text.includes(word));
         const item = sidebar(page).getByRole("button", { name: /半导体放量突破/ });
-        return { pass: missing.length === 0 && (await item.count()) === 1 && !text.includes("方案预检"), observed: `方案已建好（等了 4 秒）：标题、范围、条件、候选上限、复核方式都对；但方案选的是“每交易日”，详情却显示“${(/自动运行 · 交易日 15:30|手动运行/.exec(text)?.[0] ?? "未显示")}”，左侧把它归在“${(await sidebar(page).getByText("自动运行", { exact: true }).count()) ? "自动运行" : "手动 / 已暂停"}”；预检用的临时任务${text.includes("方案预检") ? "还留在列表里" : "已清掉"}。刷新后才显示“自动运行 · 交易日 15:30”（见下一步）` };
+        const grouped = (await sidebar(page).getByText(/^自动运行\s*\d*$/).count()) > 0 && (await sidebar(page).getByText("手动 / 已暂停", { exact: true }).count()) === 0;
+        return { pass: missing.length === 0 && (await item.count()) === 1 && grouped && !text.includes("方案预检"), observed: `方案已建好：标题、范围、条件、候选上限、复核情况${missing.length ? `缺 ${missing.join("、")}` : "都对"}；详情显示“${(/自动运行 · 交易日 15:30|手动运行/.exec(text)?.[0] ?? "未显示")}”，左侧把它归在“${grouped ? "自动运行" : "手动 / 已暂停"}”；预检用的临时任务${text.includes("方案预检") ? "还留在列表里" : "已清掉"}` };
       });
 
       await ctx.step(page, "方案刷新后还在", "按刷新", "左侧仍有“选股 · 半导体放量突破”，打开的还是它的详情", async () => {

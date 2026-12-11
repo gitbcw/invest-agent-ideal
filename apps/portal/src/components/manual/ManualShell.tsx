@@ -163,7 +163,7 @@ function DocumentManual({
           </object>
         </div>
       ) : (
-        <article className="chatgpt-prose mx-auto max-w-4xl border border-[#d9d9e3] bg-white px-5 py-8 text-sm leading-7 sm:px-10">
+        <article className="manual-prose mx-auto max-w-4xl border border-[#d9d9e3] bg-white px-5 py-8 text-sm leading-7 sm:px-10">
           <MarkdownLite text={markdown} />
         </article>
       )}

@@ -178,12 +178,13 @@ export function ScreenSchemeForm({ task, mode, onSaved, onCancel }: { task: Auto
       // 用户的修改成为下次新建的默认值；失败不影响方案本身。
       const { title: _title, supplement: _supplement, v: _v, ...defaults } = finalParams;
       void fetchJson("/api/ui-preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screenDefaults: defaults }) }).catch(() => undefined);
-      // 先回到方案页再启用自动运行：启用失败时方案已存在，详情页会如实显示「手动运行」，编辑保存可重试。
+      // 启用自动运行要在回到方案页之前完成，详情页读到的是启用后的状态；启用失败时方案已存在，
+      // 详情页如实显示「手动运行」，编辑保存可重试。
+      if (!task && params.schedule === "daily") {
+        await activateAutomation(taskId, 1).catch(() => undefined);
+      }
       setPrecheck(null);
       onSaved(taskId);
-      if (!task && params.schedule === "daily") {
-        void activateAutomation(taskId, 1).catch(() => undefined);
-      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败");
     } finally {

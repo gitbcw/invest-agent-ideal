@@ -10,7 +10,7 @@ import { continueAutomationInChat, fetchAutomation, fetchAutomationRun } from ".
 import { formatTimestamp } from "@/lib/format";
 import { deliveryStatusLabel, sanitizeRunSummary } from "./format";
 import { readError } from "./query";
-import { Info, InfoBlock, StatusRunBadge, Skeleton } from "./Primitives";
+import { Info, InfoBlock, NotFoundState, StatusRunBadge, Skeleton } from "./Primitives";
 
 export function RunDetailView({
   runId,
@@ -24,23 +24,33 @@ export function RunDetailView({
   const [run, setRun] = useState<AutomationTaskRun | null>(null);
   const [task, setTask] = useState<AutomationTask | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // 记下是哪条运行记录没查到：换一条记录时不再算“找不到”
+  const [missingRunId, setMissingRunId] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetchAutomationRun(runId)
       .then(async (next) => {
-        const taskResult = await fetchAutomation(next.taskId);
-        if (!cancelled) {
-          setRun(next);
-          setTask(taskResult);
-        }
+        if (cancelled) return;
+        setRun(next);
+        // 运行记录已经拿到：所属任务查不到（比如任务已删除）只影响“查看任务”入口，不让整页停在加载
+        const taskResult = await fetchAutomation(next.taskId).catch((cause) => {
+          if (!cancelled) onError(readError(cause));
+          return null;
+        });
+        if (!cancelled && taskResult) setTask(taskResult);
       })
       .catch((cause) => {
-        if (!cancelled) onError(readError(cause));
+        if (!cancelled) {
+          onError(readError(cause));
+          setMissingRunId(runId);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [onError, runId]);
+  if (missingRunId === runId)
+    return <NotFoundState onBack={() => router.push("/automations?view=runs")} />;
   if (!run)
     return (
       <main className="mx-auto max-w-3xl px-4 py-10">

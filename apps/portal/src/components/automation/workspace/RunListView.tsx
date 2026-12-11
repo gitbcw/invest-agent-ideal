@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Clock3, Filter } from "lucide-react";
+import { ChevronDown, Clock3, Filter, X } from "lucide-react";
 import type { AutomationTaskRun, AutomationRunsListRequest } from "@/lib/protocol";
 import { fetchAutomationRuns } from "../api";
 import { startDateForQuery, endDateForQuery, groupRunsByDate } from "./format";
@@ -34,11 +34,14 @@ export function RunListView({
   const origins = useMemo(() => parseQueryList(originsParam), [originsParam]);
   const deliveryStatuses = useMemo(() => parseQueryList(deliveryStatusesParam), [deliveryStatusesParam]);
   const hasOutputParam = searchParams.get("hasOutput") || "";
+  // 从任务详情“查看全部”进来时地址带 taskId：只看这个任务，并在列表上方给出可清除的标记
+  const taskId = searchParams.get("taskId") || "";
   const from = searchParams.get("from") || "";
   const to = searchParams.get("to") || "";
   const query = useMemo<AutomationRunsListRequest>(
     () => ({
       query: search.trim() || undefined,
+      taskId: taskId || undefined,
       statuses: statuses.length
         ? (statuses as AutomationRunsListRequest["statuses"])
         : undefined,
@@ -58,6 +61,7 @@ export function RunListView({
     }),
     [
       search,
+      taskId,
       statuses,
       origins,
       deliveryStatuses,
@@ -94,6 +98,7 @@ export function RunListView({
     statuses.length +
     origins.length +
     deliveryStatuses.length +
+    (taskId ? 1 : 0) +
     (hasOutputParam ? 1 : 0) +
     (from ? 1 : 0) +
     (to ? 1 : 0);
@@ -104,6 +109,7 @@ export function RunListView({
   function clearFilters() {
     replaceAutomationQuery(router, pathname, searchParams, {
       query: null,
+      taskId: null,
       statuses: null,
       origins: null,
       deliveryStatuses: null,
@@ -136,6 +142,22 @@ export function RunListView({
           <p className="mt-1 text-sm text-[#768178]">
             查看所有任务的执行结果、失败原因和投递状态。
           </p>
+          {taskId ? (
+            <div className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-[#dfe6df] bg-white px-3 py-1.5 text-sm text-[#405047]">
+              <span className="shrink-0">只看这个任务：</span>
+              <span className="truncate font-medium">
+                {runs.find((run) => run.taskId === taskId)?.taskName || taskId}
+              </span>
+              <button
+                type="button"
+                aria-label="清除任务筛选"
+                className="shrink-0 rounded p-0.5 text-[#8a958c] hover:bg-[#f1f6f1] hover:text-[#405047]"
+                onClick={() => updateFilters({ taskId: null })}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : null}
         </div>
         <div className="relative">
           <button

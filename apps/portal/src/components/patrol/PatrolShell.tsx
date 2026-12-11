@@ -211,8 +211,11 @@ export function PatrolShell() {
   const handleDryRun = useCallback(async (rule: PatrolRule) => {
     setDryRunNote(null);
     try {
-      const result = await patrolFetch<{ triggered?: boolean; price?: number; reason?: string; snapshot?: { price?: number } }>(`/api/patrol/rules/${rule.id}/dry-run`, { method: "POST" });
-      const price = result.price ?? result.snapshot?.price;
+      // 真实运行时（services/watch-rules dryRunWatchRule）把价格放在 facts：
+      // price_cross 为 currentPrice，ma_cross 为当日收盘 closeToday。
+      const result = await patrolFetch<{ triggered?: boolean; facts?: Record<string, unknown> }>(`/api/patrol/rules/${rule.id}/dry-run`, { method: "POST" });
+      const rawPrice = result.facts?.currentPrice ?? result.facts?.closeToday;
+      const price = typeof rawPrice === "number" && Number.isFinite(rawPrice) ? rawPrice : undefined;
       setDryRunNote(`「${rule.stockName}」当前价 ${price !== undefined ? price : "未知"}，条件${result.triggered ? "已满足（如启用将提醒）" : "未满足"}`);
     } catch (error) {
       setDryRunNote(`试运行失败：${error instanceof Error ? error.message : "数据源不可用"}`);

@@ -3,7 +3,8 @@
  * - /automations/runs 是重定向到 /automations?view=runs，地址栏里的筛选条件会跟着过去；
  * - 记录按完成日期分组（今天 / 昨天 / 周几），每行有任务名、第几次尝试、触发来源、状态、摘要、文件变更与通知标签；
  * - 运行详情分“计划 / 开始 / 完成时间、任务版本、运行尝试”，失败时标题是“运行未完成”；
- * - 连接器查不到运行记录时，页面顶部出错误提示。
+ * - 连接器查不到运行记录时，页面顶部出错误提示，内容区显示“找不到这个自动化内容”和“返回”（与任务详情一致）；
+ * - 从任务详情“查看全部”进来时地址带 taskId，列表只显示这个任务，上方有可清除的任务标记。
  *
  * 模拟连接器不执行任务：“立即运行一次”只会补一条占位记录，真实执行结果验不了。
  */
@@ -124,17 +125,29 @@ const scenario: Scenario = {
       return { pass: false, observed: `验不了：模拟连接器不执行任务，“立即运行一次”只补一条占位记录。能确认的部分：跳到运行详情=${landed}（${url().pathname}），摘要原文“${text.slice(text.indexOf("运行结果") + 4, text.indexOf("运行结果") + 50).trim()}”` };
     });
 
-    await ctx.step(page, "打开不存在的运行记录", "地址栏打开 /automations/runs/run-does-not-exist", "页面给出明确提示（比如找不到这条运行记录），不停留在加载状态", async () => {
+    await ctx.step(page, "打开不存在的运行记录", "地址栏打开 /automations/runs/run-does-not-exist", "顶部错误条写“运行记录不存在：run-does-not-exist”；内容区显示“找不到这个自动化内容”和“返回”按钮，没有一直加载的占位块；点“返回”回到运行记录列表", async () => {
       await ctx.open(page, "/automations/runs/run-does-not-exist");
       await page.waitForTimeout(3000);
       const text = await ctx.text(page);
+      const address = path();
       const loading = await page.locator(".animate-pulse").count();
       const banner = text.includes("运行记录不存在");
-      const pass = banner && loading === 0;
-      return { pass, observed: `地址 ${url().pathname}；错误提示=${banner ? "有（" + text.slice(text.indexOf("运行记录不存在") - 2, text.indexOf("运行记录不存在") + 24) + "）" : "无"}；仍在屏幕上的加载占位块 ${loading} 个${loading ? "（内容区一直转圈，没有“返回”入口，只有顶部提示条）" : ""}` };
+      const notFound = text.includes("找不到这个自动化内容");
+      const back = page.getByRole("button", { name: "返回", exact: true });
+      const hasBack = await back.isVisible();
+      const pass = banner && notFound && hasBack && loading === 0;
+      let backPath = "";
+      if (pass) {
+        await back.click();
+        await page.waitForURL((current) => current.pathname === "/automations" && current.searchParams.get("view") === "runs");
+        await until((value) => value.includes("查看所有任务的执行结果"));
+        backPath = path();
+      }
+      const backNote = `；内容区“找不到这个自动化内容”=${notFound ? "有" : "无"}，“返回”按钮=${hasBack ? "有" : "无"}${pass ? `；点“返回”落到 ${backPath}` : ""}`;
+      return { pass, observed: `地址 ${address}；错误提示=${banner ? "有（" + text.slice(text.indexOf("运行记录不存在") - 2, text.indexOf("运行记录不存在") + 24) + "）" : "无"}；仍在屏幕上的加载占位块 ${loading} 个${loading ? "（内容区一直转圈，没有“返回”入口）" : ""}` + backNote };
     });
 
-    await ctx.step(page, "从运行详情跳到任务和该任务的全部记录", "打开成功运行 run-tracker-1，点“查看任务”；回到运行详情点“返回运行记录”，再从任务详情点“查看全部”", "“查看任务”进到对应任务详情；“查看全部”落到运行记录、地址带 taskId，且只显示这个任务的运行", async () => {
+    await ctx.step(page, "从运行详情跳到任务和该任务的全部记录", "打开成功运行 run-tracker-1，点“查看任务”；回到运行详情点“返回运行记录”，再从任务详情点“查看全部”", "“查看任务”进到对应任务详情；“查看全部”落到运行记录、地址带 taskId，只显示这个任务的运行，标题下方有“只看这个任务：定期更新投资跟踪表”标记；点标记上的清除后恢复全部任务", async () => {
       await ctx.open(page, "/automations/runs/run-tracker-1");
       await see("本次变更文件");
       await page.getByRole("link", { name: "查看任务" }).click();
@@ -144,9 +157,23 @@ const scenario: Scenario = {
       await page.getByRole("link", { name: "查看全部" }).click();
       await page.waitForURL((current) => current.pathname.startsWith("/automations") && current.searchParams.get("taskId") === "task-tracker");
       const text = await until((value) => value.includes("定期更新投资跟踪表") && value.includes("查看所有任务的执行结果"));
+      const listPath = path();
+      const hasTaskId = url().searchParams.get("taskId") === "task-tracker";
       const onlyThis = !text.includes("每日市场重要信息") && !text.includes("盘中数据盯盘") && !text.includes("持仓公司公告摘要");
-      const pass = detail.includes("定期更新投资跟踪表") && text.includes("定期更新投资跟踪表") && onlyThis;
-      return { pass, observed: `“查看任务”落到 ${detailPath}，任务名显示=${detail.includes("定期更新投资跟踪表")}；“查看全部”落到 ${path()}，地址里带 taskId=${url().searchParams.get("taskId") === "task-tracker"}；列表${onlyThis ? "只剩这个任务的运行" : `仍然显示所有任务的运行（出现“每日市场重要信息”=${text.includes("每日市场重要信息")}、“盘中数据盯盘”=${text.includes("盘中数据盯盘")}、“持仓公司公告摘要”=${text.includes("持仓公司公告摘要")}），筛选按钮上也没有任何已选条件`} ` };
+      const chip = page.getByRole("button", { name: "清除任务筛选" });
+      // 标记分两段显示（“只看这个任务：”+ 任务名），可见文字里两段之间可能有空格
+      const hasChip = (await chip.isVisible()) && /只看这个任务：\s*定期更新投资跟踪表/.test(text);
+      let cleared = false;
+      let clearedPath = "";
+      if (hasChip) {
+        await chip.click();
+        const after = await until((value) => value.includes("每日市场重要信息"));
+        cleared = !after.includes("只看这个任务") && url().searchParams.get("taskId") === null;
+        clearedPath = path();
+      }
+      const pass = detail.includes("定期更新投资跟踪表") && text.includes("定期更新投资跟踪表") && onlyThis && hasChip && cleared;
+      const filterNote = `；“只看这个任务”标记=${hasChip ? "有，写明是定期更新投资跟踪表" : "无"}；点清除后${cleared ? `恢复全部任务，地址 ${clearedPath}` : `没有恢复全部任务（地址 ${listPath}）`}`;
+      return { pass, observed: `“查看任务”落到 ${detailPath}，任务名显示=${detail.includes("定期更新投资跟踪表")}；“查看全部”落到 ${listPath}，地址里带 taskId=${hasTaskId}；列表${onlyThis ? "只剩这个任务的运行" : `仍然显示所有任务的运行（出现“每日市场重要信息”=${text.includes("每日市场重要信息")}、“盘中数据盯盘”=${text.includes("盘中数据盯盘")}、“持仓公司公告摘要”=${text.includes("持仓公司公告摘要")}），筛选按钮上也没有任何已选条件`} ` + filterNote };
     });
 
     await ctx.step(page, "点击输入文件打开预览", "打开运行详情 run-tracker-1，点输入文件“投资观察笔记.md”", "右侧打开文件预览面板，显示这个文件的内容，可以关闭回到运行详情", async () => {

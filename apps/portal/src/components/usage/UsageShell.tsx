@@ -71,6 +71,8 @@ export function UsageShell({ username }: { username: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  /** 按天开销图里鼠标正停在哪一天（天数多时只有这一根柱子显示金额）。 */
+  const [focusDay, setFocusDay] = useState<string | null>(null);
 
   const rangeParams = useCallback((): { from: string; to: string } => {
     if (rangeKey === "today") return { from: beijingDay(0), to: beijingDay(0) };
@@ -129,6 +131,10 @@ export function UsageShell({ username }: { username: string }) {
   }
   const dayLabelStep = daySeries.length <= 10 ? 1 : daySeries.length <= 31 ? 5 : Math.ceil(daySeries.length / 12);
 
+  // 柱子多到挤不下时（近 30 天及以上）不再每根都写金额，只写鼠标指着的那根。
+  const dense = daySeries.length > 10;
+  const focusEntry = dense ? (daySeries.find((day) => day.day === focusDay) ?? daySeries[daySeries.length - 1]) : null;
+
   return (
     <div className="flex min-h-screen flex-col bg-[#f6f8f6]">
       <header className="flex h-14 items-center justify-between border-b border-black/10 bg-white px-4">
@@ -185,16 +191,21 @@ export function UsageShell({ username }: { username: string }) {
 
         <section className="grid gap-4 md:grid-cols-2">
           <div className="rounded-lg border border-[#e3e6e3] bg-white p-4">
-            <div className="mb-3 text-sm font-medium text-[#22301f]">按天开销</div>
-            <div className="flex h-48 items-end gap-1 pt-4">
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <div className="text-sm font-medium text-[#22301f]">按天开销</div>
+              {focusEntry ? <div className="text-xs text-[#5f6368]">{focusEntry.day.slice(5)}：{fmtCost(focusEntry.cost)}（{focusEntry.calls} 次）</div> : null}
+            </div>
+            <div className="flex h-48 items-end gap-1 pt-4" onMouseLeave={() => setFocusDay(null)}>
               {daySeries.map((day, index) => (
-                <div key={day.day} className="group relative flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${day.day}：${fmtCost(day.cost)}（${day.calls} 次）`}>
-                  <span className="text-[9px] leading-none text-[#8a938c]">{day.cost > 0 ? fmtCost(day.cost).replace("¥", "") : ""}</span>
+                <div key={day.day} className="group relative flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${day.day}：${fmtCost(day.cost)}（${day.calls} 次）`}
+                  onMouseEnter={() => setFocusDay(day.day)}
+                >
+                  <span className="text-[9px] leading-none text-[#8a938c]">{day.cost > 0 && (!dense || day.day === focusEntry?.day) ? fmtCost(day.cost).replace("¥", "") : ""}</span>
                   <div
                     className={`w-full max-w-[18px] rounded-t transition ${day.cost > 0 ? "bg-[#7a9d8a] group-hover:bg-[#52705f]" : "bg-[#e3e6e3]"}`}
                     style={{ height: `${Math.max(day.cost > 0 ? 4 : 2, (day.cost / maxDayCost) * 120)}px` }}
                   />
-                  <span className="w-full truncate text-center text-[9px] leading-none text-[#a2aaa4]">
+                  <span className="whitespace-nowrap text-[9px] leading-none text-[#a2aaa4]">
                     {index % dayLabelStep === 0 ? day.day.slice(5) : ""}
                   </span>
                 </div>

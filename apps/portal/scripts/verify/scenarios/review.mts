@@ -168,35 +168,35 @@ const scenario: Scenario = {
         const body = (await response.json()) as { data?: { methods?: Array<{ methodId: string }> } };
         return body.data?.methods?.map((item) => item.methodId) ?? [];
       };
-      await ctx.step(page, "使用模板", "在样例预览里点“使用这个模板”", "方法加进左侧列表并打开它；演示环境不真的运行：提示“演示环境：方法已加进列表，不会真的运行。”，主区显示“这个方法还没有复盘结果。”；加载提示消失", async () => {
+      await ctx.step(page, "使用模板", "在样例预览里点“使用这个模板”", "方法加进左侧列表并打开它；演示环境不真的运行：提示“演示环境：方法已加进列表，不会真的运行。”，主区显示“这个方法还没有复盘结果。”的空状态；加载提示消失，也不报走势加载失败", async () => {
         await page.getByRole("button", { name: "使用这个模板" }).click();
         await page.getByText("这个方法还没有复盘结果。").waitFor({ timeout: 15_000 });
-        const text = await ctx.text(page);
         const items = sidebar(page).getByRole("button", { name: /已积累/ });
         const listed = await apiMethods();
         // 没有结果的方法不该一直挂着“加载本期结果…”。
         await sleep(8000);
+        const text = await ctx.text(page);
         const stuck = (await page.getByText("加载本期结果…").count()) > 0;
-        return { pass: (await h1(page)) === "日复盘（持仓与自选）" && text.includes("演示环境：方法已加进列表，不会真的运行。") && (await items.count()) === 2 && !stuck,
- observed: `地址 ${url(page)}；标题“${await h1(page)}”；提示“演示环境：方法已加进列表，不会真的运行。”；看到“这个方法还没有复盘结果。”；但左侧方法只有 ${await items.count()} 个，列表接口 /api/review-methods 返回的也只有 ${listed.join("、")}。这是模拟数据的缺陷（review-methods.ts 里采用的方法加进了另一个数组，没进列表接口读的那个），不是页面问题；真实运行时下列表是否正确验不了。另外：采用后等了 8 秒，“加载本期结果…”仍在=${stuck} —— 它和“这个方法还没有复盘结果。”同时出现，转圈不会自己停` };
-
+        const itemCount = await items.count();
+        return { pass: (await h1(page)) === "日复盘（持仓与自选）" && text.includes("演示环境：方法已加进列表，不会真的运行。") && itemCount === 2 && listed.includes("rvm_preset_daily-holdings") && !stuck && !text.includes("没有这列的走势"), observed: `地址 ${url(page)}；标题“${await h1(page)}”；提示“演示环境：方法已加进列表，不会真的运行。”；看到“这个方法还没有复盘结果。”；左侧方法 ${itemCount} 个，列表接口返回 ${listed.join("、")}；等了 8 秒，“加载本期结果…”仍在=${stuck}；出现“没有这列的走势”=${text.includes("没有这列的走势")}` };
       });
 
-      await ctx.step(page, "采用的方法刷新后还在；重复采用", "按刷新；然后再从模板开始，打开同一个模板，再点“使用这个模板”", "刷新后左侧有 2 个方法，打开的仍是“日复盘（持仓与自选）”，仍显示没有复盘结果；重复采用不重复建方法，提示“这个模板之前已经采用过，打开的是已有的方法。”（后半件验不了：模拟连接器每次都按“新建”返回）", async () => {
+      await ctx.step(page, "采用的方法刷新后还在；重复采用", "按刷新；然后再从模板开始，打开同一个模板，再点“使用这个模板”", "刷新后左侧有 2 个方法，打开的仍是“日复盘（持仓与自选）”，仍显示没有复盘结果；重复采用不重复建方法，提示“这个模板之前已经采用过，打开的是已有的方法。”，左侧仍是 2 个方法", async () => {
         await page.reload({ waitUntil: "load" });
         await page.getByText("这个方法还没有复盘结果。").waitFor({ timeout: 20_000 });
         const items = sidebar(page).getByRole("button", { name: /已积累/ });
-        const notice = (await page.locator("section p, main > div > p").allTextContents()).map((item) => item.trim()).filter((item) => item.length < 60).join(" / ");
-        const afterReload = (await items.count()) === 2 && (await h1(page)) === "日复盘（持仓与自选）" && url(page).includes("rvm_preset_daily-holdings");
         const itemCount = await items.count();
         const title = await h1(page);
+        const afterReload = itemCount === 2 && title === "日复盘（持仓与自选）" && url(page).includes("rvm_preset_daily-holdings");
         await page.goto(`${ctx.base}/review?preset=daily-holdings`, { waitUntil: "load" });
         await page.getByRole("button", { name: "使用这个模板" }).click();
         await page.getByText(/演示环境|已经采用过/).first().waitFor({ timeout: 15_000 });
         const text = await ctx.text(page);
         const again = (text.match(/演示环境：[^。]+。|这个模板之前已经采用过[^。]+。/) ?? [""])[0];
-        return { pass: afterReload, observed: `（第一件事）刷新后地址 ${url(page)}，标题“${title}”，左侧方法 ${itemCount} 个${afterReload ? "" : " —— 模拟数据没把采用的方法放进列表，验不了真实运行时下的列表"}；页面上的提示条：${notice || "无"}。（第二件事）再采用同一个模板，看到的是“${again}” —— 验不了：模拟实现永远按“新建”返回，“已经采用过”这条分支走不到` };
-
+        const listedAfter = await apiMethods();
+        const duplicates = listedAfter.filter((id) => id === "rvm_preset_daily-holdings").length;
+        const repeated = again.startsWith("这个模板之前已经采用过") && (await items.count()) === 2 && duplicates === 1;
+        return { pass: afterReload && repeated, observed: `（第一件事）刷新后地址 ${url(page)}，标题“${title}”，左侧方法 ${itemCount} 个。（第二件事）再采用同一个模板，提示“${again}”；左侧方法 ${await items.count()} 个，列表接口里 rvm_preset_daily-holdings 出现 ${duplicates} 次` };
       });
 
       await ctx.step(page, "修改方法 / 新建方法去问股", "点右上角“修改方法”；回到 /review 后再点左上角“新建方法”", "两次都进入问股，输入框里分别填好“我想修改复盘方法「行业复盘」：”和“帮我建一个复盘方法：…”，但都没有发出去", async () => {

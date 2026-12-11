@@ -61,7 +61,7 @@ const scenario: Scenario = {
 
     await ctx.step(page, "近 7 天有数据", "承接上一步，看页面主体", "按模型开销列出模型和金额；调用记录表有时间、模型、来源、token、费用、耗时、状态；表里有页面没登记显示名的模型（原样显示编号）和没记到模型的调用（破折号）", async () => {
       const table = await page.locator("table").innerText();
-      const dayBars = await page.locator('[title^="2026-"]').count();
+      const dayBars = await page.locator('[title^="20"][title*="：¥"]').count();
       const modelNames = await page.getByText("按模型开销", { exact: true }).locator("..").innerText();
       return report({
         表头: ["时间", "模型", "来源", "输入/输出", "费用", "耗时", "状态"].every((name) => table.includes(name)),
@@ -92,14 +92,14 @@ const scenario: Scenario = {
       const beforeLast = await lastRowTime();
       await rangeButton("近 30 天").click();
       await settle(before, beforeCount, beforeLast);
-      const titles = await page.locator('[title^="2026-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("title") ?? ""));
+      const titles = await page.locator('[title^="20"][title*="：¥"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("title") ?? ""));
       const emptyDays = titles.filter((title) => /：¥0\.000（0 次）$/.test(title));
       const body = await ctx.text(page);
       return report({ "30根柱": titles.length === 30, 没调用的两天: emptyDays.length === 2, 第一页50行: (await rows().count()) === 50, 有加载更多: body.includes("加载更多"), 近30天选中: await selected("近 30 天") }, `${await summaryText()}；没有调用的日期：${emptyDays.map((title) => title.slice(0, 10)).join("、")}`);
     });
 
-    await ctx.step(page, "按天开销图看得清", "承接上一步，看按天开销图的数字和日期", "每根柱子上方的金额互不重叠，底下的日期能读全", async () => {
-      const chart = page.locator('[title^="2026-"]').first().locator("xpath=../..");
+    await ctx.step(page, "按天开销图看得清", "承接上一步，看按天开销图的数字和日期；再把鼠标依次移到几根柱子上", "天数多时不逐根写金额：图右上角显示某一天的日期、金额和次数，鼠标移到哪根柱子上就换成哪天，只有那根柱子上方写金额；底下的日期能读全，金额互不重叠", async () => {
+      const chart = page.locator('[title^="20"][title*="：¥"]').first().locator("xpath=../..");
       const readability = await chart.evaluate((node) => {
         const groups = [...node.querySelectorAll("div.group")];
         const values: Array<{ text: string; box: DOMRect }> = [];
@@ -122,7 +122,23 @@ const scenario: Scenario = {
         }
         return { values: values.length, valueOverlaps, dates: dates.length, clippedDates: dates.filter((item) => item.clipped).length, sample: dates.slice(0, 6).map((item) => item.text) };
       });
-      return report({ 金额标签互不重叠: readability.valueOverlaps === 0, 日期标签没有被截断: readability.clippedDates === 0 }, `前几个日期标签：${readability.sample.map((t) => `「${t}」`).join("")}；共 ${readability.values} 个金额标签，其中 ${readability.valueOverlaps} 个与别的标签重叠；共 ${readability.dates} 个日期标签，其中 ${readability.clippedDates} 个被截断`);
+      /** 悬停某根柱子后读出的内容：图右上角的读数和柱子上方的金额。 */
+      const hoverReadout = async (index: number) => {
+        const bar = page.locator('[title^="20"][title*="：¥"]').nth(index);
+        const title = (await bar.getAttribute("title")) ?? "";
+        const amount = title.split("：")[1] ?? "";
+        const number = amount.replace("¥", "").split("（")[0];
+        await bar.hover();
+        await page.waitForFunction(([day, text, expected]) => {
+          const card = [...document.querySelectorAll("div")].find((node) => node.textContent === "按天开销")?.parentElement;
+          const shown = [...document.querySelectorAll('[title^="20"][title*="：¥"] > span:first-child')].filter((node) => node.textContent === expected);
+          return Boolean(card?.textContent?.includes(day)) && Boolean(card?.textContent?.includes(text)) && shown.length === 1;
+        }, [title.slice(5, 10), amount, number] as [string, string, string]);
+        return title;
+      };
+      const hovered = [];
+      for (const index of [0, 7, 29]) hovered.push(await hoverReadout(index));
+      return report({ 金额标签互不重叠: readability.valueOverlaps === 0, 日期标签没有被截断: readability.clippedDates === 0, 日期标签不止一个: readability.dates >= 4, 悬停哪天就读出哪天: new Set(hovered).size === 3 }, `前几个日期标签：${readability.sample.map((t) => `「${t}」`).join("")}；共 ${readability.values} 个金额标签，其中 ${readability.valueOverlaps} 个与别的标签重叠；共 ${readability.dates} 个日期标签，其中 ${readability.clippedDates} 个被截断；悬停读出：${hovered.join("、")}`);
     });
 
     await ctx.step(page, "加载更多", "点记录表下方的「加载更多」", "表里追加下一页（共 100 行），仍然有「加载更多」；追加后最早一行比追加前更早", async () => {
