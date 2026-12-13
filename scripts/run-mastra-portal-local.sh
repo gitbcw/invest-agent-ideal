@@ -33,7 +33,7 @@ mkdir -p "$STATE_ROOT"
   DB_PATH="$STATE_ROOT/runtime/invest-agent.db" \
     MASTRA_PROJECTS_ROOT="$STATE_ROOT/runtime/projects" \
     WORKSPACE_BACKEND=mastra \
-    node --import tsx -e 'import("./src/platform/project-registry.ts").then((module) => (module.ensureDefaultProjectForUser || module.default?.ensureDefaultProjectForUser)("primary"))'
+    node --import tsx -e 'Promise.all([import("./src/db/index.ts"), import("./src/platform/project-registry.ts")]).then(async ([db, module]) => { (db.initDb || db.default?.initDb)(); await (module.ensureDefaultProjectForUser || module.default?.ensureDefaultProjectForUser)("primary"); })'
 )
 
 # The Portal workspace actions target the agent-space Agent, not only the

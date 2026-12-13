@@ -330,22 +330,19 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
       if (!userId) return reply.status(400).send({ ok: false, error: "userId or instanceId is required" });
       const project = await ensureDefaultProjectForUser(userId);
       const scope = { userId, projectId: projectId || project.projectId, instanceId: instanceId || project.instanceId };
-      // Deterministic parse of pasted portfolio lines (name + 6-digit code).
-      // Screenshot/image recognition stays with the model in conversation.
-      let portfolioDraft: { parsed: number } | null = null;
-      if (typeof portfolioText === "string" && portfolioText.trim().length > 0) {
-        const holdings = portfolioText
-          .split(/\n+/)
-          .map((line) => {
-            const code = line.match(/\b\d{6}\b/)?.[0];
-            const name = line.replace(/\b\d{6}\b/, "").replace(/成本.*|,|，|\t/g, " ").trim();
-            return code && name ? { name, code } : null;
-          })
-          .filter((item): item is { name: string; code: string } => item !== null);
-        if (holdings.length > 0) {
-          portfolioDraft = { parsed: holdings.length };
-        }
+      // 先完整校验持仓文本，再播种策略或任务；无效行不能静默丢弃后继续报成功。
+      const { parseOnboardingWizardPortfolio } = await import("./services/onboarding-wizard-portfolio.js");
+      let portfolioAssets: ReturnType<typeof parseOnboardingWizardPortfolio>;
+      try {
+        portfolioAssets = parseOnboardingWizardPortfolio(portfolioText);
+      } catch (error) {
+        return reply.status(400).send({ ok: false, error: (error as Error).message });
       }
+      const portfolioDraft = portfolioAssets.length > 0 ? {
+        parsed: portfolioAssets.length,
+        holdings: portfolioAssets.filter((asset) => asset.kind === "holding").length,
+        watchlist: portfolioAssets.filter((asset) => asset.kind === "watchlist").length,
+      } : null;
       // 风格 → 两层模型（投资框架播种 + 主策略）。
       const { bootstrapInvestorProfile } = await import("./services/onboarding-bootstrap.js");
       const profile = await bootstrapInvestorProfile({
@@ -391,7 +388,10 @@ async function resolveWizardScope(query: { instanceId?: string; userId?: string 
         if (notify.weeklyReview) await adjust("scheduled-weekly-review", notify.weeklyReview, "time");
         if (notify.monthlyReview) await adjust("scheduled-monthly-review", notify.monthlyReview, "time");
       }
+      const { saveOnboardingWizardPortfolio } = await import("./services/onboarding-wizard-portfolio.js");
+      await saveOnboardingWizardPortfolio(scope, portfolioAssets);
       const parts: string[] = [];
+      if (portfolioDraft) parts.push(`已保存 ${portfolioDraft.holdings} 项持仓、${portfolioDraft.watchlist} 项观察`);
       if (profile.strategy) parts.push(profile.strategy.becamePrimary ? `已把「${profile.strategy.name}」设为你的主策略（每轮生效）` : `已保存「${profile.strategy.name}」`);
       if (applied) {
         parts.push("已按你的勾选配置推送：复盘与盯盘会在对应时间主动推给你（微信未绑定时先在对话里看），随时可以在任务页调整");
