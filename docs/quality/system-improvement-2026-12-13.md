@@ -97,3 +97,15 @@
 ### 后续
 
 真实向导 5/5、真实镜像 9/9，原剩余集成场景均已有最终通过证据。先前 404 留作观察，不阻塞本轮本地验收结论。发布仍需 owner 独立授权；生产网关无需因本次本地旧地址问题重复切换。
+
+### 收口审查（2026-12-13）
+
+本地改进先按能力提交为 `6116125`（确认/投递）、`4bbd517`（向导）、`c02afb7`（腾讯云本地入口）、`cfca639`（真实验收）。以 `main...HEAD` 做双轴发布审查后又完成三笔修正：`dcd8a95` 拒绝裸“不确认”，`b66e828` 兼容灾备 `legacy-portal.db`，`183ab5c` 清理发布差异空白。
+
+- Standards：发现 6 个文件末尾空行和归档文档一处行尾空格，已全部清理；复核 `git diff --check main...HEAD` 退出 0。`push-job-lifecycle` 的 scope 字段分组是非阻断 Data Clumps 判断项，不为它再重构。
+- Spec：发现裸“不确认”仍可穿过复用与执行门。新增三层红测后修复，复核 `isExplicitConfirmationText("不确认") === false`，确认回归 11/11；未发现明确 scope creep。
+- 最终 `npm run verify` 全绿：后端 1006、Portal 134、boundary 8，静态约束和构建通过。
+- 生产灾备快照经隔离 harness 初始化通过，`quick_check=ok`、迁移登记 17 项；源快照前后 digest 一致。首次缺少显式 `--snapshot`、随后 Portal 来源命名不兼容两次工具失败均已记录并修正。
+- 用户既有 `scripts/weekly/*` 与两份周报仍未修改、未提交，不混入发布候选。
+
+本地候选已具备合并审查证据；合并 `main`、GitHub push 和生产发布仍是三个独立 owner 决策。
