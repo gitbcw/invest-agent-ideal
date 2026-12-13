@@ -158,6 +158,7 @@ scheduled:{instance_id}:{user_id}:{message_kind}:{business_period}
 - 发送阶段保留当前 1、2、5、10、30 分钟退避和最多 5 次的默认策略，但每次 claim 前先检查 `expires_at`。
 - 用户活跃导致的延后不计入尝试次数；等待用户状态也不消耗自动重试预算。
 - 用户重新发起微信会话时，服务只将仍有效的 `awaiting_user` 任务重新入队；不在对话中提示、不要求用户输入补发指令。
+- 2026-12-13 本地修复、待发布：30 秒推送 worker 也会把已到 `expires_at` 的 `awaiting_user` 翻为 `expired_while_awaiting_user`，不再依赖用户入站才清算；同一挂点同步 automation run、delivery outcome 和 Portal 待办。未过期挂起仍只在用户入站后恢复，过期清算不调用微信 sender。
 - 重入队后的投递仍受原有退避、有效期和单用户发送节流约束；已过期或未带有效期的历史项只保留审计记录。
 
 ## 5. 持久化方案

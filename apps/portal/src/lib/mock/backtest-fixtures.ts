@@ -1,4 +1,4 @@
-import type { BacktestReportViewResult } from "@/lib/protocol";
+import type { BacktestReportViewResult, BacktestRunListItem } from "@/lib/protocol";
 
 /** mock 回测运行号：报告夹具与 ARTIFACT_GET 标记共用。 */
 export const MOCK_BACKTEST_RUN_ID = "brun_mock0000000000000000000001";
@@ -116,4 +116,25 @@ export function buildMockBacktestReport(_artifactId: string): BacktestReportView
       open_trades: [],
     }
   };
+}
+
+/** 只有对话真的产出回测报告后，列表才派生一条有报告和一条无报告运行。 */
+export function buildMockBacktestRuns(artifactId: string): BacktestRunListItem[] {
+  const { run } = buildMockBacktestReport(artifactId);
+  return [
+    { ...run, strategyName: "主策略 · 趋势跟踪", artifactId },
+    {
+      ...run,
+      runId: "brun_mock0000000000000000000002",
+      status: "running",
+      statusNote: "回测仍在运行，报告尚未发布",
+      summary: null,
+      qsseRunId: null,
+      financialHash: null,
+      finishedAt: null,
+      publishedAt: null,
+      strategyName: "主策略 · 数据检查中",
+      artifactId: null,
+    },
+  ];
 }

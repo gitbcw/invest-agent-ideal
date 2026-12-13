@@ -117,13 +117,16 @@ function buildMockFixture(): ReviewFixture {
     return {
       periodKey: date,
       items: [
-        { itemId: "industries", rows: top.map(({ name, flow }, rank) => ({
-          industry: name, date,
-          change: +(flow / 8).toFixed(2), net_inflow: +flow.toFixed(2),
-          net_inflow_5d: +(flow * 0.6 + (random() - 0.5) * 10).toFixed(2), turnover: +(120 + random() * 900).toFixed(1),
-          judgment: rank === 0 ? "主力净流入居首，量价同向" : rank < 3 ? "资金靠前，结构性行情" : "涨幅居前但资金一般",
-          reason: `${name}方向的催化因素属待验证推断`,
-        })) },
+        { itemId: "industries", rows: top.map(({ name, flow }, rank) => {
+          const netInflow5d = +(flow * 0.6 + (random() - 0.5) * 10).toFixed(2);
+          return {
+            industry: name, date,
+            change: +(flow / 8).toFixed(2), net_inflow: +flow.toFixed(2),
+            net_inflow_5d: dayIndex === dates.length - 1 && rank === 0 ? null : netInflow5d, turnover: +(120 + random() * 900).toFixed(1),
+            judgment: rank === 0 ? "主力净流入居首，量价同向" : rank < 3 ? "资金靠前，结构性行情" : "涨幅居前但资金一般",
+            reason: `${name}方向的催化因素属待验证推断`,
+          };
+        }) },
         { itemId: "limit_up_companies", rows: top.slice(0, 4).flatMap(({ name }) => [1, 2].map((n) => ({
           industry: name, company: `${name}标的${n}`, date, net_inflow: +((random() - 0.3) * 5).toFixed(2),
         }))) },

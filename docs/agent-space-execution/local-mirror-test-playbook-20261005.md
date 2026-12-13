@@ -24,7 +24,7 @@ node scripts/agent-space/p0/start-local-mirror.mjs
 
 启动脚本会校验备份并覆盖重建 `.state/production-mirror/`；若已有镜像运行，它会拒绝覆盖，须先在原启动终端 `Ctrl-C` 停止。保持该进程运行。另开终端执行：
 
-镜像默认模型为 GLM（网关 ID `glm-5.3-flash`），由启动脚本的 `INVEST_AGENT_AUTO_PREFERRED_MODEL` 设置；仍保留健康降级机制。聊天选择“自动”时使用该优先级，显式选择其他模型会覆盖默认值。2026-10-07 用户因单任务费用与结果稳定性，将默认模型从 DeepSeek 切回 GLM。
+镜像模型网关由启动脚本显式固定为腾讯云 `http://129.204.57.169:10020/v1`（2026-12-03 自阿里云 `47.107.151.70:3000` 迁入），首选 `deepseek-flash`；不要继承本机旧 `.env` 里的退役地址。健康降级机制保留。
 
 ```bash
 npm run mirror:health
@@ -38,6 +38,17 @@ npm run mirror:health
 - 浏览器入口：`http://127.0.0.1:3120/chat`。
 
 停止：在启动终端按 `Ctrl-C`。不要用 `killall node`，避免影响其他本地服务。
+
+真实浏览器补验（镜像启动后，在 `apps/portal` 执行）：
+
+```bash
+PORTAL_ACCEPTANCE_BASE=http://127.0.0.1:3120 \
+PORTAL_ACCEPTANCE_USER=mirror-mg \
+PORTAL_ACCEPTANCE_PASS=User@2026 \
+npx tsx scripts/verify/runtime.mts mirror
+```
+
+场景创建或复用 `Portal真实验收-` 前缀任务，最终只删除该任务，不关闭真实待办；报告在 `.tmp/verify-portal/runtime/mirror/`。模型网关不可达、运行失败或开放待办不足都必须保留为未通过，不能用 mock 结果替代。2026-12-13 初次因本地旧阿里云地址只有 5/9，切到腾讯云后最终 9/9；证据见 `docs/quality/system-improvement-2026-12-13.md`。
 
 ## 2. 用户与数据边界
 

@@ -1,7 +1,7 @@
 /**
  * 回测。预期来自页面的实际行为：页面只读，列出运行记录；“有报告”的运行显示图表报告，“未产出报告”的只显示状态；
  * 发起回测在对话里完成（“发起回测”只是带着一句话进问股，不自动发送）。
- * 模拟连接器对 backtest.runs.list 固定返回空列表（connector.ts 里写死，扩展表覆盖不到），所以“有数据”的两条验不了。
+ * 先在对话里用 mock:artifact=backtest 生成产物，再验收两组运行、图表报告和刷新后的持久状态。
  */
 import { sleep, type Scenario } from "../harness.mts";
 import type { Page } from "playwright-core";
@@ -16,7 +16,7 @@ const scenario: Scenario = {
     const url = (page: Page) => page.url().replace(ctx.base, "");
     const h1 = async (page: Page) => ((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "").trim();
     const aside = (page: Page) => page.getByRole("complementary", { name: "回测记录" });
-    const settle = (page: Page) => ctx.waitLoaded(page, /加载回测记录|正在加载回测记录|正在加载回测报告/, 20_000);
+    const settle = (page: Page) => ctx.waitLoaded(page, /加载回测记录|正在加载回测记录|正在加载回测报告|正在读取回测结果/, 20_000);
     const empty = async (page: Page) => {
       const text = await ctx.text(page);
       return { loaded: await settle(page), title: await h1(page), noRecord: text.includes("还没有回测记录。在问股里让助手按某个策略版本回测，运行会出现在这里。"), intro: text.includes("先看结果图是否支持这个策略") };
@@ -70,10 +70,53 @@ const scenario: Scenario = {
         return { pass: state.noRecord && state.title === "回测", observed: `刷新后标题“${state.title}”，空状态提示=${state.noRecord}` };
       });
 
-      await ctx.step(page, "有报告的运行显示图表、没报告的只显示状态", "需要运行记录里有带已发布产物的运行和不带的运行", "左栏分“有报告 / 未产出报告”两组；点带产物的运行显示图表报告，点不带的显示状态说明和“回到这次运行的对话”。验不了：模拟连接器对 backtest.runs.list 固定返回空列表", async () => ({
-        pass: false,
-        observed: "验不了：backtest.runs.list 在 connector.ts 的 switch 里被写死为空列表，extra 扩展表覆盖不到；列表为空时选不中任何运行，图表报告组件（backtest.report.view）在回测页没有被走到",
-      }));
+      await ctx.step(page, "在对话里生成回测产物", "进入问股，创建新聊天并发送“生成一份回测报告 mock:artifact=backtest”", "助手回复里出现“回测报告 2026-11-28-mock0001”产物卡片；这次真实页面操作之后，回测列表才从空态变成有数据", async () => {
+        await page.goto(`${ctx.base}/chat`, { waitUntil: "load" });
+        const history = page.getByRole("complementary", { name: "对话历史" });
+        await history.waitFor({ timeout: 15_000 });
+        await history.getByRole("button", { name: "创建新聊天" }).click();
+        const composer = page.getByPlaceholder("给投资助手发送消息");
+        await composer.fill("生成一份回测报告 mock:artifact=backtest");
+        await composer.press("Enter");
+        const card = page.getByRole("button", { name: "打开制品 回测报告 2026-11-28-mock0001" });
+        await card.waitFor({ timeout: 30_000 });
+        return { pass: (await card.count()) === 1, observed: `回复里的回测报告产物卡片 ${await card.count()} 个` };
+      });
+
+      await ctx.step(page, "有报告的运行显示图表，列表分成两组", "回到 /backtest，点“主策略 · 趋势跟踪”", "左栏“有报告 1 / 未产出报告 1”；主区显示累计收益 12.35%、最大回撤 -4.21%、夏普比率 1.86，并画出净值、回撤、每日收益和交易周期图表", async () => {
+        await page.goto(`${ctx.base}/backtest`, { waitUntil: "load" });
+        await settle(page);
+        const groupedText = await ctx.text(page);
+        const groups = groupedText.includes("有报告 1") && groupedText.includes("未产出报告 1");
+        await aside(page).getByRole("button", { name: /主策略 · 趋势跟踪/ }).click();
+        await page.getByText("净值曲线", { exact: true }).waitFor({ timeout: 20_000 });
+        await settle(page);
+        const text = await ctx.text(page);
+        const figures = ["累计收益", "12.35%", "最大回撤", "-4.21%", "夏普比率", "1.86"].every((word) => text.includes(word));
+        const canvases = await page.getByRole("main").locator("canvas").count();
+        return { pass: groups && (await h1(page)) === "主策略 · 趋势跟踪" && figures && canvases >= 4, observed: `两组计数正确=${groups}；标题“${await h1(page)}”；指标卡数字完整=${figures}；主区图表画布 ${canvases} 个` };
+      });
+
+      await ctx.step(page, "没报告的运行只显示状态", "点左栏“主策略 · 数据检查中”", "主区显示“回测仍在运行，报告尚未发布”和没有报告产物的说明，有“回到这次运行的对话”，不显示净值图表", async () => {
+        await aside(page).getByRole("button", { name: /主策略 · 数据检查中/ }).click();
+        await page.getByText("回测仍在运行，报告尚未发布", { exact: true }).waitFor({ timeout: 10_000 });
+        const text = await ctx.text(page);
+        const noChart = !text.includes("净值曲线") && (await page.getByRole("main").locator("canvas").count()) === 0;
+        const pass = (await h1(page)) === "主策略 · 数据检查中" && text.includes("这次运行还没有发布报告产物") && (await page.getByRole("button", { name: "回到这次运行的对话" }).count()) === 1 && noChart;
+        return { pass, observed: `标题“${await h1(page)}”；状态与说明可见=${text.includes("这次运行还没有发布报告产物")}；回到对话按钮 ${await page.getByRole("button", { name: "回到这次运行的对话" }).count()} 个；没有图表=${noChart}` };
+      });
+
+      await ctx.step(page, "刷新后运行和报告仍在", "重新点有报告的运行，再按浏览器刷新", "刷新后仍选中“主策略 · 趋势跟踪”，左栏两组仍在，指标卡和图表重新加载完成", async () => {
+        await aside(page).getByRole("button", { name: /主策略 · 趋势跟踪/ }).click();
+        await page.getByText("净值曲线", { exact: true }).waitFor({ timeout: 20_000 });
+        await page.reload({ waitUntil: "load" });
+        await page.getByText("净值曲线", { exact: true }).waitFor({ timeout: 20_000 });
+        await settle(page);
+        const text = await ctx.text(page);
+        const canvases = await page.getByRole("main").locator("canvas").count();
+        const pass = (await h1(page)) === "主策略 · 趋势跟踪" && text.includes("有报告 1") && text.includes("未产出报告 1") && text.includes("12.35%") && canvases >= 4;
+        return { pass, observed: `刷新后标题“${await h1(page)}”；两组仍在=${text.includes("有报告 1") && text.includes("未产出报告 1")}；累计收益仍显示=${text.includes("12.35%")}；图表画布 ${canvases} 个` };
+      });
     } finally {
       await context.close().catch(() => undefined);
     }

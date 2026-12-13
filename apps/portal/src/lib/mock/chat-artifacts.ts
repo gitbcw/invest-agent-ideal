@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 
 import type { ArtifactDescriptor } from "@/lib/protocol";
 import { XLSX_MIME_TYPE } from "@/lib/xlsx";
+import { SCREEN_COLUMNS } from "@/lib/screen-scheme";
 import { PNG_1x1_BASE64 } from "./retention-fixtures";
 
 /**
@@ -89,6 +90,11 @@ const SPECS: Record<Mode, Spec> = {
 };
 
 let xlsxFixture: Promise<Buffer> | null = null;
+let screenFixture: Buffer | null = null;
+
+export const MOCK_SCREEN_ASSET_ID = "mock_asset_screen_candidates";
+export const MOCK_SCREEN_VERSION_ID = "mock_version_mock_asset_screen_candidates";
+export const MOCK_SCREEN_FILE_NAME = "screen-candidates-mock.xlsx";
 
 /** 生成 xlsx 夹具字节并写回 SPECS。ExcelJS 的写入是异步的，而 mockChatArtifacts 是同步的。 */
 export function warmMockChatArtifacts(): Promise<Buffer> {
@@ -105,6 +111,8 @@ export function warmMockChatArtifacts(): Promise<Buffer> {
 
     const report = buildMockBacktestWorkbook();
     SPECS.backtest.body = Buffer.from(await report.xlsx.writeBuffer());
+    const screen = buildMockScreenWorkbook();
+    screenFixture = Buffer.from(await screen.xlsx.writeBuffer());
     return SPECS.xlsx.body;
   })();
   return xlsxFixture;
@@ -123,6 +131,21 @@ function buildMockBacktestWorkbook(): ExcelJS.Workbook {
     overview.addRow([label, value]).getCell(1).font = { bold: true };
   }
   return workbook;
+}
+
+function buildMockScreenWorkbook(): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("候选", { views: [{ state: "frozen", ySplit: 1 }] });
+  sheet.columns = SCREEN_COLUMNS.map((_header, index) => ({ width: [14, 14, 14, 12, 12, 38, 28, 38][index] }));
+  sheet.addRow([...SCREEN_COLUMNS]).font = { bold: true };
+  sheet.addRow(["SH600519", "贵州茅台", "白酒", 1468, "+1.23%", "站上20日均线；成交额放大", "趋势转强，等待量价确认", "回踩20日均线不破且成交量维持"]);
+  sheet.addRow(["SZ300750", "宁德时代", "电力设备", 268.5, "-0.85%", "主力净流入转正；换手率低于10%", "观察，尚未确认突破", "放量突破近期高点后再评估"]);
+  return workbook;
+}
+
+export function mockScreenWorkbookBase64(): string {
+  if (!screenFixture) throw new Error("mock screen workbook is not ready: call warmMockChatArtifacts() first");
+  return screenFixture.toString("base64");
 }
 
 export interface MockChatArtifact {

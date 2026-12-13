@@ -50,8 +50,20 @@ const scenario: Scenario = {
         return { pass: loaded && (await item.count()) === 1 && title === "行业复盘" && /^\d{4}-\d{2}-\d{2}$/.test(await period(page)) && text.includes("已积累 20 期") && text.includes("第 1 版契约 · 定时运行中") && /行动状态：/.test(action) && text.includes("当日涨跌幅最高："), observed: `加载提示已消失=${loaded}；标题“${title}”；周期 ${await period(page)}；${text.includes("已积累 20 期") ? "列表显示“已积累 20 期”" : "没看到“已积累 20 期”"}；${text.includes("第 1 版契约 · 定时运行中") ? "显示“第 1 版契约 · 定时运行中”" : "没显示契约版本与定时状态"}；结论卡 ${await conclusionCard.count()} 个（${/行动状态：[^\s]+/.exec(action)?.[0] ?? "没有行动状态"}）；指标卡${text.includes("当日涨跌幅最高：") ? "有“当日涨跌幅最高”" : "没有“当日涨跌幅最高”"}` };
       });
 
+      await ctx.step(page, "缺失数字显示占位，同行其它数字不补位", "看最新一期“行业”明细表的“社会服务”行", "“5日主力净流入”单元格显示“—”；同一行的当日涨跌幅、主力净流入和成交额仍是正常数字", async () => {
+        const table = card(page, "行业");
+        const row = table.locator("tbody tr").filter({ has: page.getByRole("button", { name: "社会服务", exact: true }) });
+        await row.scrollIntoViewIfNeeded();
+        const cells = row.locator("td");
+        const missing = ((await cells.nth(3).textContent()) ?? "").trim();
+        const siblings = await Promise.all([1, 2, 4].map(async (index) => ((await cells.nth(index).textContent()) ?? "").trim()));
+        const populated = siblings.every((value) => value !== "—" && /\d/.test(value));
+        return { pass: (await row.count()) === 1 && missing === "—" && populated, observed: `社会服务行 ${await row.count()} 条；5日主力净流入“${missing}”；同行其它数字：${siblings.join(" / ")}` };
+      });
+
       await ctx.step(page, "走势图", "看图区", "标题“行业：当日涨跌幅”；图表已画出（不是一直“图表加载中…”）；右侧可切换趋势 / 排行 / 热度，默认趋势", async () => {
         const chart = card(page, /：.+$/).first();
+        await chart.scrollIntoViewIfNeeded();
         const loaded = await settle(page);
         const canvas = await chart.locator("canvas").count();
         const pressed = await chartPressed(page, "趋势");

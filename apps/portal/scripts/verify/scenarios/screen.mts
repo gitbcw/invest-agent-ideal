@@ -1,7 +1,7 @@
 /**
  * 选股。预期来自页面的实际行为：方案就是任务名以“选股”开头的自动化任务；页面只配置范围、条件、数量、复核方式和运行时间，
  * 不在页面上算条件。新建先让助手预检，用户确认后才建；编辑直接保存。保存过的取值会成为下次新建的默认值。
- * 候选表 = 最近一次成功运行产出的 xlsx：模拟连接器的运行不产出文件，所以“有候选表 / 打开文件 / 追问”验不了。
+ * 候选表 = 最近一次成功运行产出的 xlsx：mock 的选股 run_now 绑定固定八列、两只候选的工作簿，页面继续走原有资产版本读取与预览链路。
  */
 import { sleep, type Scenario } from "../harness.mts";
 import type { Page } from "playwright-core";
@@ -78,6 +78,12 @@ const scenario: Scenario = {
         return { pass: value === "排除 ST 和停牌；只看 20 日均线上方；换手率低于 10%", observed: `补充条件框：“${value}”` };
       });
 
+      await ctx.step(page, "选择逐只详细复核", "把“复核方式”从快速初筛改为“详细复核”", "复核方式选中“详细复核”，详情页显示“逐只详细复核”，让候选页展示当前判断和下一步条件", async () => {
+        await radio(page, "复核方式", /详细复核/).click();
+        const value = await checked(page, "复核方式", /详细复核/);
+        return { pass: value === "true", observed: `详细复核选中=${value === "true"}` };
+      });
+
       await ctx.step(page, "提交后先预检", "改方案名为“半导体放量突破”，点右下角“创建方案”", "先不直接建：表单整体变灰，提示“助手正在整理条件、确认能不能运行”；随后出现“助手整理结果”卡片，有能否运行的结论，以及“确认，按这个方案创建”“返回修改”", async () => {
         await titleInput(page).fill("半导体放量突破");
         await create(page).click();
@@ -106,7 +112,7 @@ const scenario: Scenario = {
         await settle(page);
         // 启用自动运行为创建流程的一部分：详情页出来时不等刷新就该是启用后的状态。
         const text = await ctx.text(page);
-        const wanted = ["自动运行 · 交易日 15:30", "范围", "半导体、新能源", "候选上限", "10 只", "快速初筛", "这个方案还没有运行过", "还没有运行记录"];
+        const wanted = ["自动运行 · 交易日 15:30", "范围", "半导体、新能源", "候选上限", "10 只", "逐只详细复核", "这个方案还没有运行过", "还没有运行记录"];
         const missing = wanted.filter((word) => !text.includes(word));
         const item = sidebar(page).getByRole("button", { name: /半导体放量突破/ });
         const grouped = (await sidebar(page).getByText(/^自动运行\s*\d*$/).count()) > 0 && (await sidebar(page).getByText("手动 / 已暂停", { exact: true }).count()) === 0;
@@ -121,14 +127,17 @@ const scenario: Scenario = {
         return { pass: (await item.count()) === 1 && url(page).startsWith("/screen?task="), observed: `刷新后地址 ${url(page).split("?")[0]}?task=…；左侧方案 ${await sidebar(page).getByRole("listitem").count()} 个，含“半导体放量突破”=${(await item.count()) === 1}` };
       });
 
-      await ctx.step(page, "立即选股", "点右上角“立即选股”", "提示“已交给助手选股，通常需要几分钟…”；稍后“最近运行”里出现这次运行。模拟连接器不产文件，所以候选表位置说明“没有产出候选表”", async () => {
+      await ctx.step(page, "立即选股", "点右上角“立即选股”", "提示“已交给助手选股，通常需要几分钟…”；稍后本次运行产出候选表，主区显示“本次候选 2 只”，“打开文件”可点，最近运行为已完成", async () => {
         await page.getByRole("button", { name: "立即选股", exact: true }).click();
         await page.getByText("已交给助手选股，通常需要几分钟。").waitFor({ timeout: 15_000 });
         const notice = (await page.getByText(/已交给助手选股/).textContent()) ?? "";
-        await page.getByText(/最近一次运行/).waitFor({ timeout: 25_000 });
+        await page.locator("#screen-candidates-title").waitFor({ timeout: 30_000 });
         await settle(page);
         const text = await ctx.text(page);
-        return { pass: text.includes("最近一次运行") && (await page.getByRole("button", { name: "打开文件", exact: true }).isDisabled()), observed: `提示“${notice}”；主区：${(/最近一次运行[^ ]{0,3}[^。]{0,20}。/.exec(text)?.[0]) ?? "未出现运行说明"}；“最近运行”里${/已完成/.test(text.slice(text.indexOf("最近运行"))) ? "有已完成记录" : "没有记录"}；“打开文件”不可点=${await page.getByRole("button", { name: "打开文件", exact: true }).isDisabled()}（模拟运行不产出候选表）` };
+        const title = (await page.locator("#screen-candidates-title").textContent()) ?? "";
+        const openEnabled = !(await page.getByRole("button", { name: "打开文件", exact: true }).isDisabled());
+        const completed = /已完成/.test(text.slice(text.indexOf("最近运行")));
+        return { pass: title.replace(/\s/g, "").includes("本次候选2只") && openEnabled && completed, observed: `提示“${notice}”；候选标题“${title.trim()}”；“打开文件”可点=${openEnabled}；最近运行有已完成记录=${completed}` };
       });
 
       await ctx.step(page, "编辑方案", "点“编辑”，把候选数量改成 3 只、方案名改成“半导体缩量”，点“创建方案”", "编辑不改结构、直接保存：回到详情，标题变为“选股 · 半导体缩量”，候选上限 3 只，其余不变", async () => {
@@ -184,10 +193,47 @@ const scenario: Scenario = {
         return { pass: hit === 1 && miss, observed: `搜“缩量”：左侧 ${hit} 个；搜“不存在”：左侧 0 个且显示空状态提示=${miss}；清空后主区标题“${title}”` };
       });
 
-      await ctx.step(page, "候选表、打开文件、追问", "需要一个成功运行并产出 xlsx 候选表的方案", "主区列出“本次候选 N 只”，每只有为什么入选、当前判断、下一步条件，可“追问”；“打开文件”可点。验不了：候选表读的是运行产出的 xlsx 文件，模拟连接器的运行不产出文件", async () => ({
-        pass: false,
-        observed: "验不了：候选表来自 /api/assets/:id/versions/:vid/workbook，需要一次产出 xlsx 的运行；模拟连接器的 automation.run_now 只补占位运行记录，asset.version.get 也只认它自带的两份 markdown 文件",
-      }));
+      await ctx.step(page, "候选字段、工作簿与追问", "重新打开“半导体缩量”，核对两只候选；点“打开文件”；关闭工作簿后点贵州茅台的“追问”", "两只候选的代码、名称、行业、价格、涨跌幅、命中规则、当前判断、下一步条件完整；asset.get / version.get / versions.list 和 Excel 预览都能读到同一资产；追问进入问股并预填本次结果，但不自动发送", async () => {
+        await sidebar(page).getByRole("button", { name: /半导体缩量/ }).click();
+        await page.locator("#screen-candidates-title").waitFor({ timeout: 20_000 });
+        await settle(page);
+        const text = await ctx.text(page);
+        const fields = [
+          "贵州茅台", "SH600519", "白酒", "1468", "+1.23%", "站上20日均线；成交额放大", "趋势转强，等待量价确认", "回踩20日均线不破且成交量维持",
+          "宁德时代", "SZ300750", "电力设备", "268.5", "-0.85%", "主力净流入转正；换手率低于10%", "观察，尚未确认突破", "放量突破近期高点后再评估",
+        ];
+        const missing = fields.filter((field) => !text.includes(field));
+        const assetId = "mock_asset_screen_candidates";
+        const versionId = "mock_version_mock_asset_screen_candidates";
+        const [assetResponse, versionsResponse, versionResponse] = await Promise.all([
+          context.request.get(`${ctx.base}/api/assets/${assetId}`),
+          context.request.get(`${ctx.base}/api/assets/${assetId}/versions`),
+          context.request.get(`${ctx.base}/api/assets/${assetId}/versions/${versionId}`),
+        ]);
+        const apiOk = assetResponse.ok() && versionsResponse.ok() && versionResponse.ok();
+
+        await page.getByRole("button", { name: "打开文件", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: /文件预览/ });
+        await dialog.getByRole("cell", { name: "贵州茅台", exact: true }).waitFor({ timeout: 20_000 });
+        const headers = ["代码", "名称", "行业", "收盘价", "涨跌幅", "命中规则", "结论", "下一步条件"];
+        const workbookHeaderCounts = await Promise.all(headers.map((header) => dialog.getByText(header, { exact: true }).count()));
+        const workbookOk = workbookHeaderCounts.every((count) => count > 0);
+        const workbookCells = await dialog.getByRole("cell", { name: /贵州茅台|宁德时代/ }).count();
+        await dialog.getByRole("button", { name: "关闭 Excel 预览" }).click();
+        await dialog.waitFor({ state: "detached" });
+
+        await page.getByRole("button", { name: "追问 贵州茅台", exact: true }).click();
+        await page.waitForURL((target) => target.pathname === "/chat", { timeout: 15_000 });
+        const composer = page.locator("textarea").first();
+        await composer.waitFor({ timeout: 15_000 });
+        await page.waitForFunction(() => (document.querySelector("textarea") as HTMLTextAreaElement | null)?.value.length > 0, undefined, { timeout: 10_000 });
+        await sleep(1500);
+        const prompt = await composer.inputValue();
+        const promptParts = ["选股 · 半导体缩量", "贵州茅台（SH600519）", "站上20日均线；成交额放大", "趋势转强，等待量价确认", "回踩20日均线不破且成交量维持"];
+        const prefilled = promptParts.every((part) => prompt.includes(part)) && (await page.getByText("请结合选股方案", { exact: false }).count()) === 1 && !url(page).includes("prompt=");
+        const pass = missing.length === 0 && apiOk && workbookOk && workbookCells === 2 && prefilled;
+        return { pass, observed: `候选字段${missing.length ? `缺 ${missing.join("、")}` : "完整"}；三个资产读接口均成功=${apiOk}；工作簿八列表头完整=${workbookOk}，两只候选单元格 ${workbookCells} 个；追问预填完整且未发送=${prefilled}` };
+      });
 
       await ctx.step(page, "打开不存在的方案", "地址栏打开 /screen?task=no-such-task", "不报错、不空白：回到没有选中方案时的“选股”首页", async () => {
         await page.goto(`${ctx.base}/screen?task=no-such-task`, { waitUntil: "load" });

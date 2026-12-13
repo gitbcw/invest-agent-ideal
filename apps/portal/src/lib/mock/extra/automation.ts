@@ -3,7 +3,7 @@
  *
  * 夹具约定（只为验证页面，不代表运行时口径）：
  * - 故障样本：taskId 为 task-busy 的任务，暂停/启用/删除一律回 AUTOMATION_TASK_BUSY（可重试），用来看出错提示。
- * - 测试运行：模拟连接器不执行任务，run_now 只补一条“成功”的占位运行记录。
+ * - 测试运行：run_now 补一条“成功”的运行记录；选股任务另外绑定固定八列、两只候选的 XLSX 资产。
  */
 import type {
   AutomationBatchActionResult,
@@ -22,6 +22,7 @@ import type {
   UserAssetVersion,
 } from "@/lib/protocol";
 import type { MockCommandResult, MockCommandTable } from "./types";
+import { MOCK_SCREEN_ASSET_ID, MOCK_SCREEN_VERSION_ID } from "../chat-artifacts";
 
 type TaskRecord = AutomationTask & Record<string, unknown>;
 type RunRecord = AutomationTaskRun & Record<string, unknown>;
@@ -426,6 +427,7 @@ function runNow(payload: unknown): MockCommandResult {
   const task = findTask(payload);
   if (!task) return notFound(text((payload as { taskId?: string }).taskId));
   if (task.status === "archived" || task.status === "deleted") return err("AUTOMATION_TASK_DELETED", "任务已归档或删除，不能运行");
+  const isScreen = task.revision.name.trim().startsWith("选股");
   const run = buildRun({
     runId: nextId("run"),
     task,
@@ -433,7 +435,8 @@ function runNow(payload: unknown): MockCommandResult {
     status: "succeeded",
     finishedAt: new Date().toISOString(),
     startedMinutes: 0,
-    summary: "模拟连接器占位结果：没有真正执行任务，只用于验证运行记录的展示。",
+    summary: isScreen ? "已产出 2 只候选，逐只列出命中规则、当前判断和下一步条件。" : "模拟连接器占位结果：没有真正执行任务，只用于验证运行记录的展示。",
+    output: isScreen ? { assetId: MOCK_SCREEN_ASSET_ID, versionId: MOCK_SCREEN_VERSION_ID } : undefined,
     delivery: task.revision.delivery?.mode && task.revision.delivery.mode !== "none" ? "sent" : "not_requested",
     inputs: task.revision.inputs?.length ? [trackerVersion] : undefined,
   });

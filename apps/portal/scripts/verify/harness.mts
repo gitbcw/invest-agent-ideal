@@ -30,6 +30,8 @@ export type Verdict = { pass: boolean; observed: string };
 export type Ctx = {
   /** 隔离实例的地址，如 http://127.0.0.1:31xxx。 */
   base: string;
+  /** 当前环境使用的登录账号。 */
+  user: { username: string; password: string };
   /** 新开一个浏览器环境（没有登录状态）；之后 ctx.page() 取其中的页面。用完 ctx.dispose(context)。 */
   newContext: (viewport?: { width: number; height: number }) => Promise<BrowserContext>;
   page: (context: BrowserContext) => Promise<Page>;
@@ -176,6 +178,22 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
   }
 
   const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const ctx = await createBrowserCtx(base, TEST_USER, outDir, browser);
+  return {
+    ctx,
+    stop: async () => {
+      await browser.close().catch(() => undefined);
+      await stop();
+    },
+  };
+}
+
+async function createBrowserCtx(
+  base: string,
+  user: { username: string; password: string },
+  outDir: string,
+  browser: Awaited<ReturnType<typeof chromium.launch>>,
+): Promise<Ctx> {
   let steps: Step[] = [];
   const problems = { failedRequests: new Set<string>(), scriptErrors: new Set<string>() };
   const newContext: Ctx["newContext"] = async (viewport = { width: 1440, height: 900 }) => {
@@ -194,16 +212,16 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
     await page.screenshot({ path: path.join(outDir, file) }).catch(() => undefined);
     return file;
   };
-  const ctx: Ctx = {
+  return {
     base,
-    user: TEST_USER,
+    user,
     newContext,
     page: async (context) => context.newPage(),
     dispose: (context) => context.close(),
     login: async (page) => {
       await page.goto(`${base}/login`, { waitUntil: "load" });
-      await page.locator('input').nth(0).fill(TEST_USER.username);
-      await page.locator('input[type="password"]').first().fill(TEST_USER.password);
+      await page.locator("input").nth(0).fill(user.username);
+      await page.locator('input[type="password"]').first().fill(user.password);
       await page.locator('button[type="submit"]').first().click();
       await page.waitForURL((url) => !url.pathname.startsWith("/login"));
     },
@@ -245,13 +263,27 @@ export async function startEnv(outDir: string): Promise<{ ctx: Ctx; stop: () => 
       console.log(`${result.pass ? "PASS" : "FAIL"} ${steps.length}. ${title}: ${result.observed}`);
     },
   };
-  return {
-    ctx,
-    stop: async () => {
-      await browser.close().catch(() => undefined);
-      await stop();
-    },
-  };
+}
+
+/** 连接已运行的本机 Portal；只接管浏览器，不启动或停止 Portal、Relay、运行时和连接器。 */
+export async function attachEnv(input: {
+  base: string;
+  user: string;
+  password: string;
+  outDir: string;
+}): Promise<{ ctx: Ctx; stop: () => Promise<void> }> {
+  const url = new URL(input.base);
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const loopback = hostname === "localhost" || hostname === "::1" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+  if (url.protocol !== "http:" || !loopback) throw new Error("真实验收只允许 loopback HTTP 地址（localhost、127.0.0.0/8 或 ::1）");
+  if (url.username || url.password || url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) {
+    throw new Error("PORTAL_ACCEPTANCE_BASE 只能包含 loopback HTTP 源，不能带账号、路径、查询或片段");
+  }
+  const base = url.origin;
+  if (!(await waitHttp(`${base}/api/health`, 30_000))) throw new Error("本机 Portal 的 /api/health 在 30 秒内未就绪");
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const ctx = await createBrowserCtx(base, { username: input.user, password: input.password }, input.outDir, browser);
+  return { ctx, stop: () => browser.close().catch(() => undefined) };
 }
 
 const esc = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -262,8 +294,13 @@ export function writeSection(outDir: string, input: {
   steps: Step[];
   failedRequests: string[];
   scriptErrors: string[];
+  environment?: { summary: string; detail: string };
 }): { passed: number; total: number } {
   const { scenario, steps, failedRequests, scriptErrors } = input;
+  const environment = input.environment ?? {
+    summary: "隔离实例，只有测试账号，数据来自模拟连接器",
+    detail: "隔离实例没有配置真实运行时，直连运行时的接口（/api/onboarding/*、/api/wechat/binding* 等）会返回 502，属预期；未登录时的 401 也属预期。其余失败要能解释。",
+  };
   const passed = steps.filter((step) => step.pass).length;
   const manual = Object.entries(scenario.manual ?? {});
   const html = `<!doctype html><html lang="zh"><meta charset="utf-8"><title>${esc(scenario.title)} · 界面验证取证</title>
@@ -280,7 +317,7 @@ code{background:#f3f3f3;padding:1px 4px;border-radius:3px}
 </style>
 <h1>${esc(scenario.title)} · 界面验证取证</h1>
 <p>结论：<span class="badge ${passed === steps.length ? "ok" : "bad"}">${passed}/${steps.length} 项通过</span>
-　区域：<code>${esc(scenario.area)}</code>　环境：隔离实例，只有测试账号，数据来自模拟连接器；页面 1440×900；真实点击与输入，没有调用应用内部函数。</p>
+　区域：<code>${esc(scenario.area)}</code>　环境：${esc(environment.summary)}；页面 1440×900；真实点击与输入，没有调用应用内部函数。</p>
 <p>覆盖的页面路由：${scenario.routes.map((route) => `<code>${esc(route)}</code>`).join(" ")}
 ${manual.length ? `<br>只能人工验证：${manual.map(([route, reason]) => `<code>${esc(route)}</code>（${esc(reason)}）`).join("；")}` : ""}</p>
 
@@ -299,11 +336,11 @@ ${steps.map((s) => `<div class="card"><div>
 ${s.shot ? `<img src="${s.shot}" alt="${esc(s.title)}">` : "<p style='color:#888'>（没有截图）</p>"}</div>`).join("")}
 
 <h2>补充</h2>
-<p style="color:#888;font-size:13px">环境说明：隔离实例没有配置真实运行时，直连运行时的接口（/api/onboarding/*、/api/wechat/binding* 等）会返回 502，属预期；未登录时的 401 也属预期。其余失败要能解释。</p>
+<p style="color:#888;font-size:13px">环境说明：${esc(environment.detail)}</p>
 <details open><summary>返回失败的请求（去重）</summary><p>${failedRequests.map(esc).join("<br>") || "无"}</p></details>
 <details open><summary>页面脚本自身抛出的错误（应为 0 条）</summary><p>${scriptErrors.map(esc).join("<br>") || "无"}</p></details>
 </html>`;
   writeFileSync(path.join(outDir, "report.html"), html);
-  writeFileSync(path.join(outDir, "steps.json"), JSON.stringify({ ...scenario, run: undefined, passed, total: steps.length, steps, failedRequests, scriptErrors }, null, 2));
+  writeFileSync(path.join(outDir, "steps.json"), JSON.stringify({ ...scenario, run: undefined, passed, total: steps.length, steps, failedRequests, scriptErrors, environment }, null, 2));
   return { passed, total: steps.length };
 }

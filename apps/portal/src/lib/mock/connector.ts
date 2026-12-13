@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { createHash } from "node:crypto";
 
 import { getConfig, getMockScenario } from "@/lib/config";
+import { XLSX_MIME_TYPE } from "@/lib/xlsx";
 import {
   buildEnvelope,
   buildOkResponse,
@@ -27,8 +28,8 @@ import {
   type PortalResponse
 } from "@/lib/protocol";
 import { generateMockAssistantReply, pickFixture, type MockFixture } from "./fixtures";
-import { mockChatArtifacts, type MockChatArtifact } from "./chat-artifacts";
-import { buildMockBacktestReport, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
+import { mockChatArtifacts, mockScreenWorkbookBase64, MOCK_SCREEN_ASSET_ID, MOCK_SCREEN_FILE_NAME, type MockChatArtifact } from "./chat-artifacts";
+import { buildMockBacktestReport, buildMockBacktestRuns, MOCK_BACKTEST_ARTIFACT_PREFIX, MOCK_BACKTEST_RUN_ID } from "./backtest-fixtures";
 import { mockReviewStore } from "./review-methods";
 import { MOCK_REVIEW_PRESETS } from "./review-presets";
 import { extraMockCapabilities, extraMockCommands, type MockCommand } from "./extra";
@@ -335,13 +336,13 @@ export class MockConnector {
         break;
       }
       case PORTAL_TYPES.BACKTEST_RUNS_LIST: {
-        // 扩展表里有就用扩展表，这样回测页“有数据”的样子也能验证。
         const extra = extraMockCommands[env.type];
         if (extra) {
           this.dispatchExtra(env, extra);
           break;
         }
-        this.sendResponse(env.type, env.requestId, { items: [] });
+        const artifactId = [...this.backtestArtifactIds].at(-1);
+        this.sendResponse(env.type, env.requestId, { items: artifactId ? buildMockBacktestRuns(artifactId) : [] });
         break;
       }
       case PORTAL_TYPES.BACKTEST_REPORT_GET: {
@@ -631,9 +632,20 @@ export class MockConnector {
     this.sendResponse(env.type, env.requestId, entry.asset);
   }
 
+  private assetEntry(assetId: string) {
+    if (assetId === MOCK_SCREEN_ASSET_ID && !this.mockAssets.has(assetId)) {
+      const base64 = mockScreenWorkbookBase64();
+      this.mockAssets.set(assetId, {
+        base64,
+        asset: mockAsset(assetId, "选股候选表", MOCK_SCREEN_FILE_NAME, base64, "automation", XLSX_MIME_TYPE),
+      });
+    }
+    return this.mockAssets.get(assetId);
+  }
+
   private handleAssetGet(env: PortalEnvelope) {
     const assetId = String((env.payload as { assetId?: string })?.assetId || "mock_asset_note");
-    const entry = this.mockAssets.get(assetId);
+    const entry = this.assetEntry(assetId);
     if (!entry) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_NOT_FOUND", message: "mock asset not found", retryable: false });
     if (env.type === PORTAL_TYPES.ASSET_VERSION_GET) return this.sendResponse(env.type, env.requestId, { ...(entry.asset.currentVersion as Record<string, unknown>), base64: entry.base64 });
     this.sendResponse(env.type, env.requestId, entry.asset);
@@ -641,7 +653,7 @@ export class MockConnector {
 
   private handleAssetVersions(env: PortalEnvelope) {
     const assetId = String((env.payload as { assetId?: string })?.assetId || "");
-    const entry = this.mockAssets.get(assetId);
+    const entry = this.assetEntry(assetId);
     if (!entry) return this.sendErrorResponse(env.type, env.requestId, { code: "ASSET_NOT_FOUND", message: "mock asset not found", retryable: false });
     this.sendResponse(env.type, env.requestId, { items: [entry.asset.currentVersion] });
   }

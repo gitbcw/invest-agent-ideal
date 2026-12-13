@@ -137,7 +137,7 @@ A 档合计：生产代码与测试约 9000 行，脚本与测试约 1.3 万行�
 - `.codex/skills/onboarding-flow-eval`、`docs/onboarding-draft-commit-design.md` 归档；`mutation-resource-keys` 的初始化锁键。
 - 测试：`onboarding-contract`、`onboarding-confirm-portfolio-merge`、`mastra-onboarding-confirm-write` 三个文件删除，其余用例去掉已删工具的条目。
 
-执行中发现的既有缺陷（未修）：向导里用户填写的持仓文本只被解析成条数返回给前端，从未写入持仓。原本的设计是存成草稿、由对话里的 Agent 读取后确认写入，但读取方要求对话上下文，所以这条链路一直是断的。向导的“完成”实际只应用风格、使用模式与通知时间。修复需要让向导直接写入持仓并推进初始化状态，会改动微信引导门禁依赖的状态，单独处理。
+执行中发现的既有缺陷（2026-12-13 本地已修复、待发布）：向导原先只把持仓文本解析成条数返回给前端，从未写入持仓或完成状态。现在完成动作会按代码合并持仓与“观察”项、保留原 projection 字段，并在同一 SQLite 事务内写持仓与 `onboardingState.completed_at`；无效行在策略和任务副作用之前拒绝。覆盖混合分类、原字段保留、幂等、回滚、并发和状态 API 的回归在 `tests/onboarding-wizard-portfolio.test.ts`。微信门禁逻辑未改。真实浏览器验收结果见 [系统改进记录](system-improvement-2026-12-13.md)。
 
 模板 `templates/workspace/config/skills.yaml` 仍引用 `onboarding.draft.get`，按模板红线未动。
 
