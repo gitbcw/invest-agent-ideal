@@ -403,6 +403,21 @@ export function resolveDeliveryFallbackAttentionByRun(scope: AttentionScope, run
   return result.changes > 0;
 }
 
+export function markDeliveryFallbackAttentionExpiredByRun(scope: AttentionScope, runId: string, expiredAt?: string): boolean {
+  const now = expiredAt ?? new Date().toISOString();
+  const result = sqlite
+    .prepare(
+      `UPDATE attention_items
+       SET attention_bucket='delivery_notice', delivery_reason='channel_window_closed',
+           recommended_action='view_result', system_status='微信自动补发已停止，避免发送过期内容',
+           action_explanation='成果已生成，但微信未能送达。请在网页查看完整内容；系统不会补发过期内容。', updated_at=?
+       WHERE user_id=? AND project_id=? AND instance_id=? AND kind='delivery_fallback' AND run_id=?
+         AND status='open' AND attention_bucket='system_recovering'`,
+    )
+    .run(now, scope.userId, scope.projectId, scope.instanceId, runId);
+  return result.changes > 0;
+}
+
 function safeTaskTitle(taskId: string): string {
   try {
     return taskTitle(taskId) || "";

@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { channelIdentities, pushJobs, weixinDeliveryAttempts } from "../db/schema.js";
+import { expireAwaitingPushJobs } from "./push-job-lifecycle.js";
 
  type WeixinDeliveryReason =
   | "sent"
@@ -90,16 +91,7 @@ export const DEFERABLE_SOURCES: ReadonlySet<string> = new Set(["scheduler", "onb
 
 export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId: string) {
   const now = new Date().toISOString();
-  const expired = await db
-    .update(pushJobs)
-    .set({ status: "expired", terminalReason: "expired_while_awaiting_user", updatedAt: now })
-    .where(and(
-      eq(pushJobs.userId, userId),
-      eq(pushJobs.instanceId, instanceId),
-      eq(pushJobs.channel, "weixin-mobile"),
-      eq(pushJobs.status, "awaiting_user"),
-      lte(pushJobs.expiresAt, now),
-    ));
+  const expired = await expireAwaitingPushJobs({ userId, instanceId, now: new Date(now) });
   // 新入站消息建立了新的微信会话：只恢复业务有效期未过期的挂起消息。
   const resumed = await db
     .update(pushJobs)
@@ -112,7 +104,7 @@ export async function resumeAwaitingWeixinDeliveries(userId: string, instanceId:
       eq(pushJobs.status, "awaiting_user"),
       gt(pushJobs.expiresAt, now),
     ));
-  return { resumed: resumed.changes, expired: expired.changes };
+  return { resumed: resumed.changes, expired };
 }
 
 function observedContextWindow(attempts: Array<typeof weixinDeliveryAttempts.$inferSelect>, lastInboundAt: string | null) {

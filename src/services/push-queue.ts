@@ -7,7 +7,8 @@ import { DEFAULT_INSTANCE_ID, DEFAULT_PROJECT_ID, DEFAULT_USER_ID } from "../lib
 import { hasActiveWeixinComplexTask } from "../channels/weixin-activity.js";
 import { sanitizeWeixinCustomerText } from "../lib/customer-output.js";
 import { DEFERABLE_SOURCES, recordWeixinDeliveryAttempt, type WeixinDeliveryResult } from "./weixin-delivery.js";
-import { recordDeliveryFallbackAttention, resolveDeliveryFallbackAttentionByRun } from "./attention-items.js";
+import { recordDeliveryFallbackAttention } from "./attention-items.js";
+import { expireAwaitingPushJobs, syncAutomationDelivery } from "./push-job-lifecycle.js";
 import { hasQqRecipient, type QqDeliveryResult } from "../channels/qq-bot.js";
 
 export type PushBackend = "mastra";
@@ -137,6 +138,7 @@ export async function getPushQueueSummary() {
 
 export async function processDuePushJobs(sender: PushSender, options: { limit?: number } = {}) {
   const now = new Date();
+  const expiredAwaiting = await expireAwaitingPushJobs({ now, limit: options.limit ?? 20 });
   const due = await db
     .select()
     .from(pushJobs)
@@ -148,7 +150,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
   let retried = 0;
   let dead = 0;
   let awaitingUser = 0;
-  let expired = 0;
+  let expired = expiredAwaiting;
 
   for (const job of due) {
     // 入队即时 drain 与定时 worker 可能同时看到同一 job，只有拿到租约的一方调用外部通道。
@@ -282,7 +284,7 @@ export async function processDuePushJobs(sender: PushSender, options: { limit?: 
     }
   }
 
-  if (due.length > 0) {
+  if (due.length > 0 || expiredAwaiting > 0) {
     logger.info(`推送队列处理完成 due=${due.length} sent=${sent} retry=${retried} awaitingUser=${awaitingUser} expired=${expired} dead=${dead}`);
   }
   return { due: due.length, sent, retried, awaitingUser, expired, dead };
@@ -388,47 +390,4 @@ async function markAwaitingUser(id: string, attempts: number, errorMessage: stri
       updatedAt: now,
     })
     .where(eq(pushJobs.id, id));
-}
-
-async function syncAutomationDelivery(
-  job: { id: string; originRunId?: string | null; userId: string; projectId: string; instanceId: string },
-  status: "pending" | "sent" | "failed",
-): Promise<void> {
-  if (!job.originRunId) return;
-  try {
-    const { updateAutomationTaskRunDelivery } = await import("./automation-tasks.js");
-    await updateAutomationTaskRunDelivery({
-      userId: job.userId, projectId: job.projectId, instanceId: job.instanceId,
-      runId: job.originRunId, status,
-    });
-  } catch (error) {
-    logger.warn(`automation delivery status sync failed run=${job.originRunId}: ${(error as Error).message}`);
-  }
-  // 投递终态同点落 Agent Space 分层事实（delivery outcome 绑定 push_jobs.origin_run_id
-  // 与真实 job 终态，服务层校验）；重试中的中间态不记，采证失败仅告警。
-  if (status !== "sent" && status !== "failed") return;
-  if (status === "sent") {
-    // awaiting 期间登记的送达兜底事项在补发送达后自动收口。
-    try {
-      resolveDeliveryFallbackAttentionByRun(
-        { userId: job.userId, projectId: job.projectId, instanceId: job.instanceId },
-        job.originRunId,
-      );
-    } catch (error) {
-      logger.warn(`delivery fallback resolve failed run=${job.originRunId}: ${(error as Error).message}`);
-    }
-  }
-  try {
-    const { recordRunOutcome } = await import("./agent-space/tasks.js");
-    recordRunOutcome({
-      scope: { userId: job.userId, projectId: job.projectId, instanceId: job.instanceId },
-      runId: job.originRunId,
-      kind: status === "sent" ? "delivery_succeeded" : "delivery_failed",
-      detail: { pushJobId: job.id },
-      idempotencyKey: `automation:delivery:${job.originRunId}:${job.id}`,
-      actor: "push-queue",
-    });
-  } catch (error) {
-    logger.warn(`delivery outcome record failed run=${job.originRunId} job=${job.id}: ${(error as Error).message}`);
-  }
 }

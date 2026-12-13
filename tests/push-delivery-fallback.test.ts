@@ -154,6 +154,64 @@ test("opening the fallback conversation seeds the full summary content", async (
   assert.ok(seeded!.content.includes(SUMMARY_MESSAGE), "seed must embed the full summary text");
 });
 
+test("expired awaiting summary finalizes job, run, outcome and Portal guidance without a sender call", async () => {
+  const { push, attention, db } = await fixture;
+  const runId = "atrun-fallback-expired";
+  const task = await createTask(`fallback-expired-${process.pid}-${Date.now()}`);
+  insertScopedRun(baseScope, runId);
+  const job = await push.enqueuePushJob({
+    ...baseScope,
+    source: "automation",
+    channel: "weixin-mobile",
+    messageKind: "automation_summary",
+    originTaskKey: task.taskId,
+    originRunId: runId,
+    message: SUMMARY_MESSAGE,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    idempotencyKey: `automation:${runId}:delivery`,
+  });
+  await push.processDuePushJobs(async () => ({ ok: false, reason: "context_expired" as const }));
+  db.sqlite.prepare("UPDATE push_jobs SET expires_at=? WHERE id=?").run(new Date(Date.now() - 1_000).toISOString(), job.id);
+
+  let sends = 0;
+  const sender = async () => {
+    sends += 1;
+    return true;
+  };
+  const drains = await Promise.all([
+    push.processDuePushJobs(sender),
+    push.processDuePushJobs(sender),
+  ]);
+  assert.equal(drains.reduce((total, item) => total + item.expired, 0), 1, "concurrent workers finalize the same job once");
+  assert.equal(sends, 0, "expiring a parked job must not call WeChat");
+  assert.deepEqual(
+    db.sqlite.prepare("SELECT status, terminal_reason FROM push_jobs WHERE id=?").get(job.id),
+    { status: "expired", terminal_reason: "expired_while_awaiting_user" },
+  );
+  assert.equal(
+    (db.sqlite.prepare("SELECT delivery_status FROM automation_task_runs WHERE run_id=?").get(runId) as { delivery_status: string }).delivery_status,
+    "failed",
+  );
+  const outcomes = () => db.sqlite.prepare("SELECT kind FROM agent_space_run_outcomes WHERE run_id=?").all(runId) as Array<{ kind: string }>;
+  assert.deepEqual(outcomes(), [{ kind: "delivery_failed" }]);
+
+  const fallback = attention.listAttentionItems(baseScope).find((item) => item.runId === runId);
+  assert.ok(fallback);
+  assert.equal(fallback.status, "open");
+  assert.equal(fallback.attentionBucket, "delivery_notice");
+  assert.equal(fallback.recommendedAction, "view_result");
+  assert.match(fallback.systemStatus, /自动补发已停止/);
+  assert.match(fallback.actionExplanation ?? "", /不会补发过期内容/);
+
+  const repeated = await push.processDuePushJobs(async () => {
+    sends += 1;
+    return true;
+  });
+  assert.equal(repeated.expired, 0);
+  assert.equal(sends, 0);
+  assert.deepEqual(outcomes(), [{ kind: "delivery_failed" }], "repeated drains must not duplicate the outcome");
+});
+
 test("a terminal delivery records a run outcome fact bound to its real push job", async () => {
   const { push, db } = await fixture;
   const suffix = `${process.pid}-${Date.now()}`;
