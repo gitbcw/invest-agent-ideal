@@ -148,6 +148,7 @@
 | [release-record-20261202-backtest-report-chart-only.md](./release-record-20261202-backtest-report-chart-only.md) | 回测报告改为纯图表视图 |
 | [release-record-20261203-extended-pool.md](./release-record-20261203-extended-pool.md) | QSSE 扩展池分级存储上线 |
 | [release-record-20261208-code-governance.md](./release-record-20261208-code-governance.md) | 代码治理两轮上线：注释审计、死代码删除、ESLint 接入与缺陷修复 |
+| [release-record-20261213-closure.md](./release-record-20261213-closure.md) | 代码治理与可靠性收口上线：全量快照、生产 8/8 验收、模型探针与过期队列实测，known-good |
 | [weekly/2026-12-04-weekly-ops.md](./weekly/2026-12-04-weekly-ops.md)、[weekly/2026-12-04-weekly-client.md](./weekly/2026-12-04-weekly-client.md) | 周报自用版与客户版（11-28 ~ 12-04） |
 
 ### 工作台账
