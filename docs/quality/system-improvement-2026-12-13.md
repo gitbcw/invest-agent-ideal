@@ -2,9 +2,9 @@
 
 ## 结论与运行边界
 
-本轮没有扩建新功能，修复了两个会让系统状态偏离事实的确定性边界：文本确认门误接受否定/疑问，以及微信 `awaiting_user` 过期后没有入站就永不清算。改动只保存在本地分支，**未合并到 `main`、未推送、未部署**。
+本轮没有扩建新功能，修复了两个会让系统状态偏离事实的确定性边界：文本确认门误接受否定/疑问，以及微信 `awaiting_user` 过期后没有入站就永不清算。改动已进入本地 `main`，**未推送、未部署**。
 
-2026-12-13 只读实测生产 runtime `/health` 正常，`invest-agent-mastra` 与 `mastra-portal` 均 online，生产 release 仍为 `20261208T031618Z-d6781548`。本地 `chore/business-slimming-b` 相对 `main` 有 56 个既有提交，本次改进随后按能力单独提交。现有周报脚本与两份周报改动属于此前工作，本次未修改或提交。
+2026-12-13 只读实测生产 runtime `/health` 正常，`invest-agent-mastra` 与 `mastra-portal` 均 online，生产 release 仍为 `20261208T031618Z-d6781548`。owner 明确授权后，本地 `main` 已快进合并 `chore/business-slimming-b` 的 64 个候选提交。现有周报脚本与两份周报改动属于此前工作，本次未修改或提交。
 
 ## 候选比较
 
@@ -108,4 +108,4 @@
 - 生产灾备快照经隔离 harness 初始化通过，`quick_check=ok`、迁移登记 17 项；源快照前后 digest 一致。首次缺少显式 `--snapshot`、随后 Portal 来源命名不兼容两次工具失败均已记录并修正。
 - 用户既有 `scripts/weekly/*` 与两份周报仍未修改、未提交，不混入发布候选。
 
-本地候选已具备合并审查证据；合并 `main`、GitHub push 和生产发布仍是三个独立 owner 决策。
+本地候选已具备合并审查证据，并已在 owner 授权后快进合并本地 `main`；GitHub push 和生产发布仍是后续两个独立 owner 决策。
