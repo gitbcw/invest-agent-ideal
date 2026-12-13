@@ -5,7 +5,7 @@
   "description": "投资选股智能体 - Mastra Agent",
   "scripts": {
     "postinstall": "node scripts/patch-weixin-agent-sdk.mjs",
-    "dev": "tsx watch src/index.ts",
+    "dev": "MASTRA_GATEWAY_BASE_URL=${MASTRA_GATEWAY_BASE_URL:-http://129.204.57.169:10020/v1} MASTRA_DEFAULT_MODEL=${MASTRA_DEFAULT_MODEL:-deepseek-flash} tsx watch src/index.ts",
     "build": "rm -rf dist && tsc",
     "start": "node dist/index.js",
     "mastra:local": "npm run build && bash scripts/run-mastra-local.sh",

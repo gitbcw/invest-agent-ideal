@@ -100,7 +100,8 @@ if (recompute.status !== 0) {
 }
 const shared = {
   ...productionMcpEnv(),
-  INVEST_AGENT_AUTO_PREFERRED_MODEL: "glm-5.3-flash",
+  MASTRA_GATEWAY_BASE_URL: "http://129.204.57.169:10020/v1",
+  INVEST_AGENT_AUTO_PREFERRED_MODEL: "deepseek-flash",
   DB_PATH: path.join(mirrorRoot, "runtime.db"), MASTRA_PROJECTS_ROOT: path.join(mirrorRoot, "projects"), RUNTIME_DATA_ROOT: path.join(mirrorRoot, "runtime"), WORKSPACE_ROOT: path.join(mirrorRoot, "workspaces"),
   // 标准镜像允许真实数据 MCP，但绝不恢复本地副本携带的微信状态、调度或投递。
   // T-590 修复（2026-10-10）：此前 AGENT_SPACE_ASSEMBLY_MODE 被写进上面同一行的 //
