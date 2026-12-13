@@ -1,7 +1,7 @@
 # T-565 上下文输出样例：默认层与展开层
 
 日期：2026-10-05  
-依据：[T-565 上下文与决策体验治理基线](T565-context-decision-governance-baseline-20261005.md)  
+依据：[T-565 上下文与决策体验治理基线](T565-context-decision-governance-baseline-20261005.md)
 用途：验证同一案例在不同风险和追问深度下，Agent 应该展示多少上下文
 
 ## 1. 样例对象

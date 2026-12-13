@@ -838,5 +838,3 @@ export interface ReviewSeries {
   series: Array<{ entity: string; points: Array<{ date: string; value: number | null }> }>;
   truncated: boolean;
 }
-
-

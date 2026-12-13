@@ -652,4 +652,3 @@ function isDownloadableMime(mimeType: string): boolean {
   if (lowered === "application/javascript" || lowered === "text/javascript") return false;
   return true;
 }
-

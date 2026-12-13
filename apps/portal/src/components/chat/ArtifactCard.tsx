@@ -52,4 +52,3 @@ export function ArtifactCard({ artifact, onOpen, onSave }: ArtifactCardProps) {
     {saveToastVisible ? <div className="fixed right-5 top-5 z-[70] rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-[#365b40] shadow-lg" role="status" aria-live="polite">已保存到“我的文件”</div> : null}
   </div>;
 }
-

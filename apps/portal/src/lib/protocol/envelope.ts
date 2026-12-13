@@ -236,4 +236,3 @@ export const PORTAL_TYPES = {
   // Backtest run list (2026-12-04「回测」页): read-only recent runs for the scope.
   BACKTEST_RUNS_LIST: "backtest.runs.list"
 } as const;
-

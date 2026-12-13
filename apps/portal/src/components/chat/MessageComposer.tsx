@@ -458,4 +458,3 @@ function AttachmentChip({ attachment, onRemove }: { attachment: AttachmentView; 
     </div>
   );
 }
-
