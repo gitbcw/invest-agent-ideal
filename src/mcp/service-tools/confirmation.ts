@@ -671,7 +671,7 @@ export function isExplicitConfirmationText(text: string) {
     || /^(?:是否|能否|能不能|可不可以|要不要|需不需要|用不用)/.test(normalized)
     || /确认[不没]确认/.test(normalized)
     || /(?:请(?:你|您)?|帮我|帮忙)确认|确认(?:一下|下)/.test(normalized)
-    || /(?:不需要|不用|不必|不要|不能|无法|未能|尚未|暂未|暂不|先别|别|没|没有|还没有|还未|未|待)确认/.test(normalized)
+    || /(?:不需要|不用|不必|不要|不能|无法|未能|尚未|暂未|暂不|先别|别|不|没|没有|还没有|还未|未|待)确认/.test(normalized)
     || /确认(?:不了|失败|不通过|未通过)/.test(normalized)
   ) return false;
   if (/^(确认|确认保存|确认写入|确认默认复盘时间|确认盘中简报时间|确认盘中简报设置|确认默认盯盘时间|确认通知偏好|确认默认提醒边界|确认提醒边界|可以|可以的|就这样|就这个|保存|同意|没问题|ok|OK|Ok|好|好的)$/.test(normalized)) return true;

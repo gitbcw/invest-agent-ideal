@@ -188,7 +188,7 @@ test("执行已确认的草案：必须显式带 confirmedByUser 与 confirmatio
   await assert.rejects(() => s.executeWith(conversationId, { confirmedByUser: true, confirmationId: "no-such-confirmation" }), /pending confirmation is unavailable/);
 
   // 用户说了话，但不是确认。包含“确认”的否定、疑问和核对请求同样不能授权写入。
-  const nonConfirmations = ["再想想，先别动", "先别确认", "我还没确认", "确认吗？", "请你确认一下草案"];
+  const nonConfirmations = ["再想想，先别动", "不确认", "先别确认", "我还没确认", "确认吗？", "请你确认一下草案"];
   for (const [index, text] of nonConfirmations.entries()) {
     await s.say(conversationId, text, justAfterNow(index));
     await assert.rejects(
@@ -211,7 +211,7 @@ test("执行已确认的草案：必须显式带 confirmedByUser 与 confirmatio
 
 test("否定、疑问和请求核对的文案不能复用已有草案", async () => {
   const s = await setup("ambiguous-reuse");
-  for (const [index, text] of ["不需要确认", "先别确认", "我还没确认", "确认吗？", "请你确认一下草案"].entries()) {
+  for (const [index, text] of ["不确认", "不需要确认", "先别确认", "我还没确认", "确认吗？", "请你确认一下草案"].entries()) {
     const conversationId = `guards-ambiguous-reuse-${index}`;
     await s.openConversation(conversationId);
     await s.say(conversationId, "帮我加一下平安银行", minutesAgo(2));
@@ -228,7 +228,7 @@ test("显式确认文案：接受明确授权，拒绝空白、无关、超长�
   for (const text of ["确认", "确认保存", "确认写入", "确认执行", "我确认", "确认无误", "确认按这个组合更新", "同意", "好的", "可以", "没问题", "ok", "OK", "就这样", " 确 认 ", "确认，就这样执行", "确认" + "a".repeat(18)]) {
     assert.equal(isExplicitConfirmationText(text), true, JSON.stringify(text));
   }
-  for (const text of ["", "   ", "再想想", "取消", "先不用", "帮我加一下平安银行", "确认" + "a".repeat(19), "确认一下这个方案的第三步和第四步的风险之后再执行好吗", "不需要确认", "先别确认", "我还没确认", "我还没有确认", "尚未确认", "待确认", "暂不确认", "确认不了", "确认吗？", "确认吗", "是否确认", "能否确认", "可以确认么", "确认不确认", "请你确认一下草案", "帮我确认这份草案"]) {
+  for (const text of ["", "   ", "再想想", "取消", "先不用", "帮我加一下平安银行", "确认" + "a".repeat(19), "确认一下这个方案的第三步和第四步的风险之后再执行好吗", "不确认", "不需要确认", "先别确认", "我还没确认", "我还没有确认", "尚未确认", "待确认", "暂不确认", "确认不了", "确认吗？", "确认吗", "是否确认", "能否确认", "可以确认么", "确认不确认", "请你确认一下草案", "帮我确认这份草案"]) {
     assert.equal(isExplicitConfirmationText(text), false, JSON.stringify(text));
   }
 });
