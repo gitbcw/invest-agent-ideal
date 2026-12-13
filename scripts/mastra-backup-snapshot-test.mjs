@@ -30,9 +30,11 @@ const sourceRuntimeRoot = path.join(source, "runtime-data");
 if (!(await exists(sourceRuntimeRoot))) throw new Error(`snapshot missing ${sourceRuntimeRoot}`);
 await cp(sourceRuntimeRoot, runtimeRoot, { recursive: true, force: false, errorOnExist: true });
 const runtimeDb = path.join(source, "databases", "runtime.db");
-const portalDb = path.join(source, "databases", "portal.db");
+const modernPortalDb = path.join(source, "databases", "portal.db");
+const legacyPortalDb = path.join(source, "databases", "legacy-portal.db");
+const portalDb = (await exists(modernPortalDb)) ? modernPortalDb : legacyPortalDb;
 if (!(await exists(runtimeDb))) throw new Error(`snapshot missing ${runtimeDb}`);
-if (!(await exists(portalDb))) throw new Error(`snapshot missing ${portalDb}`);
+if (!(await exists(portalDb))) throw new Error(`snapshot missing ${modernPortalDb} or ${legacyPortalDb}`);
 await cp(runtimeDb, dbPath);
 await cp(portalDb, portalDbPath);
 if (workspaceSource) {

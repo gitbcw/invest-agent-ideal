@@ -5,7 +5,7 @@
 ## 强制边界
 
 - `--snapshot` 只允许作为复制源，不能直接绑定到 `DB_PATH`、`WORKSPACE_ROOT`、`RUNTIME_DATA_ROOT` 或 `REVIEWS_ROOT`。
-- harness 会把快照复制到一次性的临时目录，并为运行时生成独立 SQLite 副本。
+- harness 会把快照复制到一次性的临时目录，并为运行时生成独立 SQLite 副本；Portal 数据兼容灾备包里的 `databases/portal.db` 与 `databases/legacy-portal.db` 两种来源名，目标始终是临时 `portal.db`。
 - Workspace 快照通过 `--workspace-snapshot` 和 `--workspace-id` 选择；没有显式指定时不会自动读取真实 Workspace。
 - 测试前后对源快照和 Workspace 快照计算 SHA-256 清单；源发生变化时测试失败。
 - 默认测试结束删除临时目录；需要人工检查时才使用 `--keep`，完成后应手工删除该临时目录。
