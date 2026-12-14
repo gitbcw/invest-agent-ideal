@@ -6,6 +6,8 @@
 
 2026-12-13 生产已发布 `20261213T143928Z-6a9f9ad5`（commit `6a9f9ad`），runtime `/health` 正常，`invest-agent-mastra` 与 `mastra-portal` 均 online；全量生产验收 8/8，已标记 known-good。代码治理、界面缺陷修复和本轮可靠性改进均已推送 GitHub 并部署。主模型 DeepSeek 探针 281ms 成功，新过期队列逻辑终结 14 条到期挂起且未外发。详见 [发布记录](release-record-20261213-closure.md)。产品方向仍按低成本维护观察执行：不主动扩功能，保住生产、数据、恢复与事实一致性，等真实使用反馈再打磨。
 
+2026-12-14 19:49 生产已发布 `20261214T114712Z-8eac8a22`（commit `8eac8a2`）：GPT 系列出自动链，生产 `.env` 默认模型改为 `deepseek-flash`（owner 授权，已备份）；验收 8/8，发布后 0 ERROR，未标记 known-good。起因是当天网关余额不足导致 Agent 运行连续失败，充值后恢复。详见 [发布记录](release-record-20261214-gpt-out.md)。
+
 ## 已经成立的事实
 
 - 当前生产基线是 `main`；Mastra 主线已接管生产运行。

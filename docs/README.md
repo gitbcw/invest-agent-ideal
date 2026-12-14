@@ -149,6 +149,7 @@
 | [release-record-20261203-extended-pool.md](./release-record-20261203-extended-pool.md) | QSSE 扩展池分级存储上线 |
 | [release-record-20261208-code-governance.md](./release-record-20261208-code-governance.md) | 代码治理两轮上线：注释审计、死代码删除、ESLint 接入与缺陷修复 |
 | [release-record-20261213-closure.md](./release-record-20261213-closure.md) | 代码治理与可靠性收口上线：全量快照、生产 8/8 验收、模型探针与过期队列实测，known-good |
+| [release-record-20261214-gpt-out.md](./release-record-20261214-gpt-out.md) | GPT 系列出链与默认模型切换：余额不足事故背景、生产 `.env` 单行变更与备份、8/8 验收 |
 | [weekly/2026-12-04-weekly-ops.md](./weekly/2026-12-04-weekly-ops.md)、[weekly/2026-12-04-weekly-client.md](./weekly/2026-12-04-weekly-client.md) | 周报自用版与客户版（11-28 ~ 12-04） |
 
 ### 工作台账
