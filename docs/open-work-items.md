@@ -33,7 +33,7 @@
 
 ### 链位变更记录（自动链）
 
-现行链位以 `src/services/model-health.ts` 为准：文本链与图片链同序 `deepseek-flash → gpt-6-luna`。以下为 owner 历次裁决的记录，按时间排列。
+现行链位以 `src/services/model-health.ts` 为准：文本链与图片链同序，只有 `deepseek-flash`。以下为 owner 历次裁决的记录，按时间排列。
 
 - 2026-08-26 GPT 系列裁撤（同日二次修订）：sol 因上游持续首字超时禁用；terra、luna 可用，terra 优先级高于 luna。
 - 2026-08-27 文本链国产兜底换挡：glm-5.3-flash 上线且网关已支持，顶替 vision-exp 的文本兜底位，vision-exp 降一位保留。同日更正：glm-5.3-flash 是多模态模型，图片链同样顶替 vision-exp 成为首选。
@@ -46,6 +46,7 @@
 - 2026-10-17 国产链首选换挡：DeepSeek V4.1-Flash-1017 快照上线（模型名、价格不变），deepseek-flash 前置 glm-5.3-flash 成为双链国产首选。
 - 2026-12-03 GLM 临时停用：网关 GLM 系余额不足（上游 code 1113）并引发路由 429，双链移除、选择器出册，显式选择回落自动链。思考深度路由与裁判固定用 glm-5.3-flash，触发条件是回合落点为 glm，出链后二者休眠。
 - 2026-12-03 qwen3.8-flash 停用、gpt-6-luna 入链：qwen3.8 出链、选择器出册（计价条目保留）；gpt-6-luna 顶替其次选链位，走 GPT 探针门禁。
+- 2026-12-14 GPT 系列出链：生产网关对当前 key 的分组返回 gpt-6-luna `model_not_found`，小时探针自 12-13 发布起持续 404，门禁从未通过；owner 裁决 GPT 系列用不了就不用。gpt-6-luna 双链移除、选择器出册并加入停用名单（计价条目保留）；代码默认模型与本地开发默认值统一为 deepseek-flash。生产 `.env` 的 `MASTRA_DEFAULT_MODEL` 仍是已停用的 gpt-5.6-terra，变更需 owner 授权。链上只剩单模型，deepseek-flash 不健康时没有兜底。
 
 ### 健康状态（双信号源 + 防抖）
 

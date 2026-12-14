@@ -46,7 +46,7 @@ export WORKSPACE_BACKEND="mastra"
 export MASTRA_GATEWAY_BASE_URL="$MAS_TRA_BASE_URL"
 export MASTRA_GATEWAY_API_KEY="$MAS_TRA_KEY"
 export MASTRA_GATEWAY_PROVIDER="openai"
-export MASTRA_DEFAULT_MODEL="${MASTRA_DEFAULT_MODEL:-gpt-5.6-terra}"
+export MASTRA_DEFAULT_MODEL="${MASTRA_DEFAULT_MODEL:-deepseek-flash}"
 
 echo "Mastra experiment runtime: http://127.0.0.1:$PORT"
 echo "State root: $MAS_TRA_ROOT"

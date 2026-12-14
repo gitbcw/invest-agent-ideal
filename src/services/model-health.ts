@@ -19,6 +19,7 @@ import { logger } from "../lib/logger.js";
 export const DISABLED_MODELS = new Set([
   "gpt-5.6-terra",
   "gpt-5.6-luna",
+  "gpt-6-luna",
   "doubao-seed-2-1-turbo-260628",
   // 含思考深度别名 -high
   "glm-5.3-flash",
@@ -30,21 +31,20 @@ export function isModelDisabled(model: string | undefined): boolean {
   return typeof model === "string" && DISABLED_MODELS.has(model.trim().toLowerCase());
 }
 
+// 2026-12-14 owner 裁决：GPT 系列在生产网关不可用（gpt-6-luna 对当前分组
+// model_not_found），双链出链。链上只剩国产模型；后续入链的 GPT 仍走探针门禁。
 export const AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
-  { model: "gpt-6-luna" },
 ];
 
-/** 图片轮优先国产全模态模型；GPT 仅作为通过探针门禁后的后备。 */
+/** 图片轮优先国产全模态模型。 */
 export const IMAGE_AUTO_MODEL_CHAIN: AutoChainEntry[] = [
   { model: "deepseek-flash" },
-  { model: "gpt-6-luna" },
 ];
 
 /** UI 展示用的一句话定位说明。 */
 export const MODEL_DESCRIPTIONS: Record<string, string> = {
   "deepseek-flash": "DeepSeek V4.1 Flash 全模态档，支持图片理解与工具调用，国产首选",
-  "gpt-6-luna": "GPT-6 轻量档，自动路由需通过探针门禁",
   "doubao-seed-2-1-turbo-260628": "全模态档，支持图片理解与工具调用",
 };
 
@@ -289,7 +289,7 @@ export function getGptProbeEligibility(model: string): GptProbeEligibility {
   return { eligible: true, ...base, reason: "fast" };
 }
 
-/** 候选链解析：图片优先国产全模态，文本保留 GPT 探针门禁后的质量优先链。 */
+/** 候选链解析：按链位顺序取第一个健康模型；GPT 需先过探针门禁。 */
 export function resolveAutoModel(input: { hasImage: boolean; exclude?: string[] }): AutoRouteResult {
   const chain = autoChainFor(input);
   const excluded = new Set(input.exclude ?? []);

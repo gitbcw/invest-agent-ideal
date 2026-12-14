@@ -22,7 +22,7 @@
 
 | 项 | 值 | 位置 |
 |---|---|---|
-| 模型 | 自动链 `deepseek-flash → gpt-6-luna`；可用 `GENERIC_AUTOMATION_MODEL` 钉死 | `src/services/model-health.ts` |
+| 模型 | 自动链只有 `deepseek-flash`；可用 `GENERIC_AUTOMATION_MODEL` 钉死 | `src/services/model-health.ts` |
 | 思考深度 | 产出文件的任务强制 `low`（T-396 过渡守卫） | `generic-automation-runner.ts:775-777` |
 | 单次模型尝试 | 840 秒；兜底预留 300 秒；提交预留 30 秒 | `generic-automation-runner.ts:197-205` |
 | 运行租约 | 20 分钟（`AUTOMATION_TASK_LEASE_MS`） | `src/services/automation-tasks.ts:38-39` |

@@ -40,40 +40,28 @@ test("auto chain routes by health and capability with degrade hysteresis", async
     assert.equal(getModelHealth("deepseek-flash").healthy, false);
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
 
-    // gpt-6-luna 快探针（<=10s）解锁后接管次选档（文本/图片双链）。
+    // GPT 系列出链（owner 2026-12-14）：gpt-6-luna 即使有快探针也不入链，
+    // deepseek 降级期间兜底硬选链首。
     recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 9_000, source: "probe" });
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "gpt-6-luna");
-    assert.equal(resolveAutoModel({ hasImage: true }).model, "gpt-6-luna");
-
-    // 单次慢证据不降级（防抖：需要连续 2 个）。
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 45_000 });
-    assert.equal(getModelHealth("gpt-6-luna").healthy, true);
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "gpt-6-luna");
-
-    // gpt-6-luna 两个慢证据降级后，国产档 deepseek 仍降级中，兜底硬选链首。
-    clock += 60_000;
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 45_000 });
-    assert.equal(getModelHealth("gpt-6-luna").healthy, false);
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: true }).model, "deepseek-flash");
 
     // P2 缓刑恢复语义：冷却期满后不立即恢复，需连续 2 次好证据（探针或真实调用）。
     __resetModelHealthForTest(() => clock);
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 1_000, source: "probe" });
+    recordModelFeedback("deepseek-flash", { ok: false });
     clock += 60_000;
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 45_000 });
-    clock += 60_000;
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 45_000 });
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
+    recordModelFeedback("deepseek-flash", { ok: true, firstTokenMs: 45_000 });
+    assert.equal(getModelHealth("deepseek-flash").reason, "degraded");
     clock += 31 * 60 * 1000;
-    // 冷却期满：仍处缓刑，不回到链首。
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
+    // 冷却期满：仍处缓刑。
+    assert.equal(getModelHealth("deepseek-flash").reason, "probation");
     // 第 1 次好证据（探针）：仍在缓刑。
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 1_000, source: "probe" });
-    assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
-    // 第 2 次好证据：恢复健康；deepseek 链首健康，路由仍落链首。
+    recordModelFeedback("deepseek-flash", { ok: true, firstTokenMs: 1_000, source: "probe" });
+    assert.equal(getModelHealth("deepseek-flash").reason, "probation");
+    // 第 2 次好证据：恢复健康。
     clock += 60_000;
-    recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 1_000, source: "probe" });
+    recordModelFeedback("deepseek-flash", { ok: true, firstTokenMs: 1_000, source: "probe" });
+    assert.equal(getModelHealth("deepseek-flash").healthy, true);
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -93,16 +81,17 @@ test("resolveAutoModel exclude honors in-turn fallback skips", async () => {
     __resetModelHealthForTest();
     recordModelFeedback("gpt-5.6-terra", { ok: true, firstTokenMs: 1_000, source: "probe" });
     recordModelFeedback("gpt-6-luna", { ok: true, firstTokenMs: 1_000, source: "probe" });
-    // terra/gpt-5.6-luna 已禁用（owner 2026-10-04）：exclude 是无操作，路由仍是
-    // 国产链首 deepseek-flash。
+    // terra/gpt-5.6-luna/gpt-6-luna 已禁用（owner 2026-10-04、2026-12-14）：exclude
+    // 是无操作，路由仍是国产链首 deepseek-flash。
     assert.equal(resolveAutoModel({ hasImage: false }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-terra"] }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna"] }).model, "deepseek-flash");
-    assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna", "deepseek-flash"] }).model, "gpt-6-luna");
+    assert.equal(resolveAutoModel({ hasImage: false, exclude: ["gpt-5.6-luna", "gpt-6-luna"] }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: true }).model, "deepseek-flash");
-    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash"] }).model, "gpt-6-luna");
+    // 链上只剩 deepseek（GPT 出链 owner 2026-12-14）：排除它后仍兜底硬选链首。
+    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash"] }).model, "deepseek-flash");
     // exclude 里带 glm/qwen 是无操作（已出链）；链尾兜底仍是链首 deepseek。
-    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "glm-5.3-flash"] }).model, "gpt-6-luna");
+    assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "glm-5.3-flash"] }).model, "deepseek-flash");
     assert.equal(resolveAutoModel({ hasImage: true, exclude: ["deepseek-flash", "gpt-6-luna"] }).model, "deepseek-flash");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -164,7 +153,7 @@ test("GPT auto routing requires that model's latest probe to be <=10s and recent
   }
 });
 
-test("model catalog keeps gpt-6-luna as the only GPT tier; qwen3.8 disabled (owner 2026-12-03)", async () => {
+test("model catalog: GPT 系列出链并停用，自动链只剩 deepseek-flash (owner 2026-12-14)", async () => {
   const { AUTO_MODEL_CHAIN, IMAGE_AUTO_MODEL_CHAIN, MODEL_DESCRIPTIONS } = await import("../src/services/model-health.js");
   // terra 先禁用（owner 2026-09-29）：临时出册，恢复时双链 + 选择器 + Portal 默认值同步放回。
   assert.equal(MODEL_DESCRIPTIONS["gpt-5.6-terra"], undefined);
@@ -180,28 +169,39 @@ test("model catalog keeps gpt-6-luna as the only GPT tier; qwen3.8 disabled (own
   // 旧 ID 全部出册。
   assert.equal(MODEL_DESCRIPTIONS["deepseek-flash"] !== undefined, true);
   assert.equal(MODEL_DESCRIPTIONS["deepseek-v4-flash-vision-exp"], undefined);
-  // qwen3.8-flash 停用（owner 2026-12-03）：出册 + 双链移除 + 运行时禁用，
-  // gpt-6-luna 递补其次选链位并注册选择器。
+  // qwen3.8-flash 停用（owner 2026-12-03）：出册 + 双链移除 + 运行时禁用。
   assert.equal(MODEL_DESCRIPTIONS["qwen3.7-flash"], undefined);
   assert.equal(MODEL_DESCRIPTIONS["qwen3.8-flash"], undefined);
   assert.equal(isModelDisabled("qwen3.8-flash"), true);
-  assert.equal(MODEL_DESCRIPTIONS["gpt-6-luna"] !== undefined, true);
-  assert.equal(isModelDisabled("gpt-6-luna"), false);
-  // 自动链内不得有 DISABLED_MODELS 中的模型。
+  // GPT 系列出链（owner 2026-12-14）：gpt-6-luna 出册 + 双链移除 + 运行时禁用。
+  assert.equal(MODEL_DESCRIPTIONS["gpt-6-luna"], undefined);
+  assert.equal(isModelDisabled("gpt-6-luna"), true);
   assert.equal(MODEL_DESCRIPTIONS["doubao-seed-2-1-turbo-260628"] !== undefined, true);
   assert.equal(isModelDisabled("doubao-seed-2-1-turbo-260628"), true);
   for (const chain of [AUTO_MODEL_CHAIN, IMAGE_AUTO_MODEL_CHAIN]) {
     assert.equal(chain.some((entry) => isModelDisabled(entry.model)), false);
+    // 自动链内不得有任何 GPT 模型。
+    assert.equal(chain.some((entry) => entry.model.toLowerCase().startsWith("gpt-")), false);
   }
-  // 双链同序：deepseek → gpt-6-luna。
+  // 双链同序，只有国产首选。
   assert.deepEqual(
     AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "gpt-6-luna"],
+    ["deepseek-flash"],
   );
   assert.deepEqual(
     IMAGE_AUTO_MODEL_CHAIN.map((entry) => entry.model),
-    ["deepseek-flash", "gpt-6-luna"],
+    ["deepseek-flash"],
   );
   assert.equal(DISABLED_MODELS.has("glm-5.3-flash"), true);
   assert.equal(DISABLED_MODELS.has("qwen3.8-flash"), true);
+  assert.equal(DISABLED_MODELS.has("gpt-6-luna"), true);
+});
+
+test("model gateway default must not be a disabled or GPT model", async () => {
+  const { createModelGateway } = await import("../src/mastra/model-gateway.js");
+  const { isModelDisabled, AUTO_MODEL_CHAIN } = await import("../src/services/model-health.js");
+  const { defaultModel } = createModelGateway({ env: {} });
+  assert.equal(isModelDisabled(defaultModel), false);
+  assert.equal(defaultModel.toLowerCase().startsWith("gpt-"), false);
+  assert.equal(defaultModel, AUTO_MODEL_CHAIN[0]?.model);
 });
